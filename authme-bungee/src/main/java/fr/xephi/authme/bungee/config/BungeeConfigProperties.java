@@ -54,7 +54,7 @@ public final class BungeeConfigProperties implements SettingsHolder {
 
     @Comment({
         "Server to redirect players to after successful authentication on an auth server.",
-        "Leave empty to disable proxy-side login redirect (backend handles it via BUNGEECORD_SERVER)."
+        "Leave empty to disable proxy-side login redirect (backend handles it via the Hooks.sendPlayerTo setting)."
     })
     public static final Property<String> LOGIN_SERVER =
         newProperty("loginServer", "");

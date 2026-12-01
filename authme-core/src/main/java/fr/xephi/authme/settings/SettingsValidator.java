@@ -35,8 +35,6 @@ public final class SettingsValidator {
     private static final List<Property<Integer>> POSITIVE = Arrays.asList(
         PluginSettings.SESSIONS_TIMEOUT,
         RegistrationSettings.MESSAGE_INTERVAL,
-        RestrictionSettings.LOGIN_TIMEOUT,
-        RestrictionSettings.REGISTER_TIMEOUT,
         SecuritySettings.MIN_PASSWORD_LENGTH,
         SecuritySettings.DOUBLE_MD5_SALT_LENGTH,
         SecuritySettings.PBKDF2_NUMBER_OF_ROUNDS,
@@ -44,7 +42,6 @@ public final class SettingsValidator {
         SecuritySettings.CAPTCHA_COUNT_MINUTES_BEFORE_RESET,
         SecuritySettings.MAX_LOGIN_TEMPBAN,
         SecuritySettings.TEMPBAN_LENGTH,
-        SecuritySettings.RECOVERY_CODE_LENGTH,
         SecuritySettings.RECOVERY_CODE_HOURS_VALID,
         SecuritySettings.RECOVERY_CODE_MAX_TRIES,
         SecuritySettings.VERIFICATION_CODE_EXPIRATION_MINUTES,
@@ -58,6 +55,9 @@ public final class SettingsValidator {
     private static final List<Property<Integer>> NON_NEGATIVE = Arrays.asList(
         RegistrationSettings.REGISTER_MESSAGE_DELAY,
         RegistrationSettings.LOGIN_MESSAGE_DELAY,
+        RestrictionSettings.LOGIN_TIMEOUT,
+        RestrictionSettings.REGISTER_TIMEOUT,
+        SecuritySettings.RECOVERY_CODE_LENGTH,
         RestrictionSettings.ALLOWED_MOVEMENT_RADIUS,
         EmailSettings.MAX_REG_PER_EMAIL,
         EmailSettings.DELAY_RECALL,

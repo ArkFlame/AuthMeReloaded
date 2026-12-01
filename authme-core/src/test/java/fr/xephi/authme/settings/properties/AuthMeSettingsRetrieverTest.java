@@ -106,11 +106,14 @@ class AuthMeSettingsRetrieverTest {
         assertThat(paths, hasItem("settings.restrictions.loginTimeout"));
         assertThat(paths, hasItem("settings.sessions.timeout"));
         assertThat(paths, hasItem("DataSource.mySQLDatabase"));
+        assertThat(paths, hasItem("DataSource.mySQLColumnGroup"));
         assertThat(paths, hasItem("settings.registration.type"));
         assertThat(data.getCommentsForSection("settings.sessions"),
             hasItem(stringContainsInOrder(Arrays.asList("SESSIONS", "IP-based"))));
         assertThat(data.getCommentsForSection("DataSource"),
             hasItem(stringContainsInOrder(Arrays.asList("DATABASE", "column mapping"))));
+        assertThat(data.getCommentsForSection("ExternalBoardOptions"),
+            hasItem(stringContainsInOrder(Arrays.asList("EXTERNAL BOARD", "forum/CMS"))));
     }
 
     @Test
