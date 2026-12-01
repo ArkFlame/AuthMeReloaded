@@ -52,6 +52,7 @@ import fr.xephi.authme.platform.DialogAdapter;
 import fr.xephi.authme.platform.EventRegistrationAdapter;
 import fr.xephi.authme.platform.PacketInterceptionAdapter;
 import fr.xephi.authme.platform.PlatformAdapter;
+import fr.xephi.authme.platform.ReflectionFailureLogger;
 import fr.xephi.authme.platform.TeleportAdapter;
 
 import java.io.File;
@@ -469,6 +470,8 @@ public class AuthMe extends JavaPlugin {
             stopOrUnload();
         } finally {
             reloading.set(false);
+            // A reload must re-arm log-once probes even when applying the new settings failed.
+            ReflectionFailureLogger.reset();
         }
     }
 
@@ -582,6 +585,7 @@ public class AuthMe extends JavaPlugin {
             // PluginDisableEvent runs first, and closing them earlier would discard that line.
             ConsoleLoggerFactory.clear();
             ConsoleLogger.clearReferences();
+            ReflectionFailureLogger.reset();
         }
     }
 

@@ -104,6 +104,9 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
     @EventHandler
     public void onPluginDisable(PluginDisableEvent event) {
         if (event.getPlugin() == plugin) {
+            // Disable/reload may swap ViaVersion's classloader; drop its cached reflective handles
+            // so a later probe re-resolves them instead of reusing detached Methods.
+            ViaVersionSupport.reset();
             shutdown();
         }
     }

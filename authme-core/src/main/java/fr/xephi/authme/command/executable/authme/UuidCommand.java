@@ -25,8 +25,17 @@ public class UuidCommand extends AbstractPlayerAuthCommand {
 
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
-        String suppliedName = CommandArguments.getOrNull(arguments, 0);
-        String playerName = suppliedName == null ? sender.getName() : suppliedName;
+        String playerName;
+        if (arguments == null || arguments.isEmpty()) {
+            playerName = sender.getName();
+        } else {
+            String suppliedName = CommandArguments.getOrNull(arguments, 0);
+            if (suppliedName == null) {
+                getCommonService().send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+                return;
+            }
+            playerName = suppliedName;
+        }
         String normalizedName = normalizeName(playerName);
         // Database access: keep it off the server thread
         bukkitService.runTaskOptionallyAsync(() -> {

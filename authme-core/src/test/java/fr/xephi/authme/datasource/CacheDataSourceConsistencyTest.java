@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Collections;
+import java.util.Optional;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -134,6 +135,26 @@ class CacheDataSourceConsistencyTest {
 
         verify(source, times(1)).updateOnQuit(written);
         assertCacheInvalidated();
+    }
+
+    @Test
+    void shouldKeepEntryReloadedDuringTheQuitWrite() {
+        PlayerAuth stored = auth("playerone");
+        seedExact(stored);
+        PlayerAuth written = auth("playerone");
+        PlayerAuth reloaded = auth("playerone");
+        // A concurrent loader repopulates the entry after the pre-write snapshot was taken but before
+        // the conditional removal runs. Its value was fetched after the write, so it must survive.
+        doAnswer(invocation -> {
+            dataSource.getCachedAuths().put("playerone", Optional.of(reloaded));
+            return true;
+        }).when(source).updateOnQuit(written);
+
+        assertThat(dataSource.updateOnQuit(written), is(true));
+
+        assertThat(dataSource.getAuth("PlayerOne"), sameInstance(reloaded));
+        // No loader was triggered by the conditional removal or by the subsequent read.
+        verify(source, times(1)).getAuth("playerone");
     }
 
     @Test

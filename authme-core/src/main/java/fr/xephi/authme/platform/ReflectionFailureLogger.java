@@ -11,7 +11,7 @@ import java.util.logging.Logger;
  * single message per site instead of one per call. Probe names come from fixed call sites, so the
  * set of logged names is bounded by the number of probes in the code base.
  */
-final class ReflectionFailureLogger {
+public final class ReflectionFailureLogger {
 
     private static final Logger LOGGER = Logger.getLogger(ReflectionFailureLogger.class.getName());
     private static final Set<String> LOGGED_PROBES = ConcurrentHashMap.newKeySet();
@@ -20,7 +20,7 @@ final class ReflectionFailureLogger {
     }
 
     /** Logs the first failure of {@code probe} only; later failures of the same probe stay silent. */
-    static void logOnce(String probe, Throwable cause) {
+    public static void logOnce(String probe, Throwable cause) {
         if (LOGGED_PROBES.add(probe)) {
             LOGGER.log(Level.FINE, "Optional API probe '" + probe + "' failed; using fallback", cause);
         }
@@ -30,7 +30,7 @@ final class ReflectionFailureLogger {
      * Clears the throttling state so every probe logs once again. Idempotent and safe to call
      * on reload or disable, where a fresh set of probes must be able to report failures.
      */
-    static void reset() {
+    public static void reset() {
         LOGGED_PROBES.clear();
     }
 }

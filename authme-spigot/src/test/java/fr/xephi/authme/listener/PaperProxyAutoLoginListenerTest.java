@@ -18,8 +18,11 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockMakers;
 
 import java.io.File;
+import java.lang.reflect.Field;
 import java.util.logging.Logger;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -99,6 +102,20 @@ class PaperProxyAutoLoginListenerTest {
         fixture.listener.onPlayerQuit(event);
 
         verify(fixture.teleportAdapter).onPlayerQuit(player);
+    }
+
+    @Test
+    void pluginDisableClearsViaVersionCache() throws ReflectiveOperationException {
+        Fixture fixture = newFixture();
+        Field presence = ViaVersionSupport.class.getDeclaredField("viaVersionPresent");
+        presence.setAccessible(true);
+        presence.setBoolean(null, true);
+        PluginDisableEvent event = mock(PluginDisableEvent.class);
+        given(event.getPlugin()).willReturn(fixture.plugin);
+
+        fixture.listener.onPluginDisable(event);
+
+        assertThat(presence.getBoolean(null), is(false));
     }
 
     private static Fixture newFixture() {
