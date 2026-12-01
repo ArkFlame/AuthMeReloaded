@@ -1,9 +1,18 @@
 # Multi-agent workflow
 
 AuthMeRemastered is refactored by an orchestrator plus a pool of up to 20 isolated CODER workers.
-This directory is the shared memory of that process. The binding contract for scope, commands and
-quality rules is [AGENTS.md](../AGENTS.md); [docs/REMASTER.md](../docs/REMASTER.md) records the
-architecture and the lean-change history.
+The pool is closed at 0 active after the remaster. This directory is the shared memory of that
+process. The binding contract for scope, commands and quality rules is [AGENTS.md](../AGENTS.md);
+[docs/REMASTER.md](../docs/REMASTER.md) records the architecture and the lean-change history.
+
+## Model and final state
+
+- Every delegated worker runs on `opencode-go/deepseek-v4.1-flash`; HY4 Flash is retired. The pool
+  ceiling stays at 20 concurrent workers and a freed slot is refilled when a worker finishes.
+- Final code snapshot `fe5c39dfe`; later commits are docs-only through `a26ede51d`; baseline
+  `8c586db9f`. The authoritative reactor is `integration-final4.log` (8 reactor projects, 2,616
+  tests, 0 failures/errors, 58 skipped). See [../AGENTS.md](../AGENTS.md) and
+  [skills/remaster-verification/SKILL.md](skills/remaster-verification/SKILL.md).
 
 ## Layout
 
@@ -17,6 +26,7 @@ architecture and the lean-change history.
   prompts/reviewer.md    read-only review brief
   skills/java-lean/SKILL.md      Java cleanup and performance rules
   skills/test-hygiene/SKILL.md   test dedup/organization rules
+  skills/remaster-verification/SKILL.md   final-state verification checklist
   reports/<workstream>.md         worker reports (one per workstream, merged with its branch)
 ```
 
@@ -39,13 +49,14 @@ architecture and the lean-change history.
 4. The orchestrator checks the reported hash exists (`git cat-file -t <hash>`) and that
    `git status --short` is clean, merges in dependency order, then runs module tests and the full
    `mvn -o test` with JDK 25. Only a green reactor is PASS; see `integration.md` for the logs.
+   Docs-only commits never claim code verification; they inherit the reactor at `fe5c39dfe`.
 
 ## Commands
 
 Use the offline (`-o`) command table in [AGENTS.md](../AGENTS.md). The full reactor needs JDK 25 at
-`/usr/lib/jvm/zulu25-ca-amd64`; never run two Maven processes against the same `authme-core/target`.
-Worker runs are scoped and deterministic: no live server tests, no network calls and no long hash
-benchmarks.
+`/usr/lib/jvm/zulu25-ca-amd64`; never run two Maven processes against the same `authme-core/target`,
+and never run Maven in the main checkout while a worker builds. Worker runs are scoped and
+deterministic: JUnit 5 only, no live server tests, no network calls and no long hash benchmarks.
 
 ## Status vocabulary
 

@@ -4,6 +4,15 @@ This repository is the lean, high-performance remaster of AuthMeReloaded. Every 
 code **smaller, clearer, faster, more memory-efficient or more reliable** without changing observable
 behavior unless the change fixes a documented bug.
 
+## Subagent model policy
+
+- Every delegated worker runs on `opencode-go/deepseek-v4.1-flash`. HY4 Flash is retired and must not
+  be used for any new worker.
+- The pool ceiling stays at 20 concurrent workers. When a worker finishes, refill that slot so the
+  pool stays full, never above 20.
+- Each worker owns exactly one worktree on one `ws/<id>` branch; see `Worker rules` and
+  [.agents/README.md](.agents/README.md).
+
 ## Build and test
 
 | Purpose | Command |
@@ -65,6 +74,12 @@ Key core packages under `authme-core/src/main/java/fr/xephi/authme/`:
     Then commit. Keep it under 40 lines.
 11. **Stop** when the brief is complete. Do not chase unrelated improvements, do not delegate, do not
     start background jobs or watchers.
+12. **Verify every hash.** Confirm each cited commit hash with `git cat-file -t <hash>` before
+    reporting; never report an unverified hash.
+13. **Scoped JUnit 5 only.** No live server tests, no network, no long benchmarks. Never run two Maven
+    commands against the same checkout's `target/`, including the main checkout.
+14. **Docs-only is not code verification.** A docs-only commit inherits the reactor evidence from
+    `fe5c39dfe`; it must not claim a new test run.
 
 ## Quality bar
 
@@ -81,3 +96,14 @@ Key core packages under `authme-core/src/main/java/fr/xephi/authme/`:
 
 After merging: run module tests, then the full `mvn -o test` with JDK 25. Only a green reactor counts
 as PASS. A worker's own test result is evidence for its scope, not for the whole build.
+
+## Final verified state
+
+- Code snapshot `fe5c39dfe`; all later commits are docs-only through `a26ede51d`. Baseline before the
+  remaster is `8c586db9f`.
+- Authoritative reactor `integration-final4.log` in the repository parent
+  (`/run/media/linsaftw/SDD/GitHub/ArkFlame/`) covers 8 reactor projects (root aggregator + 7
+  modules): 2,616 tests, 0 failures, 0 errors, 58 skipped, BUILD SUCCESS at `FINAL4_EXIT=0`.
+- A docs-only commit does not re-run tests and must say so; it inherits this evidence unchanged.
+- Verification checklist for these claims:
+  [.agents/skills/remaster-verification/SKILL.md](.agents/skills/remaster-verification/SKILL.md).

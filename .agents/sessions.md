@@ -1,7 +1,10 @@
 # Worker sessions
 
-Pool ceiling was 20 concurrent CODER workers; the pool is now closed at 0 active and no unmerged
-`ws/*` branch remains. Verified-hash rule: before merge, the orchestrator confirmed the reported hash
+All delegated work runs on `opencode-go/deepseek-v4.1-flash`; HY4 Flash is retired and must not be
+used again. The pool ceiling stays at 20 concurrent workers, and a freed slot is refilled when a
+worker finishes. The pool is now closed at 0 active and no unmerged `ws/*` branch remains.
+
+Verified-hash rule: before merge, the orchestrator confirmed the reported hash
 with `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on
 the worker branch, and merged in dependency order. `verified` means the workstream is included in the
 authoritative final reactor (`integration-final4.log`, `FINAL4_EXIT=0`, exit 0); a worker's scoped
