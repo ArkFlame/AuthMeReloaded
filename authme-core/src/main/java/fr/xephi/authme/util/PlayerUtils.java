@@ -2,6 +2,8 @@ package fr.xephi.authme.util;
 
 import org.bukkit.entity.Player;
 
+import java.net.InetSocketAddress;
+
 /**
  * Player utilities.
  */
@@ -16,11 +18,14 @@ public final class PlayerUtils {
         return player.getAddress().getAddress().getHostAddress();
     }
 
-    /** Returns whether the player is connected from the given IP; false if the player has no address (anymore). */
+    /** Returns whether the player is connected from the given IP; false if either address is missing. */
     public static boolean hasIp(Player player, String ip) {
-        java.net.InetSocketAddress address = player.getAddress();
+        if (ip == null) {
+            return false;
+        }
+        InetSocketAddress address = player.getAddress();
         return address != null && address.getAddress() != null
-            && ip.equalsIgnoreCase(address.getAddress().getHostAddress());
+            && address.getAddress().getHostAddress().equalsIgnoreCase(ip);
     }
 
     /** Returns if the player is an NPC or not. */

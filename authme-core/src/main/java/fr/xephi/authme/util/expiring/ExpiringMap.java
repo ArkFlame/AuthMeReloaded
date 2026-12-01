@@ -1,6 +1,7 @@
 package fr.xephi.authme.util.expiring;
 
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * Map with expiring entries. Following a configured amount of time after
@@ -32,6 +33,11 @@ public class ExpiringMap<K, V> extends AbstractExpiring<K, ExpiringMap.ExpiringE
         super(duration, unit);
     }
 
+    /** Package-private so tests can drive time without sleeping. */
+    ExpiringMap(long duration, TimeUnit unit, LongSupplier clock) {
+        super(duration, unit, clock);
+    }
+
     /**
      * Returns the value associated with the given key,
      * if available and not expired.
@@ -41,7 +47,7 @@ public class ExpiringMap<K, V> extends AbstractExpiring<K, ExpiringMap.ExpiringE
      */
     public V get(K key) {
         ExpiringEntry<V> value = getEntries().get(key);
-        if (value != null && isExpired(value.getExpiration(), System.currentTimeMillis())) {
+        if (value != null && isExpired(value.getExpiration(), now())) {
             getEntries().remove(key, value);
             return null;
         }
@@ -57,7 +63,7 @@ public class ExpiringMap<K, V> extends AbstractExpiring<K, ExpiringMap.ExpiringE
      */
     public void put(K key, V value) {
         getEntries().put(key,
-            new ExpiringEntry<>(value, System.currentTimeMillis() + getExpirationMillis()));
+            new ExpiringEntry<>(value, now() + getExpirationMillis()));
     }
 
     /**
@@ -68,7 +74,7 @@ public class ExpiringMap<K, V> extends AbstractExpiring<K, ExpiringMap.ExpiringE
      */
     public V remove(K key) {
         ExpiringEntry<V> value = getEntries().remove(key);
-        return value == null || isExpired(value.getExpiration(), System.currentTimeMillis())
+        return value == null || isExpired(value.getExpiration(), now())
             ? null : value.getValue();
     }
 
@@ -76,8 +82,8 @@ public class ExpiringMap<K, V> extends AbstractExpiring<K, ExpiringMap.ExpiringE
      * Removes all entries which have expired from the internal structure.
      */
     public void removeExpiredEntries() {
-        long now = System.currentTimeMillis();
-        getEntries().entrySet().removeIf(entry -> isExpired(entry.getValue().getExpiration(), now));
+        long currentTime = now();
+        getEntries().entrySet().removeIf(entry -> isExpired(entry.getValue().getExpiration(), currentTime));
     }
 
     /**

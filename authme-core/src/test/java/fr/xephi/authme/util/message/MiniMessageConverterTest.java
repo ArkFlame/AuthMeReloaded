@@ -28,6 +28,13 @@ class MiniMessageConverterTest {
     }
 
     @Test
+    void detectsTagsOnlyWhenAnAngleBracketIsPresent() {
+        assertFalse(MiniMessageConverter.containsMiniMessageTags(null));
+        assertFalse(MiniMessageConverter.containsMiniMessageTags("A plain &cmessage with no tags"));
+        assertTrue(MiniMessageConverter.containsMiniMessageTags("<gold>Welcome</gold>"));
+    }
+
+    @Test
     void disabledSettingLeavesTextUntouched() {
         String message = "<red>Hello</red> &cworld";
 
