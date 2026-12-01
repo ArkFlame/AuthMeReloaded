@@ -5,10 +5,12 @@ import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.security.crypts.description.Recommendation;
 import fr.xephi.authme.security.crypts.description.Usage;
 import fr.xephi.authme.settings.Settings;
+import org.bouncycastle.util.encoders.DecoderException;
 import org.bouncycastle.util.encoders.Hex;
 
 import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 @Recommendation(Usage.RECOMMENDED)
 public class Pbkdf2 extends AbstractPbkdf2 {
@@ -24,8 +26,8 @@ public class Pbkdf2 extends AbstractPbkdf2 {
     @Override
     public String computeHash(String password, String salt, String name) {
         return hashPrefix("pbkdf2_sha256", numberOfRounds, salt)
-            + Hex.toHexString(deriveKey(password, salt.getBytes(), numberOfRounds, 64,
-                StandardCharsets.UTF_8)).toUpperCase();
+            + Hex.toHexString(deriveKey(password, salt.getBytes(StandardCharsets.UTF_8), numberOfRounds, 64,
+                StandardCharsets.UTF_8)).toUpperCase(Locale.ROOT);
     }
 
     @Override
@@ -34,8 +36,13 @@ public class Pbkdf2 extends AbstractPbkdf2 {
         if (parts == null) {
             return false;
         }
-        return verifyKey(password, parts.getSalt().getBytes(), parts.getIterations(),
-            Hex.decode(parts.getHash()), StandardCharsets.UTF_8);
+        try {
+            byte[] expectedKey = Hex.decode(parts.getHash());
+            return verifyKey(password, parts.getSalt().getBytes(StandardCharsets.UTF_8),
+                parts.getIterations(), expectedKey, StandardCharsets.UTF_8);
+        } catch (DecoderException e) {
+            return false;
+        }
     }
 
     @Override

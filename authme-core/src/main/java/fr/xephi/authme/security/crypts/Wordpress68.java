@@ -52,7 +52,7 @@ public class Wordpress68 implements EncryptionMethod {
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
         String hash = hashedPassword.getHash();
-        if (!hash.startsWith(PREFIX)) {
+        if (hash == null || !hash.startsWith(PREFIX)) {
             return false;
         }
         return BCryptHasher.comparePassword(preHash(password), hash.substring(PREFIX.length()));

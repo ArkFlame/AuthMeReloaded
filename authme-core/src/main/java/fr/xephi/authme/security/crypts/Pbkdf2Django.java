@@ -28,9 +28,13 @@ public class Pbkdf2Django extends HexSaltedMethod {
         if (parts == null) {
             return false;
         }
-        byte[] expected = Base64.getDecoder().decode(parts.getHash());
-        return AbstractPbkdf2.verifyKey(password, parts.getSalt().getBytes(StandardCharsets.US_ASCII),
-            parts.getIterations(), expected, StandardCharsets.US_ASCII);
+        try {
+            byte[] expected = Base64.getDecoder().decode(parts.getHash());
+            return AbstractPbkdf2.verifyKey(password, parts.getSalt().getBytes(StandardCharsets.US_ASCII),
+                parts.getIterations(), expected, StandardCharsets.US_ASCII);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     @Override

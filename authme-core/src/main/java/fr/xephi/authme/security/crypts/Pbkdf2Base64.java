@@ -41,9 +41,13 @@ public class Pbkdf2Base64 extends AbstractPbkdf2 {
         if (parts == null) {
             return false;
         }
-        byte[] saltBytes = Base64.getDecoder().decode(parts.getSalt());
-        byte[] expectedKey = Base64.getDecoder().decode(parts.getHash());
-        return verifyKey(password, saltBytes, parts.getIterations(), expectedKey, StandardCharsets.UTF_8);
+        try {
+            byte[] saltBytes = Base64.getDecoder().decode(parts.getSalt());
+            byte[] expectedKey = Base64.getDecoder().decode(parts.getHash());
+            return verifyKey(password, saltBytes, parts.getIterations(), expectedKey, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     @Override

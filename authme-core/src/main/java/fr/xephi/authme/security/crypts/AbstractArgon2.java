@@ -3,8 +3,8 @@ package fr.xephi.authme.security.crypts;
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
 import org.bouncycastle.crypto.params.Argon2Parameters;
 
-import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.regex.Pattern;
 
 import static fr.xephi.authme.security.HashUtils.isEqual;
 
@@ -24,8 +24,8 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
     private static final int PARALLELISM = 1;
     private static final int SALT_BYTES = 16;
     private static final int HASH_BYTES = 32;
-
-    private final SecureRandom random = new SecureRandom();
+    private static final Pattern DOLLAR_SPLITTER = Pattern.compile("\\$");
+    private static final Pattern COMMA_SPLITTER = Pattern.compile(",");
 
     /**
      * @return the PHC identifier, e.g. {@code argon2i}
@@ -39,7 +39,7 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
 
     @Override
     public String computeHash(String password) {
-        byte[] salt = SaltBytes.random(SALT_BYTES, random);
+        byte[] salt = SaltBytes.random(SALT_BYTES);
         byte[] hash = derive(password.toCharArray(), salt, ITERATIONS, MEMORY_KB, PARALLELISM, HASH_BYTES);
         Base64.Encoder enc = Base64.getEncoder().withoutPadding();
         return "$" + getIdentifier() + "$v=19$m=" + MEMORY_KB + ",t=" + ITERATIONS + ",p=" + PARALLELISM
@@ -49,7 +49,11 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
 
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
-        String[] parts = hashedPassword.getHash().split("\\$");
+        String storedHash = hashedPassword.getHash();
+        if (storedHash == null) {
+            return false;
+        }
+        String[] parts = DOLLAR_SPLITTER.split(storedHash);
         // Expected: ["", "<identifier>", "v=19", "m=65536,t=2,p=1", "<salt_b64>", "<hash_b64>"]
         if (parts.length != 6 || !getIdentifier().equals(parts[1])) {
             return false;
@@ -83,10 +87,14 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
     /** Parses "m=65536,t=2,p=1" into [m, t, p]. */
     private static int[] parseParams(String paramStr) {
         int[] result = new int[3];
-        for (String kv : paramStr.split(",")) {
-            String[] pair = kv.split("=");
-            int v = Integer.parseInt(pair[1]);
-            switch (pair[0]) {
+        for (String kv : COMMA_SPLITTER.split(paramStr)) {
+            int separator = kv.indexOf('=');
+            if (separator < 0) {
+                throw new IllegalArgumentException("Invalid Argon2 parameter: " + kv);
+            }
+            String key = kv.substring(0, separator);
+            int v = Integer.parseInt(kv.substring(separator + 1));
+            switch (key) {
                 case "m": result[0] = v; break;
                 case "t": result[1] = v; break;
                 case "p": result[2] = v; break;

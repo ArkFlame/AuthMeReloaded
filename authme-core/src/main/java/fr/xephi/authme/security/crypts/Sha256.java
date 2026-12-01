@@ -10,7 +10,7 @@ public class Sha256 extends HexSaltedMethod {
 
     @Override
     public String computeHash(String password, String salt, String name) {
-        return "$SHA$" + salt + "$" + sha256(sha256(password) + salt);
+        return prefixedHash("SHA", salt, sha256(sha256(password) + salt));
     }
 
     @Override

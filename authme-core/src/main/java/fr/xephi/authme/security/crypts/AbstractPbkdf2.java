@@ -9,10 +9,13 @@ import org.bouncycastle.crypto.generators.PKCS5S2ParametersGenerator;
 import org.bouncycastle.crypto.params.KeyParameter;
 
 import java.nio.charset.Charset;
+import java.util.regex.Pattern;
 
 import static fr.xephi.authme.security.HashUtils.isEqual;
 
 public abstract class AbstractPbkdf2 extends HexSaltedMethod {
+
+    private static final Pattern DOLLAR_SPLITTER = Pattern.compile("\\$");
 
     protected final int numberOfRounds;
 
@@ -57,7 +60,11 @@ public abstract class AbstractPbkdf2 extends HexSaltedMethod {
      * @return the parsed parts, or null if the format is invalid
      */
     protected static HashParts parseHash(HashedPassword hashedPassword, ConsoleLogger logger, String methodName) {
-        String[] parts = hashedPassword.getHash().split("\\$");
+        String storedHash = hashedPassword.getHash();
+        if (storedHash == null) {
+            return null;
+        }
+        String[] parts = DOLLAR_SPLITTER.split(storedHash);
         if (parts.length != 4) {
             return null;
         }

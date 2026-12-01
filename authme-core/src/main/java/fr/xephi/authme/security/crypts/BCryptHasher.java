@@ -47,7 +47,7 @@ public class BCryptHasher {
      * @return true if the password matches the hash, false otherwise
      */
     public static boolean comparePassword(String password, String hash) {
-        if (isValidBcryptHash(hash)) {
+        if (hash != null && isValidBcryptHash(hash)) {
             return OpenBSDBCrypt.checkPassword(hash, password.toCharArray());
         }
         return false;
