@@ -123,8 +123,7 @@ Statuses: `verified` = merged and covered by the authoritative final reactor
 | WS-110 | final review | ws/110-final-review | n/a | n/a | Read-only final review; branch has no own commit beyond the WS-101 merge. |
 | WS-111 | config/docs consistency audit | ws/111-config-docs-audit | b78680570 | reported | Ten config/doc findings on the branch (14 stale generated keys); unmerged. |
 | WS-112 | final reactor fixes | ws/112-final-fixes | f9a7e72fe | verified | Four final reactor defects fixed; focused core tests green and final reactor green. |
-| WS-113 | docs: registry, sessions, integration, remaster guide | ws/113-docs-refresh | n/a | reported | This docs refresh; its own commit hash is set after the commit (see note below). |
+| WS-113 | docs: registry, sessions, integration, remaster guide | ws/113-docs-refresh | 258f749bd | reported | Final docs refresh committed on this branch (not merged to `master`). |
 
-WS-113's hash is filled in the second docs commit, because the first commit cannot contain its own
-hash. Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
+Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
 [sessions.md](sessions.md).
