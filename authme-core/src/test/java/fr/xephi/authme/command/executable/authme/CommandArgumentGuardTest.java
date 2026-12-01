@@ -1,5 +1,6 @@
 package fr.xephi.authme.command.executable.authme;
 
+import fr.xephi.authme.command.ExecutableCommand;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.process.Management;
@@ -16,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -55,72 +57,42 @@ class CommandArgumentGuardTest {
 
     @Test
     void shouldRejectMissingPlayerNameInGetIpCommand() {
-        CommandSender sender = mock(CommandSender.class);
-
-        getIpCommand.executeCommand(sender, Collections.emptyList());
-
-        verify(commonService).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
-        verifyNoInteractions(dataSource, bukkitService);
+        assertRejected(getIpCommand, Collections.emptyList(), dataSource, bukkitService);
     }
 
     @Test
     void shouldRejectBlankPlayerNameInGetIpCommand() {
-        CommandSender sender = mock(CommandSender.class);
-
-        getIpCommand.executeCommand(sender, Collections.singletonList("  "));
-
-        verify(commonService).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
-        verifyNoInteractions(dataSource, bukkitService);
+        assertRejected(getIpCommand, Collections.singletonList("  "), dataSource, bukkitService);
     }
 
     @Test
     void shouldRejectMissingPasswordInChangePasswordAdminCommand() {
-        CommandSender sender = mock(CommandSender.class);
-
-        changePasswordAdminCommand.executeCommand(sender, Collections.singletonList("player"));
-
-        verify(commonService).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
-        verifyNoInteractions(validationService, management);
+        assertRejected(changePasswordAdminCommand, Collections.singletonList("player"),
+            validationService, management);
     }
 
     @Test
     void shouldRejectBlankNameInChangePasswordAdminCommand() {
-        CommandSender sender = mock(CommandSender.class);
-
-        changePasswordAdminCommand.executeCommand(sender, Arrays.asList("  ", "password"));
-
-        verify(commonService).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
-        verifyNoInteractions(validationService, management);
+        assertRejected(changePasswordAdminCommand, Arrays.asList("  ", "password"),
+            validationService, management);
     }
 
     @Test
     void shouldRejectMissingPasswordInRegisterAdminCommand() {
-        CommandSender sender = mock(CommandSender.class);
-
-        registerAdminCommand.executeCommand(sender, Collections.singletonList("player"));
-
-        verify(commonService).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
-        verifyNoInteractions(validationService, dataSource, bukkitService);
+        assertRejected(registerAdminCommand, Collections.singletonList("player"),
+            validationService, dataSource, bukkitService);
     }
 
     @Test
     void shouldRejectMissingNameInUnregisterAdminCommand() {
-        CommandSender sender = mock(CommandSender.class);
-
-        unregisterAdminCommand.executeCommand(sender, Collections.emptyList());
-
-        verify(commonService).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
-        verifyNoInteractions(dataSource, bukkitService, management);
+        assertRejected(unregisterAdminCommand, Collections.emptyList(),
+            dataSource, bukkitService, management);
     }
 
     @Test
     void shouldRejectBlankEmailInSetEmailCommand() {
-        CommandSender sender = mock(CommandSender.class);
-
-        setEmailCommand.executeCommand(sender, Arrays.asList("player", " "));
-
-        verify(commonService).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
-        verifyNoInteractions(validationService, dataSource, bukkitService);
+        assertRejected(setEmailCommand, Arrays.asList("player", " "),
+            validationService, dataSource, bukkitService);
     }
 
     @Test
@@ -130,5 +102,12 @@ class CommandArgumentGuardTest {
         purgeCommand.executeCommand(sender, Collections.emptyList());
 
         verifyNoInteractions(purgeService);
+    }
+
+    private void assertRejected(ExecutableCommand command, List<String> arguments, Object... untouched) {
+        CommandSender sender = mock(CommandSender.class);
+        command.executeCommand(sender, arguments);
+        verify(commonService).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+        verifyNoInteractions(untouched);
     }
 }

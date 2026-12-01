@@ -16,9 +16,8 @@ import org.mockito.quality.Strictness;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.assertArgumentsMismatchMessage;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -66,7 +65,6 @@ class ConfirmEmailCommandTest {
 
     @Test
     void shouldDefineArgumentMismatchMessage() {
-        // given / when / then
-        assertThat(command.getArgumentsMismatchMessage(), equalTo(MessageKey.USAGE_CONFIRM_EMAIL));
+        assertArgumentsMismatchMessage(command, MessageKey.USAGE_CONFIRM_EMAIL);
     }
 }

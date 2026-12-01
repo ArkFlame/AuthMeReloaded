@@ -16,8 +16,7 @@ import org.mockito.Mock;
 
 import java.util.Collections;
 
-import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.MatcherAssert.assertThat;
+import static fr.xephi.authme.command.CommandTestFixtures.assertArgumentsMismatchMessage;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -66,8 +65,7 @@ public class LoginCommandTest {
 
     @Test
     public void shouldDefineArgumentMismatchMessage() {
-        // given / when / then
-        assertThat(command.getArgumentsMismatchMessage(), equalTo(MessageKey.USAGE_LOGIN));
+        assertArgumentsMismatchMessage(command, MessageKey.USAGE_LOGIN);
     }
 }
 

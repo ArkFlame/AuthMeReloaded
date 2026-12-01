@@ -16,6 +16,8 @@ import fr.xephi.authme.security.totp.TotpAuthenticator;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
@@ -60,14 +62,15 @@ public class RemoveTotpCommandTest {
         TestHelper.setupLogger();
     }
 
-    @Test
-    public void shouldRemoveTotpKey() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    public void shouldHandleDatabaseResult(boolean keyRemoved) {
         // given
         String name = "aws";
         PlayerAuth auth = mockAuth(name, "some-totp-key");
         String inputCode = "93847";
         given(totpAuthenticator.checkCode(auth, inputCode)).willReturn(true);
-        given(dataSource.removeTotpKey(name)).willReturn(true);
+        given(dataSource.removeTotpKey(name)).willReturn(keyRemoved);
         Player player = mockPlayerWithName(name);
 
         // when
@@ -75,28 +78,14 @@ public class RemoveTotpCommandTest {
 
         // then
         verify(dataSource).removeTotpKey(name);
-        verify(messages, only()).send(player, MessageKey.TWO_FACTOR_REMOVED_SUCCESS);
-        verify(playerCache).updatePlayerIfPresent(auth);
-        assertThat(auth.getTotpKey(), nullValue());
-    }
-
-    @Test
-    public void shouldHandleDatabaseError() {
-        // given
-        String name = "aws";
-        PlayerAuth auth = mockAuth(name, "some-totp-key");
-        String inputCode = "93847";
-        given(totpAuthenticator.checkCode(auth, inputCode)).willReturn(true);
-        given(dataSource.removeTotpKey(name)).willReturn(false);
-        Player player = mockPlayerWithName(name);
-
-        // when
-        command.runCommand(player, singletonList(inputCode));
-
-        // then
-        verify(dataSource).removeTotpKey(name);
-        verify(messages, only()).send(player, MessageKey.ERROR);
-        verify(playerCache, only()).getAuth(name);
+        if (keyRemoved) {
+            verify(messages, only()).send(player, MessageKey.TWO_FACTOR_REMOVED_SUCCESS);
+            verify(playerCache).updatePlayerIfPresent(auth);
+            assertThat(auth.getTotpKey(), nullValue());
+        } else {
+            verify(messages, only()).send(player, MessageKey.ERROR);
+            verify(playerCache, only()).getAuth(name);
+        }
     }
 
     @Test

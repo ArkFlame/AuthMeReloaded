@@ -17,8 +17,7 @@ import org.mockito.quality.Strictness;
 
 import java.util.Collections;
 
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.equalTo;
+import static fr.xephi.authme.command.CommandTestFixtures.assertArgumentsMismatchMessage;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -52,8 +51,7 @@ abstract class AbstractEmailCommandTest {
 
     @Test
     void shouldDefineArgumentMismatchMessage() {
-        // given / when / then
-        assertThat(getCommand().getArgumentsMismatchMessage(), equalTo(getUsageMessage()));
+        assertArgumentsMismatchMessage(getCommand(), getUsageMessage());
     }
 
     /** @return the command under test */

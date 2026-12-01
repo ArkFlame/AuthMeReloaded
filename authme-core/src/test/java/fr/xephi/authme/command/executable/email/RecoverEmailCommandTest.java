@@ -26,10 +26,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Collections;
 import java.util.stream.Stream;
 
+import static fr.xephi.authme.command.CommandTestFixtures.assertArgumentsMismatchMessage;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.only;
@@ -186,8 +185,7 @@ class RecoverEmailCommandTest {
 
     @Test
     void shouldDefineArgumentMismatchMessage() {
-        // given / when / then
-        assertThat(command.getArgumentsMismatchMessage(), equalTo(MessageKey.USAGE_RECOVER_EMAIL));
+        assertArgumentsMismatchMessage(command, MessageKey.USAGE_RECOVER_EMAIL);
     }
 
     private Player initSender(String name) {
