@@ -80,6 +80,30 @@ class AccountsCommandTest {
     }
 
     @Test
+    void shouldCapDisplayedAccountsAndReportRemainder() {
+        // given
+        CommandSender sender = mockPlayerWithName("Tester");
+        List<String> accounts = new java.util.ArrayList<>();
+        for (int i = 0; i < 50; ++i) {
+            accounts.add("Player" + i);
+        }
+        given(dataSource.getAuth("tester")).willReturn(authWithIp("1.2.3.4"));
+        given(dataSource.getAllAuthsByIp("1.2.3.4")).willReturn(accounts);
+        setBukkitServiceToRunTaskAsynchronously(bukkitService);
+
+        // when
+        command.executeCommand(sender, Collections.emptyList());
+
+        // then
+        verify(service).send(eq(sender), eq(MessageKey.ACCOUNTS_OWNED_SELF), eq("50"));
+        verify(service).send(eq(sender), eq(MessageKey.ACCOUNTS_MORE), eq("40"));
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(sender).sendMessage(captor.capture());
+        assertThat(captor.getValue(), containsString("Player0, Player1"));
+        assertThat(captor.getValue(), org.hamcrest.Matchers.not(containsString("Player10")));
+    }
+
+    @Test
     void shouldShowUsageForConsoleWithoutArguments() {
         // given
         CommandSender sender = mockSender();

@@ -15,6 +15,8 @@ import java.util.List;
  */
 public class AccountsCommand extends AbstractPlayerAuthCommand {
 
+    private static final int MAX_DISPLAYED_ACCOUNTS = 10;
+
     @Inject
     private BukkitService bukkitService;
 
@@ -59,7 +61,12 @@ public class AccountsCommand extends AbstractPlayerAuthCommand {
                 getCommonService().send(sender, MessageKey.ACCOUNTS_OWNED_OTHER, playerName,
                     Integer.toString(accountList.size()));
             }
-            sender.sendMessage(String.join(", ", accountList));
+            sender.sendMessage(String.join(", ",
+                accountList.subList(0, Math.min(accountList.size(), MAX_DISPLAYED_ACCOUNTS))));
+            if (accountList.size() > MAX_DISPLAYED_ACCOUNTS) {
+                getCommonService().send(sender, MessageKey.ACCOUNTS_MORE,
+                    Integer.toString(accountList.size() - MAX_DISPLAYED_ACCOUNTS));
+            }
         }
     }
 }

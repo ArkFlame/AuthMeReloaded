@@ -63,6 +63,11 @@ misc:
     usage_change_password: '&8[&6玩家系统&8] &f正确用法：“/changepassword 旧密码 新密码”'
     accounts_owned_self: '您拥有 %count 个账户：'
     accounts_owned_other: '玩家 %name 拥有 %count 个账户：'
+    accounts_more: '... and %count more'
+    converter_list: 'Available converters: %converters'
+    converter_finished: 'Converter %converter has finished.'
+    help_file_updated: 'Successfully updated the help file ''%file''.'
+    help_file_update_error: 'Could not update help file: %error'
 
 # Session messages
 session:

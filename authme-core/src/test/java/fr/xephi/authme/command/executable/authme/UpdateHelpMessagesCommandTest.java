@@ -2,6 +2,8 @@ package fr.xephi.authme.command.executable.authme;
 
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.command.help.HelpMessagesService;
+import fr.xephi.authme.message.MessageKey;
+import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.HelpTranslationGenerator;
 import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.BeforeAll;
@@ -33,6 +35,8 @@ class UpdateHelpMessagesCommandTest {
     private HelpTranslationGenerator helpTranslationGenerator;
     @Mock
     private HelpMessagesService helpMessagesService;
+    @Mock
+    private CommonService commonService;
 
     @BeforeAll
     static void setUpLogger() {
@@ -51,7 +55,7 @@ class UpdateHelpMessagesCommandTest {
 
         // then
         verify(helpMessagesService).reloadMessagesFile();
-        verify(sender).sendMessage("Successfully updated the help file 'help_xx.yml'");
+        verify(commonService).send(sender, MessageKey.HELP_FILE_UPDATED, "help_xx.yml");
     }
 
     @Test
@@ -64,7 +68,7 @@ class UpdateHelpMessagesCommandTest {
         command.executeCommand(sender, Collections.emptyList());
 
         // then
-        verify(sender).sendMessage("Could not update help file: Couldn't do the thing");
+        verify(commonService).send(sender, MessageKey.HELP_FILE_UPDATE_ERROR, "Couldn't do the thing");
         verifyNoInteractions(helpMessagesService);
     }
 }

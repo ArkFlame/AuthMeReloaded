@@ -2,6 +2,7 @@ package fr.xephi.authme.command;
 
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,13 +18,17 @@ public final class CommandUtils {
 
     /**
      * Returns the player name supplied as first argument, or the sender's own name if none was given.
+     * Console has no own account, so it receives {@code null} when no argument was provided.
      *
      * @param sender the command sender
      * @param arguments the command arguments
-     * @return the name of the targeted player
+     * @return the name of the targeted player, or null for console without arguments
      */
     public static String getTargetPlayerName(CommandSender sender, List<String> arguments) {
-        return arguments.isEmpty() ? sender.getName() : arguments.get(0);
+        if (!arguments.isEmpty()) {
+            return arguments.get(0);
+        }
+        return sender instanceof ConsoleCommandSender ? null : sender.getName();
     }
 
     /**

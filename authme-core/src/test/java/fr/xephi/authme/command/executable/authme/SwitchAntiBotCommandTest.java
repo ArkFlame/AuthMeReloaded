@@ -1,5 +1,7 @@
 package fr.xephi.authme.command.executable.authme;
 
+import fr.xephi.authme.command.CommandDescription;
+import fr.xephi.authme.command.CommandInitializer;
 import fr.xephi.authme.command.CommandMapper;
 import fr.xephi.authme.command.FoundCommandResult;
 import fr.xephi.authme.command.help.HelpProvider;
@@ -16,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
+import java.util.List;
 
 import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static java.util.Arrays.asList;
@@ -46,6 +49,9 @@ class SwitchAntiBotCommandTest {
     @Mock
     private Messages messages;
 
+    @Mock
+    private CommandInitializer commandInitializer;
+
     @Test
     void shouldReturnAntiBotState() {
         given(antiBot.getAntiBotStatus()).willReturn(AntiBotService.AntiBotStatus.ACTIVE);
@@ -71,6 +77,13 @@ class SwitchAntiBotCommandTest {
     void shouldShowHelpForUnknownState() {
         CommandSender sender = mockSender();
         FoundCommandResult foundCommandResult = mock(FoundCommandResult.class);
+        CommandDescription base = mock(CommandDescription.class);
+        CommandDescription child = mock(CommandDescription.class);
+        given(base.getLabels()).willReturn(List.of("authme"));
+        given(base.getChildren()).willReturn(List.of(child));
+        given(child.getLabels()).willReturn(List.of("antibot"));
+        given(child.getExecutableCommand()).willReturn((Class) SwitchAntiBotCommand.class);
+        given(commandInitializer.getCommands()).willReturn(List.of(base));
         given(commandMapper.mapPartsToCommand(sender, asList("authme", "antibot"))).willReturn(foundCommandResult);
 
         command.executeCommand(sender, Collections.singletonList("wrong"));

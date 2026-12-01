@@ -65,6 +65,11 @@ misc:
     usage_change_password: '&c사용법: /changepassword <예전 비밀번호> <새 비밀번호>'
     accounts_owned_self: '%count 개의 계정을 소유하고 있습니다.'
     accounts_owned_other: '플레이어 %name 는 %count 개의 계정을 소유하고 있습니다:'
+    accounts_more: '... and %count more'
+    converter_list: 'Available converters: %converters'
+    converter_finished: 'Converter %converter has finished.'
+    help_file_updated: 'Successfully updated the help file ''%file''.'
+    help_file_update_error: 'Could not update help file: %error'
 
 # Session messages
 session:

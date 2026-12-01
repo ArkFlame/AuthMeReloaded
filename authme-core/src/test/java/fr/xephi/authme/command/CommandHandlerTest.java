@@ -20,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -146,35 +147,43 @@ class CommandHandlerTest {
         verify(messages).send(sender, messageKey);
     }
 
-    @ParameterizedTest(name = "custom mismatch message: {0}, permission granted: {1}")
-    @CsvSource({"false, true", "true, true", "false, false"})
-    void shouldNotCallExecutableForWrongArguments(boolean useCustomMessage, boolean hasPermission) {
+    @ParameterizedTest(name = "custom mismatch message: {0}")
+    @CsvSource({"false", "true"})
+    void shouldNotCallExecutableForWrongArguments(boolean useCustomMessage) {
         // given
-        if (hasPermission) {
-            given(command.getExecutableCommand()).willReturn((Class) TestUnregisterCommand.class);
-        }
+        given(command.getExecutableCommand()).willReturn((Class) TestUnregisterCommand.class);
         if (useCustomMessage) {
             given(mockedCommands.get(TestUnregisterCommand.class).getArgumentsMismatchMessage())
                 .willReturn(MessageKey.USAGE_RECOVER_EMAIL);
         }
         givenMapping(asList("unreg"), asList("testPlayer"), 0.0, INCORRECT_ARGUMENTS);
-        given(permissionsManager.hasPermission(sender, command.getPermission())).willReturn(hasPermission);
 
         // when
         handler.processCommand(sender, "unreg", new String[]{"testPlayer"});
 
         // then
         verifyMappedParts("unreg", "testPlayer");
-        if (!hasPermission) {
-            verify(command, never()).getExecutableCommand();
-            verify(messages).send(sender, MessageKey.NO_PERMISSION);
-        } else if (useCustomMessage) {
+        if (useCustomMessage) {
             verify(messages).send(sender, MessageKey.USAGE_RECOVER_EMAIL);
         } else {
             verify(messages).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
             verify(helpProvider).outputHelp(eq(sender), any(FoundCommandResult.class), eq(HelpProvider.SHOW_ARGUMENTS));
             verify(messages).send(eq(sender), eq(MessageKey.COMMAND_DETAILED_HELP), anyString());
         }
+    }
+
+    @Test
+    void shouldNotSuggestCommandsToUnauthorizedSender() {
+        // given
+        givenMapping(asList("authme", "purgeExtra"), Collections.emptyList(), 0.0,
+            FoundResultStatus.NO_PERMISSION);
+
+        // when
+        handler.processCommand(sender, asList("authme", "purgeExtra"));
+
+        // then
+        verify(messages).send(sender, MessageKey.NO_PERMISSION);
+        verify(messages, never()).send(eq(sender), eq(MessageKey.COMMAND_DID_YOU_MEAN), anyString());
     }
 
     @ParameterizedTest(name = "suggestion: {1}")

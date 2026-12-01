@@ -57,6 +57,11 @@ unregister:
 misc:
   accounts_owned_self: '所持しているアカウント数：%count 個'
   accounts_owned_other: 'プレイヤー %name のアカウント数：%count 個'
+  accounts_more: '... and %count more'
+  converter_list: 'Available converters: %converters'
+  converter_finished: 'Converter %converter has finished.'
+  help_file_updated: 'Successfully updated the help file ''%file''.'
+  help_file_update_error: 'Could not update help file: %error'
   account_not_activated: '&cアカウントはまだ有効化されていません。メールを確認してください！'
   password_changed: '&2パスワードが正常に変更されました！'
   logout: '&2正常にログアウトしました！'

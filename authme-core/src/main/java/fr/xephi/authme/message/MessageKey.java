@@ -484,6 +484,21 @@ public enum MessageKey {
     /** The player %name has %count accounts: */
     ACCOUNTS_OWNED_OTHER("misc.accounts_owned_other", "%name", "%count"),
 
+    /** ... and %count more */
+    ACCOUNTS_MORE("misc.accounts_more", "%count"),
+
+    /** Available converters: %converters */
+    CONVERTER_LIST("misc.converter_list", "%converters"),
+
+    /** Converter %converter has finished. */
+    CONVERTER_FINISHED("misc.converter_finished", "%converter"),
+
+    /** Successfully updated the help file '%file'. */
+    HELP_FILE_UPDATED("misc.help_file_updated", "%file"),
+
+    /** Could not update help file: %error */
+    HELP_FILE_UPDATE_ERROR("misc.help_file_update_error", "%error"),
+
     /** %name's email: %email */
     ADMIN_EMAIL_SHOW("admin.email_show", "%name", "%email"),
 

@@ -124,12 +124,12 @@ class CommandMapperTest {
         CommandDescription expectedCommand = childLabel == null
             ? getCommandWithLabel(commands, parentLabel)
             : getCommandWithLabel(commands, parentLabel, childLabel);
+        setPermission(true);
 
         // when
         FoundCommandResult result = mapper.mapPartsToCommand(sender, parts);
 
         // then
-        verifyNoInteractions(permissionsManager);
         assertThat(result.getCommandDescription(), equalTo(expectedCommand));
         assertThat(result.getResultStatus(), equalTo(FoundResultStatus.INCORRECT_ARGUMENTS));
         assertThat(result.getDifference(), equalTo(0.0));
@@ -153,12 +153,12 @@ class CommandMapperTest {
     void shouldSuggestCommandWithSimilarLabel() {
         // given
         List<String> parts = asList("authme", "reh", "pass123", "pass123");
+        setPermission(true);
 
         // when
         FoundCommandResult result = mapper.mapPartsToCommand(sender, parts);
 
         // then
-        verifyNoInteractions(permissionsManager);
         assertThat(result.getCommandDescription(), equalTo(getCommandWithLabel(commands, "authme", "register")));
         assertThat(result.getResultStatus(), equalTo(FoundResultStatus.UNKNOWN_LABEL));
         assertThat(result.getDifference() < 0.75, equalTo(true));
@@ -171,12 +171,12 @@ class CommandMapperTest {
     void shouldSuggestMostSimilarCommand() {
         // given
         List<String> parts = asList("authme", "asdfawetawty4asdca");
+        setPermission(true);
 
         // when
         FoundCommandResult result = mapper.mapPartsToCommand(sender, parts);
 
         // then
-        verifyNoInteractions(permissionsManager);
         assertThat(result.getCommandDescription(), not(nullValue()));
         assertThat(result.getResultStatus(), equalTo(FoundResultStatus.UNKNOWN_LABEL));
         assertThat(result.getDifference() > 0.75, equalTo(true));
@@ -269,6 +269,30 @@ class CommandMapperTest {
 
         // when
         FoundCommandResult result = mapper.mapPartsToCommand(sender, parts);
+
+        // then
+        assertThat(result.getResultStatus(), equalTo(FoundResultStatus.NO_PERMISSION));
+    }
+
+    @Test
+    void shouldReturnNoPermissionInsteadOfUsageForUnauthorizedSender() {
+        // given
+        setPermission(false);
+
+        // when: closest match is /authme register, which the sender may not use
+        FoundCommandResult result = mapper.mapPartsToCommand(sender, asList("authme", "reh"));
+
+        // then
+        assertThat(result.getResultStatus(), equalTo(FoundResultStatus.NO_PERMISSION));
+    }
+
+    @Test
+    void shouldReturnNoPermissionForUnknownLabelOfUnauthorizedCommand() {
+        // given
+        setPermission(false);
+
+        // when
+        FoundCommandResult result = mapper.mapPartsToCommand(sender, asList("authme", "purgeExtra"));
 
         // then
         assertThat(result.getResultStatus(), equalTo(FoundResultStatus.NO_PERMISSION));

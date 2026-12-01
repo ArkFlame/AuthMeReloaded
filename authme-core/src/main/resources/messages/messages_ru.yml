@@ -58,6 +58,11 @@ misc:
     usage_change_password: '&cИспользование: /changepassword <пароль> <новый пароль>'
     accounts_owned_self: 'У вас %count уч. записей:'
     accounts_owned_other: 'У игрока %name %count уч. записей:'
+    accounts_more: '... and %count more'
+    converter_list: 'Available converters: %converters'
+    converter_finished: 'Converter %converter has finished.'
+    help_file_updated: 'Successfully updated the help file ''%file''.'
+    help_file_update_error: 'Could not update help file: %error'
 
 # Session messages
 session:

@@ -64,6 +64,11 @@ misc:
     usage_change_password: '&fUso: /changepw contraseñaActual contraseñaNueva'
     accounts_owned_self: 'Eres propietario de %count cuentas:'
     accounts_owned_other: 'El jugador %name tiene %count cuentas:'
+    accounts_more: '... and %count more'
+    converter_list: 'Available converters: %converters'
+    converter_finished: 'Converter %converter has finished.'
+    help_file_updated: 'Successfully updated the help file ''%file''.'
+    help_file_update_error: 'Could not update help file: %error'
 
 # Session messages
 session:

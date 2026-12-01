@@ -36,6 +36,10 @@ class PermissionGroups implements DebugSection {
     public void execute(CommandSender sender, List<String> arguments) {
         sendTitle(sender, "permission groups");
         String name = CommandUtils.getTargetPlayerName(sender, arguments);
+        if (name == null) {
+            sender.sendMessage("Usage: /authme debug groups <player>");
+            return;
+        }
         Player player = Bukkit.getPlayer(name);
         if (player == null) {
             sender.sendMessage("Player " + name + " could not be found");

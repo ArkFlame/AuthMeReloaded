@@ -40,6 +40,10 @@ public class ForceLoginCommand implements ExecutableCommand {
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
         String playerName = CommandUtils.getTargetPlayerName(sender, arguments);
+        if (playerName == null) {
+            messages.send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+            return;
+        }
 
         Player player = bukkitService.getPlayerExact(playerName);
         if (player == null || !player.isOnline()) {

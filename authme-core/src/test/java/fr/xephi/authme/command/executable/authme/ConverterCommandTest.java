@@ -31,7 +31,6 @@ import java.util.stream.Stream;
 import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -40,7 +39,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.hamcrest.MockitoHamcrest.argThat;
 
 /**
  * Test for {@link ConverterCommand}.
@@ -76,8 +74,8 @@ class ConverterCommandTest {
 
         // then
         String converters = String.join(", ", ConverterCommand.CONVERTERS.keySet());
-        verify(sender).sendMessage(argThat(containsString(converters)));
-        verifyNoInteractions(commonService, converterFactory, bukkitService);
+        verify(commonService).send(sender, MessageKey.CONVERTER_LIST, converters);
+        verifyNoInteractions(converterFactory, bukkitService);
     }
 
     private static Stream<Arguments> invalidArguments() {
@@ -131,6 +129,8 @@ class ConverterCommandTest {
         verifyNoMoreInteractions(converterFactory);
         if (converterFails) {
             verify(commonService).send(sender, MessageKey.ERROR);
+        } else {
+            verify(commonService).send(sender, MessageKey.CONVERTER_FINISHED, input.toLowerCase(java.util.Locale.ROOT));
         }
     }
 

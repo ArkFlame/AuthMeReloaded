@@ -61,6 +61,11 @@ unregister:
 misc:
     accounts_owned_self: 'Você tem %count contas:'
     accounts_owned_other: 'O jogador %name tem %count contas:'
+    accounts_more: '... and %count more'
+    converter_list: 'Available converters: %converters'
+    converter_finished: 'Converter %converter has finished.'
+    help_file_updated: 'Successfully updated the help file ''%file''.'
+    help_file_update_error: 'Could not update help file: %error'
     account_not_activated: '&cA sua conta ainda não está ativada. Por favor, verifique seus e-mails!'
     password_changed: '&2Senha alterada com sucesso!'
     logout: '&2Desconectado com sucesso!'

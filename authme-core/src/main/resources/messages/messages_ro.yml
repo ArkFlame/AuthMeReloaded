@@ -57,6 +57,11 @@ unregister:
 misc:
   accounts_owned_self: 'Detii %count conturi:'
   accounts_owned_other: 'Jucatorul %name are %count conturi:'
+  accounts_more: '... and %count more'
+  converter_list: 'Available converters: %converters'
+  converter_finished: 'Converter %converter has finished.'
+  help_file_updated: 'Successfully updated the help file ''%file''.'
+  help_file_update_error: 'Could not update help file: %error'
   account_not_activated: '&cContul tau nu este activat, te rugam verifica-ti email-ul!'
   password_changed: '&2Parola a fost schimbata cu succes!'
   logout: '&2Te-ai deconectat cu succes!'

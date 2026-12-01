@@ -57,6 +57,11 @@ unregister:
 misc:
     accounts_owned_self: 'Sa omad %count kontot:'
     accounts_owned_other: 'Mängijal %name on %count kontot:'
+    accounts_more: '... and %count more'
+    converter_list: 'Available converters: %converters'
+    converter_finished: 'Converter %converter has finished.'
+    help_file_updated: 'Successfully updated the help file ''%file''.'
+    help_file_update_error: 'Could not update help file: %error'
     account_not_activated: '&cSinu konto ei ole veel aktiveeritud, kontrolli oma meili!'
     password_changed: '&2Parool edukalt vahetatud!'
     logout: '&2Edukalt välja logitud!'

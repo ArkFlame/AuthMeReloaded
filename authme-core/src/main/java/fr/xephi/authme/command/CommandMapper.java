@@ -122,7 +122,7 @@ public class CommandMapper {
             return createResult(sender, base, parts.subList(0, 1), remainingParts);
         }
 
-        return getCommandWithSmallestDifference(base, parts);
+        return getCommandWithSmallestDifference(sender, base, parts);
     }
 
     /**
@@ -167,7 +167,7 @@ public class CommandMapper {
         List<String> suggestions = new ArrayList<>();
         for (Map.Entry<String, CommandDescription> entry : candidates.entrySet()) {
             if (startsWithIgnoreCase(entry.getKey(), prefix)
-                && (sender == null || permissionsManager == null
+                && (sender == null
                     || permissionsManager.hasPermission(sender, entry.getValue().getPermission()))) {
                 suggestions.add(entry.getKey());
             }
@@ -184,14 +184,17 @@ public class CommandMapper {
      * Return the command whose label matches the given parts the best. This method is called when
      * a successful mapping could not be performed.
      *
+     * @param sender the command sender, or null if no permission check should be made
      * @param base the base command
      * @param parts the command parts
      * @return the closest result
      */
-    private static FoundCommandResult getCommandWithSmallestDifference(CommandDescription base, List<String> parts) {
+    private FoundCommandResult getCommandWithSmallestDifference(CommandSender sender, CommandDescription base,
+                                                                List<String> parts) {
         // Return the base command with incorrect arg count error if we only have one part
         if (parts.size() <= 1) {
-            return new FoundCommandResult(base, parts, Collections.emptyList(), 0.0, INCORRECT_ARGUMENTS);
+            return new FoundCommandResult(base, parts, Collections.emptyList(), 0.0,
+                errorStatusFor(sender, base, INCORRECT_ARGUMENTS));
         }
 
         final String childLabel = parts.get(1);
@@ -207,17 +210,31 @@ public class CommandMapper {
 
         // base command may have no children, in which case we return the base command with incorrect arguments error
         if (closestCommand == null) {
-            return new FoundCommandResult(
-                base, parts.subList(0, 1), parts.subList(1, parts.size()), 0.0, INCORRECT_ARGUMENTS);
+            return new FoundCommandResult(base, parts.subList(0, 1), parts.subList(1, parts.size()), 0.0,
+                errorStatusFor(sender, base, INCORRECT_ARGUMENTS));
         }
 
         FoundResultStatus status = (minDifference == 0.0) ? INCORRECT_ARGUMENTS : UNKNOWN_LABEL;
+        status = errorStatusFor(sender, closestCommand, status);
         final int partsSize = parts.size();
         List<String> labels = parts.subList(0, Math.min(closestCommand.getLabelCount(), partsSize));
         List<String> arguments = (labels.size() == partsSize)
             ? Collections.emptyList()
             : parts.subList(labels.size(), partsSize);
         return new FoundCommandResult(closestCommand, labels, arguments, minDifference, status);
+    }
+
+    /**
+     * Returns the error status, or {@link FoundResultStatus#NO_PERMISSION} when the sender may not use the
+     * command the error refers to. This keeps usage and "did you mean" suggestions from leaking command paths
+     * to unauthorized senders, mirroring the check done by {@link #createResult}.
+     */
+    private FoundResultStatus errorStatusFor(CommandSender sender, CommandDescription command,
+                                             FoundResultStatus errorStatus) {
+        if (sender != null && !permissionsManager.hasPermission(sender, command.getPermission())) {
+            return FoundResultStatus.NO_PERMISSION;
+        }
+        return errorStatus;
     }
 
     private CommandDescription getBaseCommand(String label) {

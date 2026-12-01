@@ -11,11 +11,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
 import java.util.Collections;
 
 import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
+import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask;
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.only;
@@ -26,6 +31,7 @@ import static org.mockito.hamcrest.MockitoHamcrest.argThat;
  * Test for {@link TotpDisableAdminCommand}.
  */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class TotpDisableAdminCommandTest extends AbstractTotpAdminCommandTest {
 
     @InjectMocks
@@ -34,6 +40,11 @@ class TotpDisableAdminCommandTest extends AbstractTotpAdminCommandTest {
     @Override
     protected ExecutableCommand getCommand() {
         return command;
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void configureSyncScheduling() {
+        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
     }
 
     @Test
@@ -61,6 +72,7 @@ class TotpDisableAdminCommandTest extends AbstractTotpAdminCommandTest {
 
         if (removed) {
             verify(sender).sendMessage(argThat(containsString("Disabled two-factor authentication successfully")));
+            verify(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(player), any(Runnable.class));
             verify(messages).send(player, MessageKey.TWO_FACTOR_REMOVED_SUCCESS);
         } else {
             verify(messages).send(sender, MessageKey.ERROR);

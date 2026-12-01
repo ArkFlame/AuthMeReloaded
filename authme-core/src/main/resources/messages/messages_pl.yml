@@ -63,6 +63,11 @@ misc:
     usage_change_password: '&fUżycie: /changepassword <stare_hasło> <nowe_hasło>'
     accounts_owned_self: '&7Posiadasz %count kont:'
     accounts_owned_other: '&7Gracz %name posiada %count kont:'
+    accounts_more: '... and %count more'
+    converter_list: 'Available converters: %converters'
+    converter_finished: 'Converter %converter has finished.'
+    help_file_updated: 'Successfully updated the help file ''%file''.'
+    help_file_update_error: 'Could not update help file: %error'
 
 # Session messages
 session:
