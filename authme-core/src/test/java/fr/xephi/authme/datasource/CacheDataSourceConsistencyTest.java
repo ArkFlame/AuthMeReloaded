@@ -1,5 +1,8 @@
 package fr.xephi.authme.datasource;
 
+import com.google.common.cache.ForwardingLoadingCache;
+import com.google.common.cache.LoadingCache;
+import com.google.common.collect.ForwardingConcurrentMap;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.security.crypts.HashedPassword;
@@ -9,8 +12,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -154,6 +161,68 @@ class CacheDataSourceConsistencyTest {
 
         assertThat(dataSource.getAuth("PlayerOne"), sameInstance(reloaded));
         // No loader was triggered by the conditional removal or by the subsequent read.
+        verify(source, times(1)).getAuth("playerone");
+    }
+
+    /**
+     * Deterministic form of the get-then-invalidate race: a loader replacement lands in the window
+     * where the cached entry is consulted for the conditional removal. The replacement must survive.
+     */
+    @Test
+    void shouldKeepEntryReplacedByLoaderDuringConditionalRemoval() throws Exception {
+        PlayerAuth stored = auth("playerone");
+        seedExact(stored);
+        PlayerAuth written = auth("playerone");
+        PlayerAuth reloaded = auth("playerone");
+        when(source.updateOnQuit(written)).thenReturn(true);
+
+        LoadingCache<String, Optional<PlayerAuth>> realCache = dataSource.getCachedAuths();
+        AtomicBoolean replaced = new AtomicBoolean();
+        LoadingCache<String, Optional<PlayerAuth>> racingCache =
+            new ForwardingLoadingCache<String, Optional<PlayerAuth>>() {
+                @Override
+                protected LoadingCache<String, Optional<PlayerAuth>> delegate() {
+                    return realCache;
+                }
+
+                @Override
+                public ConcurrentMap<String, Optional<PlayerAuth>> asMap() {
+                    return new ForwardingConcurrentMap<String, Optional<PlayerAuth>>() {
+                        @Override
+                        protected ConcurrentMap<String, Optional<PlayerAuth>> delegate() {
+                            return realCache.asMap();
+                        }
+
+                        private void replaceEntry() {
+                            if (replaced.compareAndSet(false, true)) {
+                                realCache.put("playerone", Optional.of(reloaded));
+                            }
+                        }
+
+                        @Override
+                        public Optional<PlayerAuth> get(Object key) {
+                            Optional<PlayerAuth> value = super.get(key);
+                            replaceEntry();
+                            return value;
+                        }
+
+                        @Override
+                        public Optional<PlayerAuth> computeIfPresent(String key,
+                                BiFunction<? super String, ? super Optional<PlayerAuth>,
+                                    ? extends Optional<PlayerAuth>> remappingFunction) {
+                            replaceEntry();
+                            return super.computeIfPresent(key, remappingFunction);
+                        }
+                    };
+                }
+            };
+        Field field = CacheDataSource.class.getDeclaredField("cachedAuths");
+        field.setAccessible(true);
+        field.set(dataSource, racingCache);
+
+        assertThat(dataSource.updateOnQuit(written), is(true));
+        assertThat(replaced.get(), is(true));
+        assertThat(dataSource.getAuth("PlayerOne"), sameInstance(reloaded));
         verify(source, times(1)).getAuth("playerone");
     }
 

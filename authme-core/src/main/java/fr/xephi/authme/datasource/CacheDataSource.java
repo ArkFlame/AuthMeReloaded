@@ -243,12 +243,22 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
      */
     private void removeCachedUnlessSameInstance(String key, Optional<PlayerAuth> cached, PlayerAuth written) {
         if (cached != null && cached.isPresent() && cached.get() != written) {
-            // Remove only the snapshot read before the write. A concurrent loader that repopulated the
-            // entry meanwhile fetched data after the write, so its value must survive. asMap() reads the
-            // live entry without invoking the loader; use invalidate rather than a Guava compute/remove
-            // whose null result would leave a null load marker behind for the next getUnchecked().
-            if (cachedAuths.asMap().get(key) == cached) {
-                cachedAuths.invalidate(key);
+            // Remove only the exact snapshot taken before the write; a concurrent loader replacement
+            // wins and survives. Guava 21's asMap().computeIfPresent cannot return null: that leaves a
+            // stale loading reference which makes the next getUnchecked throw. Write a temporary
+            // marker instead and drop it with a conditional, per-segment atomic remove; any loader
+            // value is a different instance and therefore survives.
+            Optional<PlayerAuth> marker = Optional.empty();
+            AtomicBoolean marked = new AtomicBoolean();
+            cachedAuths.asMap().computeIfPresent(key, (k, live) -> {
+                if (live != cached) {
+                    return live;
+                }
+                marked.set(true);
+                return marker;
+            });
+            if (marked.get()) {
+                cachedAuths.asMap().remove(key, marker);
             }
         }
     }
