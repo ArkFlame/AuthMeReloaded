@@ -41,7 +41,11 @@ public final class MiniMessageConverter {
      * @return true if a MiniMessage tag was found
      */
     public static boolean containsMiniMessageTags(String message) {
-        return message != null && MINIMESSAGE_TAG.matcher(message).find();
+        // Most messages have no tag at all; skip matcher allocation on the message-send hot path.
+        if (message == null || message.indexOf('<') < 0) {
+            return false;
+        }
+        return MINIMESSAGE_TAG.matcher(message).find();
     }
 
     /**

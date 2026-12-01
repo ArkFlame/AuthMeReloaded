@@ -1,6 +1,7 @@
 package fr.xephi.authme.util.expiring;
 
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 /**
  * Keeps a count per key which expires after a configurable amount of time.
@@ -22,6 +23,11 @@ public class TimedCounter<K> extends ExpiringMap<K, Integer> {
         super(duration, unit);
     }
 
+    /** Package-private so tests can drive time without sleeping. */
+    TimedCounter(long duration, TimeUnit unit, LongSupplier clock) {
+        super(duration, unit, clock);
+    }
+
     @Override
     public Integer get(K key) {
         Integer value = super.get(key);
@@ -34,7 +40,7 @@ public class TimedCounter<K> extends ExpiringMap<K, Integer> {
      * @param key the key to increment the counter for
      */
     public void increment(K key) {
-        long currentTime = System.currentTimeMillis();
+        long currentTime = now();
         getEntries().compute(key, (k, existing) -> {
             int current = (existing == null || isExpired(existing.getExpiration(), currentTime)) ? 0 : existing.getValue();
             return new ExpiringEntry<>(current + 1, currentTime + getExpirationMillis());
@@ -43,13 +49,15 @@ public class TimedCounter<K> extends ExpiringMap<K, Integer> {
 
     /**
      * Decrements the value stored for the provided key atomically.
-     * This method will NOT update the expiration.
+     * This method will NOT update the expiration. Expired entries are removed instead of
+     * being decremented.
      *
      * @param key the key to decrement the counter for
      */
     public void decrement(K key) {
+        long currentTime = now();
         getEntries().compute(key, (k, existing) -> {
-            if (existing == null || existing.getValue() <= 0) {
+            if (existing == null || isExpired(existing.getExpiration(), currentTime) || existing.getValue() <= 0) {
                 return null;
             }
             return new ExpiringEntry<>(existing.getValue() - 1, existing.getExpiration());
@@ -62,10 +70,13 @@ public class TimedCounter<K> extends ExpiringMap<K, Integer> {
      * @return the total of all valid entries
      */
     public int total() {
-        long currentTime = System.currentTimeMillis();
-        return getEntries().values().stream()
-            .filter(entry -> !isExpired(entry.getExpiration(), currentTime))
-            .mapToInt(ExpiringEntry::getValue)
-            .sum();
+        long currentTime = now();
+        int result = 0;
+        for (ExpiringEntry<Integer> entry : getEntries().values()) {
+            if (!isExpired(entry.getExpiration(), currentTime)) {
+                result += entry.getValue();
+            }
+        }
+        return result;
     }
 }

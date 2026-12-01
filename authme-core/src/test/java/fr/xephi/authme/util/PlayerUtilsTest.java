@@ -33,6 +33,16 @@ class PlayerUtilsTest {
         assertThat(result, equalTo(ip));
     }
 
+    @Test
+    void shouldCheckIpWithoutAddressOrWithNullIp() {
+        Player player = mock(Player.class);
+        assertThat(PlayerUtils.hasIp(player, null), equalTo(false));
+        assertThat(PlayerUtils.hasIp(player, "124.86.248.62"), equalTo(false));
+        TestHelper.mockIpAddressToPlayer(player, "124.86.248.62");
+        assertThat(PlayerUtils.hasIp(player, "124.86.248.62"), equalTo(true));
+        assertThat(PlayerUtils.hasIp(player, null), equalTo(false));
+    }
+
     @ParameterizedTest
     @CsvSource({"false", "true"})
     void shouldCheckIfIsNpc(boolean isNpc) {
