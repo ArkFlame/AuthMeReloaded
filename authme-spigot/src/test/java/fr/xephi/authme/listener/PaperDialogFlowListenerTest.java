@@ -93,6 +93,32 @@ public class PaperDialogFlowListenerTest {
     }
 
     @Test
+    public void pluginDisableReleasesPendingResponsesAndSessionsIdempotently() throws Exception {
+        PaperDialogFlowListener listener = new PaperDialogFlowListener();
+        PreJoinDialogService preJoinDialogService = inlineMock(PreJoinDialogService.class);
+        setField(listener, "preJoinDialogService", preJoinDialogService);
+
+        CompletableFuture<String> login = new CompletableFuture<>();
+        CompletableFuture<String> register = new CompletableFuture<>();
+        PlayerConfigurationConnection connection = mockConnection("Bobby");
+        pendingResponses(listener, "pendingLoginResponses").put(SESSION_ID, login);
+        pendingResponses(listener, "pendingRegisterResponses").put(SESSION_ID + 1, register);
+        connectionSessions(listener).put(connection, SESSION_ID);
+
+        listener.shutdown();
+        listener.shutdown();
+
+        assertThat(login.isDone(), is(true));
+        assertThat(register.isDone(), is(true));
+        assertThat(login.join(), is((String) null));
+        assertThat(register.join(), is((String) null));
+        assertThat(pendingResponses(listener, "pendingLoginResponses").isEmpty(), is(true));
+        assertThat(pendingResponses(listener, "pendingRegisterResponses").isEmpty(), is(true));
+        assertThat(connectionSessions(listener).isEmpty(), is(true));
+        verify(preJoinDialogService).retireSession(SESSION_ID);
+    }
+
+    @Test
     public void shouldShowErrorDialogAndKeepFutureOpenForEmptyPasswordSubmission() throws Exception {
         PaperDialogFlowFixture fixture = PaperDialogFlowFixture.create();
         PaperDialogFlowListener listener = fixture.listener;
