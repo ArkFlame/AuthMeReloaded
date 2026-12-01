@@ -17,6 +17,7 @@ import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.PluginManager;
 
 import javax.inject.Inject;
 import java.util.ArrayList;
@@ -33,6 +34,11 @@ public class PacketEventsService implements SettingsDependent {
     private volatile boolean denyTabCompleteBeforeLogin;
     private volatile boolean enablePremium;
     private volatile boolean bungeecordEnabled;
+    // Environment probes are expensive (reflection/config/plugin manager) and do not change at runtime.
+    // Cached lazily so a concurrent setup/disable race cannot leave a half-initialized value visible.
+    private volatile Boolean cachedPacketEventsAvailable;
+    private volatile Boolean cachedOnlineMode;
+    private volatile Boolean cachedProxyForwarding;
     private final AtomicBoolean inventoryProtectionRegistered = new AtomicBoolean();
     private final AtomicBoolean tabCompleteBlockRegistered = new AtomicBoolean();
     private final AtomicBoolean premiumVerificationRegistered = new AtomicBoolean();
@@ -66,13 +72,12 @@ public class PacketEventsService implements SettingsDependent {
         if (server == null) {
             return;
         }
-        boolean isProxyMode = bungeecordEnabled || packetInterceptionAdapter.isProxyForwardingEnabled();
+        boolean isProxyMode = bungeecordEnabled || proxyForwardingEnabled();
         boolean needsPremiumPacketVerification = enablePremium
-            && !server.getOnlineMode()
+            && !serverOnlineMode(server)
             && !isProxyMode;
 
-        boolean packetEventsAvailable = Bukkit.getPluginManager().isPluginEnabled("packetevents");
-        if (!packetEventsAvailable) {
+        if (!packetEventsAvailable()) {
             if (protectInvBeforeLogin) {
                 logger.warning("WARNING! The protectInventory feature requires PacketEvents! Disabling it...");
             }
@@ -167,6 +172,35 @@ public class PacketEventsService implements SettingsDependent {
                 throw e;
             }
         }
+    }
+
+    private boolean packetEventsAvailable() {
+        Boolean cached = cachedPacketEventsAvailable;
+        if (cached == null) {
+            PluginManager pluginManager = Bukkit.getPluginManager();
+            cached = pluginManager != null && pluginManager.isPluginEnabled("packetevents");
+            cachedPacketEventsAvailable = cached;
+        }
+        return cached;
+    }
+
+    private boolean serverOnlineMode(Server server) {
+        Boolean cached = cachedOnlineMode;
+        if (cached == null) {
+            // Treat a missing server (shutdown) as online so premium verification is not enabled by accident.
+            cached = server == null || server.getOnlineMode();
+            cachedOnlineMode = cached;
+        }
+        return cached;
+    }
+
+    private boolean proxyForwardingEnabled() {
+        Boolean cached = cachedProxyForwarding;
+        if (cached == null) {
+            cached = packetInterceptionAdapter.isProxyForwardingEnabled();
+            cachedProxyForwarding = cached;
+        }
+        return cached;
     }
 
     /**

@@ -21,7 +21,7 @@ public class Joomla extends HexSaltedMethod {
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String unusedName) {
         String hash = hashedPassword.getHash();
-        if (hash == null) {
+        if (password == null || password.isEmpty() || hash == null) {
             return false;
         }
         String[] hashParts = COLON_SPLITTER.split(hash);

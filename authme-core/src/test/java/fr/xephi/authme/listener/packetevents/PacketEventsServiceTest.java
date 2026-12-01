@@ -30,6 +30,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.withSettings;
@@ -85,6 +86,22 @@ class PacketEventsServiceTest {
     }
 
     @Test
+    void shouldDisableSafelyWhenNoListenersWereRegistered() {
+        stubSettings(false, false);
+        try (MockedStatic<Bukkit> bukkit = mockBukkit()) {
+            PacketEventsService service = newService();
+            // No packet feature is enabled, so the constructor's setup registered nothing.
+
+            service.disable();
+            service.disable();
+
+            verify(packetInterceptionAdapter, never()).unregisterInventoryProtection();
+            verify(packetInterceptionAdapter, never()).unregisterTabCompleteBlock();
+            verify(packetInterceptionAdapter, never()).unregisterPremiumVerification();
+        }
+    }
+
+    @Test
     void shouldRetryRegistrationAfterFailure() {
         stubSettings(false, true);
         try (MockedStatic<Bukkit> bukkit = mockBukkit()) {
@@ -135,6 +152,20 @@ class PacketEventsServiceTest {
 
             verify(dataSource).isAuthAvailable("unauthed");
             verify(packetInterceptionAdapter).sendBlankInventoryPacket(player);
+        }
+    }
+
+    @Test
+    void shouldCacheEnvironmentProbesAcrossSetups() {
+        stubSettings(true, true);
+        try (MockedStatic<Bukkit> bukkit = mockBukkit()) {
+            PacketEventsService service = newService();
+            service.setup();
+            service.setup();
+
+            verify(pluginManager, times(1)).isPluginEnabled("packetevents");
+            verify(packetInterceptionAdapter, times(1)).isProxyForwardingEnabled();
+            verify(server, times(1)).getOnlineMode();
         }
     }
 

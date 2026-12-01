@@ -35,6 +35,8 @@ public class Wordpress68 implements EncryptionMethod {
     private static final String HMAC_KEY = "wp-sha384";
     /** Cost factor used by PHP's password_hash(), on which WordPress relies. */
     private static final int BCRYPT_COST = 10;
+    private static final Base64.Encoder ENCODER = Base64.getEncoder();
+    private static final byte[] HMAC_KEY_BYTES = HMAC_KEY.getBytes(StandardCharsets.UTF_8);
 
     private final BCryptHasher bCryptHasher = new BCryptHasher("2y", BCRYPT_COST);
 
@@ -52,7 +54,7 @@ public class Wordpress68 implements EncryptionMethod {
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
         String hash = hashedPassword.getHash();
-        if (hash == null || !hash.startsWith(PREFIX)) {
+        if (password == null || password.isEmpty() || hash == null || !hash.startsWith(PREFIX)) {
             return false;
         }
         return BCryptHasher.comparePassword(preHash(password), hash.substring(PREFIX.length()));
@@ -77,8 +79,8 @@ public class Wordpress68 implements EncryptionMethod {
      */
     private static String preHash(String password) {
         try {
-            return Base64.getEncoder().encodeToString(HashUtils.createMac("HmacSHA384",
-                HMAC_KEY.getBytes(StandardCharsets.UTF_8)).doFinal(password.getBytes(StandardCharsets.UTF_8)));
+            return ENCODER.encodeToString(HashUtils.createMac("HmacSHA384", HMAC_KEY_BYTES)
+                .doFinal(password.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
             throw new UnsupportedOperationException("HmacSHA384 is not available on this system", e);
         }

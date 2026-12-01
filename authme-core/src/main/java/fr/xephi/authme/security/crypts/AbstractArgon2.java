@@ -29,6 +29,14 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
     // Base64 codecs are immutable and thread-safe; withoutPadding() allocates, so build it once.
     private static final Base64.Encoder ENCODER = Base64.getEncoder().withoutPadding();
     private static final Base64.Decoder DECODER = Base64.getDecoder();
+    /** Highest accepted memory cost (KiB) from a stored PHC string; generated hashes use 65,536 KiB. */
+    private static final int MAX_MEMORY_KB = 262_144;
+    /** Highest accepted iteration count from a stored PHC string; generated hashes use 2. */
+    private static final int MAX_ITERATIONS = 16;
+    /** Highest accepted parallelism from a stored PHC string; generated hashes use 1. */
+    private static final int MAX_PARALLELISM = 16;
+    /** Upper bound for the encoded salt and hash fields of a stored PHC string, in characters. */
+    private static final int MAX_PART_LENGTH = 1024;
 
     /**
      * @return the PHC identifier, e.g. {@code argon2i}
@@ -52,7 +60,7 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
         String storedHash = hashedPassword.getHash();
-        if (storedHash == null) {
+        if (password == null || password.isEmpty() || storedHash == null) {
             return false;
         }
         String[] parts = DOLLAR_SPLITTER.split(storedHash);
@@ -62,6 +70,15 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
         }
         try {
             int[] params = parseParams(parts[3]); // m, t, p
+            // Reject absurd parameters before BouncyCastle allocates memory or runs many rounds.
+            // Argon2 requires memory of at least 8 KiB per lane.
+            if (params[2] < 1 || params[2] > MAX_PARALLELISM
+                || params[0] < 8 * params[2] || params[0] > MAX_MEMORY_KB
+                || params[1] < 1 || params[1] > MAX_ITERATIONS
+                || parts[4].isEmpty() || parts[4].length() > MAX_PART_LENGTH
+                || parts[5].isEmpty() || parts[5].length() > MAX_PART_LENGTH) {
+                return false;
+            }
             byte[] salt = decodeNoPadding(parts[4]);
             byte[] expected = decodeNoPadding(parts[5]);
             byte[] computed = derive(password.toCharArray(), salt, params[1], params[0], params[2], expected.length);

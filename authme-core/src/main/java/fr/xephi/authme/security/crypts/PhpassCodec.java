@@ -11,6 +11,12 @@ final class PhpassCodec {
     /** The phpass itoa64 alphabet. */
     static final String ITOA64 = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
+    /**
+     * Highest accepted iteration exponent (2^n MD5 rounds) from a stored hash. Real WordPress and phpBB
+     * hashes use 8-12; the old upper bound of 30 let a tampered hash request over a billion rounds.
+     */
+    static final int MAX_ITERATION_LOG2 = 17;
+
     private PhpassCodec() {
     }
 

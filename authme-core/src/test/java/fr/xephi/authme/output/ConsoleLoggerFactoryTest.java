@@ -17,6 +17,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -60,6 +61,21 @@ class ConsoleLoggerFactoryTest {
         assertThat(ConsoleLoggerFactory.getTotalLoggers(), equalTo(2));
         assertThat(logger3, sameInstance(logger1));
         assertThat(logger2, not(sameInstance(logger1)));
+    }
+
+    @Test
+    void shouldClearCacheAndSettingsAndBeIdempotent() {
+        Settings settings = mock(Settings.class);
+        given(settings.getProperty(SecuritySettings.USE_LOGGING)).willReturn(false);
+        ConsoleLoggerFactory.get(String.class);
+        ConsoleLoggerFactory.reloadSettings(settings);
+
+        ConsoleLoggerFactory.clear();
+        ConsoleLoggerFactory.clear();
+
+        assertThat(ConsoleLoggerFactory.getTotalLoggers(), equalTo(0));
+        assertThat(getConsoleLoggerMap().isEmpty(), equalTo(true));
+        assertThat(ReflectionTestUtils.getFieldValue(ConsoleLoggerFactory.class, null, "settings"), nullValue());
     }
 
     @Test

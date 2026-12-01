@@ -35,6 +35,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.slf4j.Logger;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -134,6 +135,27 @@ class VelocityProxyBridgeTest {
 
         verify(channelRegistrar).unregister(VelocityProxyBridge.AUTHME_CHANNEL,
             VelocityProxyBridge.AUTHME_LEGACY_CHANNEL);
+    }
+
+    @Test
+    void shouldNotRetryStartupHandshakeAfterShutdown() {
+        given(proxyServer.getChannelRegistrar()).willReturn(channelRegistrar);
+        given(proxyServer.getAllServers()).willReturn(List.of(authServer));
+        stubAuthServer();
+        given(authServer.sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class)))
+            .willReturn(false);
+
+        VelocityProxyBridge bridge = newBridge();
+        ProxyTestFixtures.ManualRetryScheduler scheduler = new ProxyTestFixtures.ManualRetryScheduler(bridge);
+        bridge.registerChannels();
+        bridge.shutdown();
+
+        // The initial handshake send failed: shutdown must cancel the single scheduled retry.
+        // Running it must neither resend the handshake nor schedule another retry.
+        assertEquals(1, scheduler.tasks.size());
+        scheduler.runAll();
+        assertEquals(1, scheduler.tasks.size(), "shutdown must not reschedule a handshake retry");
+        verify(authServer, times(1)).sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
     }
 
     @Test

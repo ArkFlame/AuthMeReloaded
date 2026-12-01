@@ -39,7 +39,7 @@ public class PhpBB implements EncryptionMethod {
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
         final String hash = hashedPassword.getHash();
-        if (hash == null) {
+        if (password == null || password.isEmpty() || hash == null) {
             return false;
         }
         if (HashUtils.isValidBcryptHash(hash)) {
@@ -100,7 +100,7 @@ public class PhpBB implements EncryptionMethod {
             if (!setting.substring(0, 3).equals("$H$"))
                 return output;
             int count_log2 = PhpassCodec.ITOA64.indexOf(setting.charAt(3));
-            if (count_log2 < 7 || count_log2 > 30)
+            if (count_log2 < 7 || count_log2 > PhpassCodec.MAX_ITERATION_LOG2)
                 return output;
             int count = 1 << count_log2;
             String salt = setting.substring(4, 12);

@@ -42,6 +42,16 @@ public final class ConsoleLoggerFactory {
         consoleLoggers.values().forEach(logger -> logger.initializeSettings(settings));
     }
 
+    /**
+     * Releases the factory's static cache and settings on shutdown so a disabled plugin and its
+     * class loader are not retained. Does not close the shared logger or writer: callers must keep
+     * those open until the final disable message has been emitted. Idempotent.
+     */
+    public static void clear() {
+        consoleLoggers.clear();
+        settings = null;
+    }
+
     public static int getTotalLoggers() {
         return consoleLoggers.size();
     }
