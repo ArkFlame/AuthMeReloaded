@@ -14,6 +14,7 @@ import fr.xephi.authme.process.register.RegisterSecondaryArgument;
 import fr.xephi.authme.process.register.RegistrationType;
 import fr.xephi.authme.security.HashAlgorithm;
 import fr.xephi.authme.settings.properties.AuthMeSettingsRetriever;
+import fr.xephi.authme.settings.properties.DatabaseSettings;
 import fr.xephi.authme.settings.properties.SecuritySettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,6 +39,7 @@ import static org.mockito.Mockito.mock;
 import static fr.xephi.authme.settings.properties.DatabaseSettings.MYSQL_COL_SALT;
 import static fr.xephi.authme.settings.properties.PluginSettings.ENABLE_PERMISSION_CHECK;
 import static fr.xephi.authme.settings.properties.PluginSettings.LOG_LEVEL;
+import static fr.xephi.authme.settings.properties.PluginSettings.MESSAGES_LANGUAGE;
 import static fr.xephi.authme.settings.properties.PluginSettings.REGISTERED_GROUP;
 import static fr.xephi.authme.settings.properties.PluginSettings.UNREGISTERED_GROUP;
 import static fr.xephi.authme.settings.properties.RegistrationSettings.DELAY_JOIN_MESSAGE;
@@ -89,6 +91,37 @@ class SettingsMigrationServiceTest {
         } else {
             assertThat(migrationService.returnedValues, contains(true));
         }
+    }
+
+    @Test
+    void shouldMigrateLegacyConfigAndReloadWithoutLosingValues() throws IOException {
+        // given: a legacy config plus two current keys with distinctive values that must survive
+        File configFile = TestConfigFiles.copyFromJar(OLD_CONFIG_FILE, dataFolder, "config.yml");
+        replaceInConfig(configFile, "mySQLHost: 127.0.0.1", "mySQLHost: db.example.test");
+        replaceInConfig(configFile, "messagesLanguage: en", "messagesLanguage: de");
+        TestMigrationServiceExtension migrationService = new TestMigrationServiceExtension(dataFolder);
+
+        // when: one load migrates and persists, the second load re-reads the migrated file
+        Settings first = new Settings(dataFolder, new YamlFileResource(configFile), migrationService,
+            AuthMeSettingsRetriever.buildConfigurationData());
+        Settings second = new Settings(dataFolder, new YamlFileResource(configFile), migrationService,
+            AuthMeSettingsRetriever.buildConfigurationData());
+
+        // then: migration ran once only, and both loads see migrated and untouched values alike
+        assertThat(migrationService.returnedValues, contains(true, false));
+        for (Settings settings : Arrays.asList(first, second)) {
+            verifyHasUpToDateSettings(settings);
+            assertThat(settings.getProperty(DatabaseSettings.MYSQL_HOST), equalTo("db.example.test"));
+            assertThat(settings.getProperty(MESSAGES_LANGUAGE), equalTo("de"));
+        }
+    }
+
+    private static void replaceInConfig(File configFile, String from, String to) throws IOException {
+        List<String> lines = Files.readLines(configFile, StandardCharsets.UTF_8);
+        for (int i = 0; i < lines.size(); ++i) {
+            lines.set(i, lines.get(i).replace(from, to));
+        }
+        Files.write(String.join("\n", lines).getBytes(StandardCharsets.UTF_8), configFile);
     }
 
     @Test

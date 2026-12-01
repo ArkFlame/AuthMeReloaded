@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Utility class responsible for retrieving all {@link Property} fields from {@link SettingsHolder} classes.
@@ -74,9 +75,10 @@ public final class AuthMeSettingsRetriever {
             .comparingInt((Property<?> property) -> rootRank(rootOf(property.getPath())))
             .thenComparingInt(property -> sectionOf(property.getPath())));
 
-        CommentsConfiguration comments = new CommentsConfiguration(new LinkedHashMap<>(data.getAllComments()));
+        Map<String, List<String>> commentsByPath = new LinkedHashMap<>(data.getAllComments());
+        CommentsConfiguration comments = new CommentsConfiguration(commentsByPath);
         for (String[] header : SECTION_HEADERS) {
-            if (!comments.getAllComments().containsKey(header[0])) {
+            if (!commentsByPath.containsKey(header[0])) {
                 comments.setComment(header[0], header[1]);
             }
         }

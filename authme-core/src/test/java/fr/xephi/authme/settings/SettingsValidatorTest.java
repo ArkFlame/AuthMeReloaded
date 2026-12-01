@@ -6,7 +6,9 @@ import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.process.register.RegistrationType;
 import fr.xephi.authme.settings.properties.AuthMeSettingsRetriever;
+import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
+import fr.xephi.authme.settings.properties.SecuritySettings;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,6 +78,35 @@ class SettingsValidatorTest {
         assertThat(errors, hasItem(containsString("'settings.registration.type': expected one of PASSWORD, EMAIL")));
         assertThat(errors, hasItem(containsString("'settings.security.passwordHash': expected one of")));
         assertThat(errors, hasItem(containsString("'Email.mailPassword': must not be empty when email is used")));
+    }
+
+    @Test
+    void shouldHandleBlankAndAbsentEnumValuesWithoutCrashing() throws IOException {
+        // given: blank values that cannot match any enum constant; other enum keys are absent
+        File configFile = writeConfig(
+            "settings:\n"
+                + "  registration:\n"
+                + "    type: ''\n"
+                + "  logLevel: '   '\n"
+                + "  security:\n"
+                + "    legacyHashes:\n"
+                + "      - ''\n");
+        YamlFileResource resource = new YamlFileResource(configFile);
+
+        // when
+        List<String> errors = SettingsValidator.validate(resource.createReader());
+        Settings settings = new Settings(dataFolder, resource, new SettingsMigrationService(dataFolder),
+            AuthMeSettingsRetriever.buildConfigurationData());
+
+        // then: each blank value is reported clearly, startup succeeds, absent enums keep defaults
+        assertThat(errors, hasItem(containsString("'" + RegistrationSettings.REGISTRATION_TYPE.getPath()
+            + "': expected one of")));
+        assertThat(errors, hasItem(containsString("'" + PluginSettings.LOG_LEVEL.getPath()
+            + "': expected one of")));
+        assertThat(errors, hasItem(containsString("'" + SecuritySettings.LEGACY_HASHES.getPath()
+            + "': expected one of")));
+        assertThat(settings.getProperty(RegistrationSettings.REGISTRATION_TYPE), equalTo(RegistrationType.PASSWORD));
+        assertThat(settings.getProperty(PluginSettings.LOG_LEVEL), equalTo(PluginSettings.LOG_LEVEL.getDefaultValue()));
     }
 
     @Test
