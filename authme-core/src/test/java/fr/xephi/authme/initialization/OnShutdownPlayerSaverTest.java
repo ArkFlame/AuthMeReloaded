@@ -23,10 +23,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -35,6 +37,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -148,6 +151,26 @@ class OnShutdownPlayerSaverTest {
         onShutdownPlayerSaver.saveAllPlayers();
 
         assertNotSame(Thread.currentThread(), writeThread.get());
+    }
+
+    @Test
+    void shouldNotHangWhenShutdownSaveTaskIsRejected() {
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("Bobby");
+        doReturn(Collections.singletonList(player)).when(bukkitService).getOnlinePlayers();
+        given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(true);
+        World world = mock(World.class);
+        given(world.getName()).willReturn("world");
+        Location location = mock(Location.class);
+        given(location.getWorld()).willReturn(world);
+        given(spawnLoader.getPlayerLocationOrSpawn(player)).willReturn(location);
+        doThrow(new RejectedExecutionException("queue full"))
+            .when(bukkitService).runTaskAsynchronously(any(Runnable.class));
+
+        assertDoesNotThrow(onShutdownPlayerSaver::saveAllPlayers);
+
+        verify(dataSource, never()).updateQuitLoc(any(PlayerAuth.class));
+        verify(playerCache).removePlayer("bobby");
     }
 
     private Player mockPlayerInLimbo(String name) {

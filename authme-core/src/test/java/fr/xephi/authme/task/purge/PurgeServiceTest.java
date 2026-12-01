@@ -41,6 +41,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -177,6 +179,29 @@ class PurgeServiceTest {
 
         verify(sender).sendMessage(argThat(containsString("Purge could not be started")));
         assertThat(Boolean.FALSE, equalTo(
+            ReflectionTestUtils.getFieldValue(PurgeService.class, purgeService, "isPurging")));
+    }
+
+    @Test
+    void shouldReleasePurgeGuardWhenSchedulingTaskFails() {
+        CommandSender sender = mock(CommandSender.class);
+        doThrow(new IllegalStateException("rejected"))
+            .when(bukkitService).runTaskTimerAsynchronously(any(Runnable.class), anyLong(), anyLong());
+
+        purgeService.purgePlayers(sender, newHashSet("test"), new OfflinePlayer[0]);
+
+        verify(sender).sendMessage(argThat(containsString("Purge could not be started")));
+        assertThat(Boolean.FALSE, equalTo(
+            ReflectionTestUtils.getFieldValue(PurgeService.class, purgeService, "isPurging")));
+
+        // A later purge must be accepted rather than rejected as "already in progress".
+        CommandSender second = mock(CommandSender.class);
+        doReturn(mock(fr.xephi.authme.service.CancellableTask.class))
+            .when(bukkitService).runTaskTimerAsynchronously(any(Runnable.class), anyLong(), anyLong());
+        purgeService.purgePlayers(second, newHashSet("next"), new OfflinePlayer[0]);
+
+        verify(second, never()).sendMessage(argThat(containsString("already in progress")));
+        assertThat(Boolean.TRUE, equalTo(
             ReflectionTestUtils.getFieldValue(PurgeService.class, purgeService, "isPurging")));
     }
 

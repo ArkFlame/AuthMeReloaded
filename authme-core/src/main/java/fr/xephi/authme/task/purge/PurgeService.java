@@ -109,8 +109,15 @@ public class PurgeService {
      * @param players Collection of OfflinePlayers (including those with the given names)
      */
     public void purgePlayers(CommandSender sender, Set<String> names, OfflinePlayer[] players) {
-        if (beginPurge(sender)) {
+        if (!beginPurge(sender)) {
+            return;
+        }
+        try {
             startPurgeTask(sender, names, players);
+        } catch (RuntimeException e) {
+            logger.logException("Could not schedule the purge task", e);
+            logAndSendMessage(sender, "Purge could not be started");
+            setPurging(false);
         }
     }
 

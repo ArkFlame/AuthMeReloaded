@@ -19,7 +19,7 @@ public final class ProxyMessageSecurity {
     private static final char[] HEX_DIGITS = "0123456789abcdef".toCharArray();
     /** SecureRandom is thread-safe; reusing it avoids re-seeding on every secret generation. */
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
-    /** Mac is stateful and not thread-safe; one instance per thread avoids a lookup per message. */
+    /** Mac is stateful and not thread-safe; the per-thread instance is dropped after each use. */
     private static final ThreadLocal<Mac> MAC = ThreadLocal.withInitial(() -> {
         try {
             return Mac.getInstance(HMAC_ALGO);
@@ -39,6 +39,9 @@ public final class ProxyMessageSecurity {
                 .getBytes(StandardCharsets.UTF_8)));
         } catch (InvalidKeyException e) {
             throw new IllegalStateException("Failed to compute HMAC-SHA256", e);
+        } finally {
+            // Do not retain per-thread MAC state after use; drop the cached instance.
+            MAC.remove();
         }
     }
 

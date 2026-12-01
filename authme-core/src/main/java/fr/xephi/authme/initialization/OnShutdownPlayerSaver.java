@@ -63,20 +63,26 @@ public class OnShutdownPlayerSaver {
         }
 
         CountDownLatch finished = new CountDownLatch(1);
-        bukkitService.runTaskAsynchronously(() -> {
-            try {
-                for (PlayerAuth auth : quitLocations) {
-                    try {
-                        dataSource.updateQuitLoc(auth);
-                    } catch (RuntimeException e) {
-                        logger.logException("Could not save quit location of '" + auth.getRealName()
-                            + "' on shutdown:", e);
+        try {
+            bukkitService.runTaskAsynchronously(() -> {
+                try {
+                    for (PlayerAuth auth : quitLocations) {
+                        try {
+                            dataSource.updateQuitLoc(auth);
+                        } catch (RuntimeException e) {
+                            logger.logException("Could not save quit location of '" + auth.getRealName()
+                                + "' on shutdown:", e);
+                        }
                     }
+                } finally {
+                    finished.countDown();
                 }
-            } finally {
-                finished.countDown();
-            }
-        });
+            });
+        } catch (RuntimeException e) {
+            // A rejected task must not leave the latch un-released, otherwise shutdown blocks.
+            logger.logException("Could not schedule the shutdown save task:", e);
+            finished.countDown();
+        }
         try {
             if (!finished.await(SAVE_WAIT_SECONDS, TimeUnit.SECONDS)) {
                 logger.warning("Quit locations were not saved before shutdown within "
