@@ -51,6 +51,7 @@ import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import fr.xephi.authme.listener.PaperDialogFlowTestSupport.SkipDialogFixture;
@@ -696,13 +697,14 @@ public class PaperDialogFlowListenerTest {
         given(commonService.getProperty(property)).willReturn(seconds);
     }
 
-    // Answer deterministically when the dialog is shown; a disabled timeout must complete without a kick.
-    // The timeout-enabled case below still exercises the real one-second timeout.
+    // The player answers after 1.2 seconds, i.e. past the one-second window; a disabled timeout
+    // must still accept that answer. The timeout-enabled case below exercises the real timeout.
     private static void givenDialogIsAnswered(PaperDialogFlowListener listener, Audience audience,
                                                   String responseField) {
         willAnswer(invocation -> {
             try {
-                pendingResponses(listener, responseField).get(SESSION_ID).complete(null);
+                pendingResponses(listener, responseField).get(SESSION_ID)
+                    .completeOnTimeout(null, 1200, TimeUnit.MILLISECONDS);
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException("Cannot access pending dialog responses", e);
             }
