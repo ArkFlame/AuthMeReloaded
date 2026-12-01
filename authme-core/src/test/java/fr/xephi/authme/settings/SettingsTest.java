@@ -4,10 +4,10 @@ import ch.jalu.configme.configurationdata.ConfigurationData;
 import ch.jalu.configme.configurationdata.ConfigurationDataBuilder;
 import ch.jalu.configme.resource.PropertyReader;
 import ch.jalu.configme.resource.PropertyResource;
-import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.settings.properties.TestConfiguration;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -30,6 +30,7 @@ import static org.mockito.Mockito.mock;
 /**
  * Unit tests for {@link Settings}.
  */
+@ExtendWith(StartupTestExtension.class)
 class SettingsTest {
 
     private static final ConfigurationData CONFIG_DATA =
@@ -37,11 +38,6 @@ class SettingsTest {
 
     @TempDir
     File testPluginFolder;
-
-    @BeforeAll
-    static void setUpLogger() {
-        TestHelper.setupLogger();
-    }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("emailMessages")
@@ -85,7 +81,6 @@ class SettingsTest {
 
     private Settings createSettingsWithEmailFile(String fileName, String content) throws IOException {
         File emailFile = new File(testPluginFolder, fileName);
-        createFile(emailFile);
         Files.write(emailFile.toPath(), content.getBytes());
         return new Settings(testPluginFolder, mockPropertyResourceAndReader(), null, CONFIG_DATA);
     }
@@ -96,15 +91,6 @@ class SettingsTest {
         PropertyResource resource = mock(PropertyResource.class);
         given(resource.createReader()).willReturn(reader);
         return resource;
-    }
-
-    private static void createFile(File file) {
-        try {
-            file.getParentFile().mkdirs();
-            file.createNewFile();
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
 }

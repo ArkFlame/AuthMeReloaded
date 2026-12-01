@@ -1,10 +1,10 @@
 package fr.xephi.authme.settings.commandconfig;
 
-import com.google.common.io.Files;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.GeoIpService;
 import fr.xephi.authme.settings.SettingsMigrationService;
+import fr.xephi.authme.settings.TestConfigFiles;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,7 +15,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.Collections;
 
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToScheduleSyncDelayedTaskWithEntityAndDelay;
@@ -56,7 +55,8 @@ class CommandManagerLoginOnceTest {
         player = mock(Player.class);
         given(player.getName()).willReturn("Bobby");
         TestHelper.mockIpAddressToPlayer(player, "127.0.0.3");
-        copyCommandsYml();
+        TestConfigFiles.copyFromJar("/fr/xephi/authme/settings/commandconfig/commands.complete.yml",
+            temporaryFolder, "commands.yml");
         manager = new CommandManager(temporaryFolder, bukkitService, geoIpService, commandMigrationService);
         setBukkitServiceToScheduleSyncDelayedTaskWithEntityAndDelay(bukkitService);
     }
@@ -119,14 +119,5 @@ class CommandManagerLoginOnceTest {
         // then
         verify(bukkitService, times(2)).dispatchConsoleCommand("msg Bobby Welcome back");
         verify(bukkitService, times(2)).dispatchCommand(any(Player.class), eq("motd"));
-    }
-
-    private void copyCommandsYml() {
-        File source = TestHelper.getJarFile("/fr/xephi/authme/settings/commandconfig/commands.complete.yml");
-        try {
-            Files.copy(source, new File(temporaryFolder, "commands.yml"));
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }
