@@ -26,6 +26,9 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
     private static final int HASH_BYTES = 32;
     private static final Pattern DOLLAR_SPLITTER = Pattern.compile("\\$");
     private static final Pattern COMMA_SPLITTER = Pattern.compile(",");
+    // Base64 codecs are immutable and thread-safe; withoutPadding() allocates, so build it once.
+    private static final Base64.Encoder ENCODER = Base64.getEncoder().withoutPadding();
+    private static final Base64.Decoder DECODER = Base64.getDecoder();
 
     /**
      * @return the PHC identifier, e.g. {@code argon2i}
@@ -41,10 +44,9 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
     public String computeHash(String password) {
         byte[] salt = SaltBytes.random(SALT_BYTES);
         byte[] hash = derive(password.toCharArray(), salt, ITERATIONS, MEMORY_KB, PARALLELISM, HASH_BYTES);
-        Base64.Encoder enc = Base64.getEncoder().withoutPadding();
         return "$" + getIdentifier() + "$v=19$m=" + MEMORY_KB + ",t=" + ITERATIONS + ",p=" + PARALLELISM
-            + "$" + enc.encodeToString(salt)
-            + "$" + enc.encodeToString(hash);
+            + "$" + ENCODER.encodeToString(salt)
+            + "$" + ENCODER.encodeToString(hash);
     }
 
     @Override
@@ -111,6 +113,6 @@ public abstract class AbstractArgon2 extends UnsaltedMethod {
             case 3: s += "="; break;
             default: break;
         }
-        return Base64.getDecoder().decode(s);
+        return DECODER.decode(s);
     }
 }
