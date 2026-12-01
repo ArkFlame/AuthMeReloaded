@@ -11,9 +11,13 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Locale;
@@ -22,7 +26,10 @@ import java.util.UUID;
 import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
  * Test for {@link UuidCommand}.
@@ -121,16 +128,17 @@ class UuidCommandTest {
             offlineUuid("consoleSender"));
     }
 
-    @Test
-    void shouldFallBackToSenderNameForBlankArgument() {
-        // given
-        given(sender.getName()).willReturn("consoleSender");
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "  ", "\t", " \t "})
+    @MockitoSettings(strictness = Strictness.LENIENT)
+    void shouldRejectBlankOrWhitespaceArgument(String argument) {
         // when
-        command.executeCommand(sender, Collections.singletonList("  "));
+        command.executeCommand(sender, Collections.singletonList(argument));
         // then
-        verify(commonService).send(sender, MessageKey.ADMIN_UUID_OFFLINE, "consoleSender",
-            offlineUuid("consoleSender"));
-        verify(dataSource).getAuth("consolesender");
+        verify(commonService).send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+        verifyNoMoreInteractions(commonService);
+        verifyNoInteractions(dataSource);
+        verify(sender, never()).getName();
     }
 
     private static String offlineUuid(String playerName) {

@@ -243,11 +243,13 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
      */
     private void removeCachedUnlessSameInstance(String key, Optional<PlayerAuth> cached, PlayerAuth written) {
         if (cached != null && cached.isPresent() && cached.get() != written) {
-            // invalidate is atomic and never writes a value back: a player removed or replaced while
-            // the write was in flight cannot be resurrected from this stale snapshot. Avoid remove(key,
-            // value) here because PlayerAuth's value-based equals can match a different instance, and
-            // avoid compute* because Guava's loading cache can leave a null load result behind.
-            cachedAuths.invalidate(key);
+            // Remove only the snapshot read before the write. A concurrent loader that repopulated the
+            // entry meanwhile fetched data after the write, so its value must survive. asMap() reads the
+            // live entry without invoking the loader; use invalidate rather than a Guava compute/remove
+            // whose null result would leave a null load marker behind for the next getUnchecked().
+            if (cachedAuths.asMap().get(key) == cached) {
+                cachedAuths.invalidate(key);
+            }
         }
     }
 
