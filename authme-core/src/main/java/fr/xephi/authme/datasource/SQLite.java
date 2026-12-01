@@ -53,7 +53,7 @@ public class SQLite extends AbstractSqlDataSource {
         this.database = settings.getProperty(DatabaseSettings.MYSQL_DATABASE);
         this.tableName = settings.getProperty(DatabaseSettings.MYSQL_TABLE);
         this.col = new Columns(settings);
-        initSqlStrings("LOWER(" + col.NAME + ")=LOWER(?)", "MAX");
+        initSqlStrings("LOWER(" + col.NAME + ")=LOWER(?)");
 
         try {
             this.connect();
@@ -72,7 +72,7 @@ public class SQLite extends AbstractSqlDataSource {
         this.database = settings.getProperty(DatabaseSettings.MYSQL_DATABASE);
         this.tableName = settings.getProperty(DatabaseSettings.MYSQL_TABLE);
         this.col = new Columns(settings);
-        initSqlStrings("LOWER(" + col.NAME + ")=LOWER(?)", "MAX");
+        initSqlStrings("LOWER(" + col.NAME + ")=LOWER(?)");
         this.con = connection;
         this.columnsHandler = AuthMeColumnsHandler.createForSqlite(con, settings);
     }

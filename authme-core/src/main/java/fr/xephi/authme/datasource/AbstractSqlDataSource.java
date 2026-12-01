@@ -55,7 +55,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
     private String findRecordsToPurgeSql;
 
     /** Initializes the shared SQL strings; requires the table/column names and dialect settings to be set. */
-    protected void initSqlStrings(String authNameCondition, String purgeFunction) {
+    protected void initSqlStrings(String authNameCondition) {
         findAllSql = "SELECT * FROM " + tableName + ";";
         deleteByNameSql = "DELETE FROM " + tableName + " WHERE " + col.NAME + "=?;";
         findLoggedWithEmptyEmailSql = "SELECT " + col.REAL_NAME + " FROM " + tableName + " WHERE "
@@ -63,8 +63,11 @@ public abstract class AbstractSqlDataSource implements DataSource {
         findRecentLoginsSql = "SELECT * FROM " + tableName + " ORDER BY " + col.LAST_LOGIN + " DESC LIMIT 10;";
         updateTotpSql = "UPDATE " + tableName + " SET " + col.TOTP_KEY + " = ? WHERE " + col.NAME + " = ?";
         findAuthSql = "SELECT * FROM " + tableName + " WHERE " + authNameCondition + ";";
-        findRecordsToPurgeSql = "SELECT " + col.NAME + " FROM " + tableName + " WHERE "
-            + purgeFunction + "( COALESCE(" + col.LAST_LOGIN + ", 0), COALESCE(" + col.REGISTRATION_DATE + ", 0)) < ?;";
+        // Equivalent to GREATEST/MAX(COALESCE(lastlogin, 0), COALESCE(regdate, 0)) < ? but leaves both
+        // columns bare so an index on either column can be used by the query planner.
+        findRecordsToPurgeSql = "SELECT " + col.NAME + " FROM " + tableName + " WHERE ("
+            + col.LAST_LOGIN + " IS NULL OR " + col.LAST_LOGIN + " < ?) AND ("
+            + col.REGISTRATION_DATE + " IS NULL OR " + col.REGISTRATION_DATE + " < ?);";
     }
 
     protected String getFindAuthSql() {
@@ -242,9 +245,11 @@ public abstract class AbstractSqlDataSource implements DataSource {
 
     /** Reads the first column of the given query into the supplied collection; parameters stay primitive. */
     private static <T extends Collection<String>> T readStringColumn(Connection con, String sql,
-            boolean bind, long parameter, T values) throws SQLException {
+            int parameterCount, long parameter, T values) throws SQLException {
         try (PreparedStatement pst = con.prepareStatement(sql)) {
-            if (bind) pst.setLong(1, parameter);
+            for (int i = 1; i <= parameterCount; i++) {
+                pst.setLong(i, parameter);
+            }
             try (ResultSet rs = pst.executeQuery()) {
                 while (rs.next()) {
                     values.add(rs.getString(1));
@@ -256,7 +261,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
 
     /** Reads the names of all records to purge; the caller keeps ownership of the connection. */
     protected Set<String> findRecordsToPurge(Connection con, String sql, long until) throws SQLException {
-        return readStringColumn(con, sql, true, until, new HashSet<String>());
+        return readStringColumn(con, sql, 2, until, new HashSet<String>());
     }
 
     /**
@@ -278,7 +283,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
 
     /** Reads the real names of logged-in players with an empty email address. */
     protected List<String> findLoggedWithEmptyMail(Connection con, String sql) throws SQLException {
-        return readStringColumn(con, sql, false, 0, new ArrayList<String>());
+        return readStringColumn(con, sql, 0, 0, new ArrayList<String>());
     }
 
     /** Updates the TOTP key of the given user. */

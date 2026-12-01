@@ -22,6 +22,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -110,9 +111,11 @@ public abstract class AbstractResourceClosingTest {
         for (int i = 0; i < paramTypes.length; i++) {
             // Checking List.class == paramType instead of Class#isAssignableFrom means we really only accept List,
             // but that is a sensible assumption and makes our life much easier later on when juggling with Type
-            Object param = Collection.class.isAssignableFrom(paramTypes[i])
-                ? getTypedCollection(genericTypes[i])
-                : getMethodParameter(paramTypes[i]);
+            Object param = Map.class.isAssignableFrom(paramTypes[i])
+                ? Collections.singletonMap(3, PARAM_VALUES.get(PlayerAuth.class))
+                : Collection.class.isAssignableFrom(paramTypes[i])
+                    ? getTypedCollection(genericTypes[i])
+                    : getMethodParameter(paramTypes[i]);
             Preconditions.checkNotNull(param, "No param type for " + paramTypes[i]);
             params.add(param);
         }

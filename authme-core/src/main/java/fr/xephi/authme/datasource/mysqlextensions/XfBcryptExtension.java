@@ -13,12 +13,19 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.OptionalInt;
 
 /**
  * Extension for XFBCRYPT.
  */
 class XfBcryptExtension extends MySqlExtension {
+
+    /** Keeps the IN clause below the parameter limit of MySQL, MariaDB and PostgreSQL. */
+    private static final int ID_BATCH_SIZE = 500;
 
     private final String xfPrefix;
     private final int xfGroup;
@@ -78,12 +85,43 @@ class XfBcryptExtension extends MySqlExtension {
             pst.setInt(1, id);
             try (ResultSet rs = pst.executeQuery()) {
                 if (rs.next()) {
-                    Blob blob = rs.getBlob("data");
-                    byte[] bytes = blob.getBytes(1, (int) blob.length());
-                    auth.setPassword(new HashedPassword(XfBCrypt.getHashFromBlob(bytes)));
+                    applyData(auth, rs);
                 }
             }
         }
+    }
+
+    @Override
+    public void extendAuths(Map<Integer, PlayerAuth> authsById, Connection con) throws SQLException {
+        if (authsById.isEmpty()) {
+            return;
+        }
+        List<Integer> ids = new ArrayList<>(authsById.keySet());
+        for (int from = 0; from < ids.size(); from += ID_BATCH_SIZE) {
+            List<Integer> batch = ids.subList(from, Math.min(from + ID_BATCH_SIZE, ids.size()));
+            String placeholders = String.join(",", Collections.nCopies(batch.size(), "?"));
+            String sql = "SELECT user_id, data FROM " + xfPrefix + "user_authenticate WHERE user_id IN ("
+                + placeholders + ");";
+            try (PreparedStatement pst = con.prepareStatement(sql)) {
+                for (int i = 0; i < batch.size(); i++) {
+                    pst.setInt(i + 1, batch.get(i));
+                }
+                try (ResultSet rs = pst.executeQuery()) {
+                    while (rs.next()) {
+                        PlayerAuth auth = authsById.get(rs.getInt("user_id"));
+                        if (auth != null) {
+                            applyData(auth, rs);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void applyData(PlayerAuth auth, ResultSet rs) throws SQLException {
+        Blob blob = rs.getBlob("data");
+        byte[] bytes = blob.getBytes(1, (int) blob.length());
+        auth.setPassword(new HashedPassword(XfBCrypt.getHashFromBlob(bytes)));
     }
 
     @Override

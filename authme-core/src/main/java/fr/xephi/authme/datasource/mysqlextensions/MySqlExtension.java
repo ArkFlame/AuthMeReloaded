@@ -10,6 +10,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Map;
 import java.util.OptionalInt;
 
 /**
@@ -50,6 +51,20 @@ public abstract class MySqlExtension {
      */
     public void extendAuth(PlayerAuth auth, int id, Connection con) throws SQLException {
         // extend for custom behavior
+    }
+
+    /**
+     * Writes forum-specific properties to every auth in one batched lookup instead of one query per account.
+     * The default keeps the single-row behavior; subclasses backed by a forum table should override this.
+     *
+     * @param authsById the auths to extend, keyed by database id in result order
+     * @param con connection to the sql table
+     * @throws SQLException if the extension data cannot be read
+     */
+    public void extendAuths(Map<Integer, PlayerAuth> authsById, Connection con) throws SQLException {
+        for (Map.Entry<Integer, PlayerAuth> entry : authsById.entrySet()) {
+            extendAuth(entry.getValue(), entry.getKey(), con);
+        }
     }
 
     /**
