@@ -1,6 +1,7 @@
 package fr.xephi.authme.util;
 
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 
 /**
  * A thread-safe interval counter, allows to detect if an event happens more than 'threshold' times
@@ -9,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public class AtomicIntervalCounter {
     private final int threshold;
     private final int interval;
+    private final LongSupplier clock;
     private final AtomicReference<State> state = new AtomicReference<>(State.EMPTY);
 
     /**
@@ -18,8 +20,20 @@ public class AtomicIntervalCounter {
      * @param interval the counter interval in milliseconds.
      */
     public AtomicIntervalCounter(int threshold, int interval) {
+        this(threshold, interval, System::currentTimeMillis);
+    }
+
+    /**
+     * Constructs a new counter with an explicit clock for deterministic tests.
+     *
+     * @param threshold the threshold value of the counter.
+     * @param interval the counter interval in milliseconds.
+     * @param clock supplies the current time in milliseconds on every call.
+     */
+    AtomicIntervalCounter(int threshold, int interval, LongSupplier clock) {
         this.threshold = threshold;
         this.interval = interval;
+        this.clock = clock;
     }
 
     /**
@@ -38,7 +52,7 @@ public class AtomicIntervalCounter {
      */
     public boolean handle() {
         while (true) {
-            long now = System.currentTimeMillis();
+            long now = clock.getAsLong();
             State current = state.get();
             int count = now - current.lastInsert > interval ? 1 : current.count + 1;
             if (count > threshold) {
