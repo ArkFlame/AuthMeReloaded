@@ -11,7 +11,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,7 +27,7 @@ class VelocityIssue3159Test {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldHandleAutoLoginAckAccordingToConfiguration(boolean autoLoginEnabled) {
+    void shouldHandleAutoLoginAckAccordingToConfiguration(boolean autoLoginEnabled) throws Exception {
         ProxyServer proxyServer = mock(ProxyServer.class);
         Logger logger = mock(Logger.class);
         PluginMessageEvent event = mock(PluginMessageEvent.class);
@@ -44,6 +46,9 @@ class VelocityIssue3159Test {
 
         VelocityProxyBridge bridge = new VelocityProxyBridge(
             proxyServer, logger, ProxyTestFixtures.configuration(autoLoginEnabled, false), store, null);
+        // The ACK only counts when it answers an auto-login the bridge actually sent.
+        Map<String, AtomicInteger> pending = ProxyTestFixtures.state(bridge, "pendingAutoLogins");
+        pending.put("alice", new AtomicInteger(0));
         bridge.onPluginMessage(event);
 
         if (autoLoginEnabled) {

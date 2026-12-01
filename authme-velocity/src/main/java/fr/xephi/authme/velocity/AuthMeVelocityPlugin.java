@@ -55,7 +55,7 @@ public final class AuthMeVelocityPlugin extends AbstractAuthMeVelocityPlugin {
         CommandMeta meta = server.getCommandManager().metaBuilder("avreloadproxy")
             .plugin(this)
             .build();
-        server.getCommandManager().register(meta, new VelocityReloadCommand(configManager, proxyBridge));
+        server.getCommandManager().register(meta, new VelocityReloadCommand(configManager, proxyBridge, logger));
     }
 
     @Subscribe

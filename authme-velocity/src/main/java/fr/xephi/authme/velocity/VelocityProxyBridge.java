@@ -101,6 +101,10 @@ final class VelocityProxyBridge {
             notifiedAuthServers.removeIf(name -> !authServerNames.contains(name));
             handshakeRetriesPending.keySet().removeIf(name -> !authServerNames.contains(name));
         }
+        if (!configuration.autoLoginEnabled()) {
+            // No in-flight perform.login may run against the new, auto-login-disabled config.
+            pendingAutoLogins.clear();
+        }
         cancelHandshakeRetries();
         logger.info("Configuration reloaded");
     }
@@ -293,8 +297,12 @@ final class VelocityProxyBridge {
 
     private void handleLogoutMessage(String playerName, String serverName) {
         logger.info("Player {} logged out (notified by server '{}')", playerName, serverName);
+        String normalizedName = VelocityAuthenticationStore.normalizeName(playerName);
         // A retry still in flight must not log the player back in after the logout
-        pendingAutoLogins.remove(VelocityAuthenticationStore.normalizeName(playerName));
+        pendingAutoLogins.remove(normalizedName);
+        // The verified premium UUID would otherwise let the next server connect re-send
+        // perform.login and silently undo the logout within the verifier TTL.
+        premiumVerificationManager.clearVerifiedPremium(normalizedName);
         authenticationStore.markLoggedOut(playerName);
         proxyServer.getPlayer(playerName).ifPresent(player -> fireEvent(new AuthMeVelocityLogoutEvent(player)));
         if (configuration.sendOnLogoutEnabled()) {
@@ -303,8 +311,14 @@ final class VelocityProxyBridge {
     }
 
     private void handlePerformLoginAck(String playerName, String serverName) {
+        if (pendingAutoLogins.remove(playerName) == null) {
+            // Duplicate ACK, or an ACK that arrived after the pending login was cancelled (logout,
+            // disconnect, reload). Marking the name authenticated here would auto-login its next join.
+            logger.debug("Ignoring auto-login ACK for {} from server '{}' without a pending auto-login",
+                playerName, serverName);
+            return;
+        }
         logger.info("Auto-login ACK received for {} from server '{}'", playerName, serverName);
-        pendingAutoLogins.remove(playerName);
         if (configuration.autoLoginEnabled()) {
             // The backend completed the auto-login; without this the proxy keeps denying
             // chat and commands even though the player is authenticated on the backend.
@@ -551,7 +565,10 @@ final class VelocityProxyBridge {
         }
         authenticationStore.markLoggedOut(event.getPlayer().getUsername());
         premiumVerificationManager.clearVerifiedPremium(normalizedName);
-        pendingPremiumUsernames.remove(normalizedName);
+        // Keep a pending premium enrollment across the disconnect it triggers: /premium kicks the
+        // player to force a fresh premium login, and the reconnect PreLoginEvent must still see the
+        // pending flag. Entries are pruned by premium.set/unset, by a failed forced-online attempt
+        // and on shutdown, and the set is bounded, so a real quit cannot leak state forever.
     }
 
     void shutdown() {
@@ -666,6 +683,12 @@ final class VelocityProxyBridge {
         }
         retryScheduler.schedule(() -> {
             if (shutdown || pendingAutoLogins.get(normalizedName) != attempts) {
+                return;
+            }
+            if (!configuration.autoLoginEnabled()) {
+                // A reload may have disabled auto-login after this retry was scheduled.
+                pendingAutoLogins.remove(normalizedName, attempts);
+                logger.debug("Auto-login retry cancelled for {} (auto-login disabled)", normalizedName);
                 return;
             }
             Optional<Player> playerOpt = proxyServer.getPlayer(normalizedName);
