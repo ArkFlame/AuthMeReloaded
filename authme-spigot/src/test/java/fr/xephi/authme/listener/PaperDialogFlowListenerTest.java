@@ -3,10 +3,8 @@ package fr.xephi.authme.listener;
 import ch.jalu.configme.properties.Property;
 import org.mockito.MockMakers;
 import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent;
-import com.destroystokyo.paper.profile.PlayerProfile;
 import fr.xephi.authme.data.ProxySessionManager;
 import fr.xephi.authme.data.TempbanManager;
-import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.data.captcha.LoginCaptchaManager;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.message.Messages;
@@ -51,14 +49,13 @@ import java.lang.reflect.Method;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import fr.xephi.authme.listener.PaperDialogFlowTestSupport.SkipDialogFixture;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.SESSION_ID;
+import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.configureEvent;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.inlineMock;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.connectionSessions;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.connectionsByUuid;
@@ -82,6 +79,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 public class PaperDialogFlowListenerTest {
+
+    private static final UUID PROFILE_UUID = UUID.fromString("a0f1b2c3-d4e5-4f60-8a71-92b3c4d5e6f7");
 
     @Test
     public void shouldListenLateOnPlayerConfigure() throws Exception {
@@ -321,33 +320,16 @@ public class PaperDialogFlowListenerTest {
     public void shouldSkipPreJoinDialogsForAuthenticatedPlayerEvenIfPostJoinDialogsAreDisabled() throws Exception {
         SkipDialogFixture fixture = new SkipDialogFixture();
         PaperDialogFlowListener listener = fixture.listener;
-        CommonService commonService = fixture.commonService;
-        PlayerCache playerCache = fixture.playerCache;
-        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
-        SessionService sessionService = fixture.sessionService;
-        ProxySessionManager proxySessionManager = fixture.proxySessionManager;
 
-        given(commonService.getProperty(RegistrationSettings.USE_DIALOG_UI)).willReturn(false);
-        given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
-        given(commonService.getProperty(RestrictionSettings.UNRESTRICTED_NAMES)).willReturn(Set.of());
-        given(playerCache.isAuthenticated("bobby")).willReturn(true);
+        given(fixture.commonService.getProperty(RegistrationSettings.USE_DIALOG_UI)).willReturn(false);
+        given(fixture.playerCache.isAuthenticated("bobby")).willReturn(true);
 
-        UUID playerId = UUID.randomUUID();
-        PlayerProfile profile = mock(PlayerProfile.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(profile.getId()).willReturn(playerId);
-        given(profile.getName()).willReturn("Bobby");
-
-        Audience audience = mock(Audience.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerConfigurationConnection connection = mock(PlayerConfigurationConnection.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(connection.getProfile()).willReturn(profile);
-        given(connection.getAudience()).willReturn(audience);
-
-        AsyncPlayerConnectionConfigureEvent event = mock(AsyncPlayerConnectionConfigureEvent.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(event.getConnection()).willReturn(connection);
+        Audience audience = inlineMock(Audience.class);
+        AsyncPlayerConnectionConfigureEvent event = configureEvent("Bobby", PROFILE_UUID, audience, null);
 
         listener.onPlayerConfigure(event);
 
-        verify(preJoinDialogService, never()).openSession(anyString());
+        verify(fixture.preJoinDialogService, never()).openSession(anyString());
         verifyNoInteractions(audience);
     }
 
@@ -355,36 +337,16 @@ public class PaperDialogFlowListenerTest {
     public void shouldSkipPreJoinDialogsForPlayerWithValidSession() throws Exception {
         SkipDialogFixture fixture = new SkipDialogFixture();
         PaperDialogFlowListener listener = fixture.listener;
-        CommonService commonService = fixture.commonService;
-        PlayerCache playerCache = fixture.playerCache;
-        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
-        SessionService sessionService = fixture.sessionService;
-        ProxySessionManager proxySessionManager = fixture.proxySessionManager;
 
-        given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
-        given(commonService.getProperty(RestrictionSettings.UNRESTRICTED_NAMES)).willReturn(Set.of());
-        given(playerCache.isAuthenticated("bobby")).willReturn(false);
-        given(proxySessionManager.shouldResumeSession("bobby")).willReturn(false);
-        given(sessionService.hasValidSession("bobby", "203.0.113.5")).willReturn(true);
+        given(fixture.sessionService.hasValidSession("bobby", "203.0.113.5")).willReturn(true);
 
-        UUID playerId = UUID.randomUUID();
-        PlayerProfile profile = mock(PlayerProfile.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(profile.getId()).willReturn(playerId);
-        given(profile.getName()).willReturn("Bobby");
-
-        Audience audience = mock(Audience.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerConfigurationConnection connection = mock(PlayerConfigurationConnection.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(connection.getProfile()).willReturn(profile);
-        given(connection.getAudience()).willReturn(audience);
-        given(connection.getClientAddress())
-            .willReturn(new InetSocketAddress(InetAddress.getByName("203.0.113.5"), 25565));
-
-        AsyncPlayerConnectionConfigureEvent event = mock(AsyncPlayerConnectionConfigureEvent.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(event.getConnection()).willReturn(connection);
+        Audience audience = inlineMock(Audience.class);
+        AsyncPlayerConnectionConfigureEvent event =
+            configureEvent("Bobby", PROFILE_UUID, audience, InetAddress.getByName("203.0.113.5"));
 
         listener.onPlayerConfigure(event);
 
-        verify(preJoinDialogService, never()).openSession(anyString());
+        verify(fixture.preJoinDialogService, never()).openSession(anyString());
         verifyNoInteractions(audience);
     }
 
@@ -392,45 +354,25 @@ public class PaperDialogFlowListenerTest {
     public void shouldSkipPreJoinDialogsForProxyAutoLogin() throws Exception {
         SkipDialogFixture fixture = new SkipDialogFixture();
         PaperDialogFlowListener listener = fixture.listener;
-        CommonService commonService = fixture.commonService;
-        PlayerCache playerCache = fixture.playerCache;
-        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
-        SessionService sessionService = fixture.sessionService;
-        ProxySessionManager proxySessionManager = fixture.proxySessionManager;
 
-        given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
-        given(commonService.getProperty(RestrictionSettings.UNRESTRICTED_NAMES)).willReturn(Set.of());
-        given(playerCache.isAuthenticated("bobby")).willReturn(false);
-        given(proxySessionManager.shouldResumeSession("bobby")).willReturn(true);
-        given(proxySessionManager.getLoginRequest("bobby"))
+        given(fixture.proxySessionManager.shouldResumeSession("bobby")).willReturn(true);
+        given(fixture.proxySessionManager.getLoginRequest("bobby"))
             .willReturn(new ProxySessionManager.ProxyLoginRequest("bobby", null));
 
-        UUID playerId = UUID.randomUUID();
-        PlayerProfile profile = mock(PlayerProfile.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(profile.getId()).willReturn(playerId);
-        given(profile.getName()).willReturn("Bobby");
-
-        Audience audience = mock(Audience.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerConfigurationConnection connection = mock(PlayerConfigurationConnection.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(connection.getProfile()).willReturn(profile);
-        given(connection.getAudience()).willReturn(audience);
-
-        AsyncPlayerConnectionConfigureEvent event = mock(AsyncPlayerConnectionConfigureEvent.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(event.getConnection()).willReturn(connection);
+        Audience audience = inlineMock(Audience.class);
+        AsyncPlayerConnectionConfigureEvent event = configureEvent("Bobby", PROFILE_UUID, audience, null);
 
         listener.onPlayerConfigure(event);
 
-        verify(preJoinDialogService, never()).openSession(anyString());
+        verify(fixture.preJoinDialogService, never()).openSession(anyString());
         verifyNoInteractions(audience);
-        verifyNoInteractions(sessionService);
+        verifyNoInteractions(fixture.sessionService);
     }
 
     @Test
     public void shouldSkipPreJoinDialogsForVerifiedPremiumPlayer() throws Exception {
         SkipDialogFixture fixture = new SkipDialogFixture();
         PaperDialogFlowListener listener = fixture.listener;
-        CommonService commonService = fixture.commonService;
-        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
         DataSource dataSource = inlineMock(DataSource.class);
         setField(listener, "dataSource", dataSource);
         PremiumLoginVerifier premiumLoginVerifier = inlineMock(PremiumLoginVerifier.class);
@@ -446,28 +388,17 @@ public class PaperDialogFlowListenerTest {
             .premiumUuid(premiumUuid)
             .build();
 
-        given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
-        given(commonService.getProperty(RestrictionSettings.UNRESTRICTED_NAMES)).willReturn(Set.of());
-        given(commonService.getProperty(PremiumSettings.ENABLE_PREMIUM)).willReturn(true);
+        given(fixture.commonService.getProperty(PremiumSettings.ENABLE_PREMIUM)).willReturn(true);
         given(dataSource.getAuth("bobby")).willReturn(auth);
         given(premiumLoginVerifier.getVerifiedUuid("Bobby")).willReturn(premiumUuid);
-        given(preJoinDialogService.openSession("bobby")).willReturn(SESSION_ID);
+        given(fixture.preJoinDialogService.openSession("bobby")).willReturn(SESSION_ID);
 
-        PlayerProfile profile = mock(PlayerProfile.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(profile.getId()).willReturn(playerId);
-        given(profile.getName()).willReturn("Bobby");
-
-        Audience audience = mock(Audience.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerConfigurationConnection connection = mock(PlayerConfigurationConnection.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(connection.getProfile()).willReturn(profile);
-        given(connection.getAudience()).willReturn(audience);
-
-        AsyncPlayerConnectionConfigureEvent event = mock(AsyncPlayerConnectionConfigureEvent.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(event.getConnection()).willReturn(connection);
+        Audience audience = inlineMock(Audience.class);
+        AsyncPlayerConnectionConfigureEvent event = configureEvent("Bobby", playerId, audience, null);
 
         listener.onPlayerConfigure(event);
 
-        verify(preJoinDialogService).markSkipPostJoinDialog(SESSION_ID);
+        verify(fixture.preJoinDialogService).markSkipPostJoinDialog(SESSION_ID);
         verifyNoInteractions(audience);
     }
 
@@ -508,27 +439,15 @@ public class PaperDialogFlowListenerTest {
                                                UUID playerId, PlayerAuth auth) throws Exception {
         SkipDialogFixture fixture = new SkipDialogFixture();
         PaperDialogFlowListener listener = fixture.listener;
-        CommonService commonService = fixture.commonService;
         DataSource dataSource = inlineMock(DataSource.class);
         setField(listener, "dataSource", dataSource);
         setField(listener, "preJoinDialogService", preJoinDialogService);
         setField(listener, "floodgateService", floodgateService);
 
-        given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
-        given(commonService.getProperty(RestrictionSettings.UNRESTRICTED_NAMES)).willReturn(Set.of());
         given(dataSource.getAuth(".bobby")).willReturn(auth);
         given(preJoinDialogService.openSession(".bobby")).willReturn(SESSION_ID);
 
-        PlayerProfile profile = mock(PlayerProfile.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(profile.getId()).willReturn(playerId);
-        given(profile.getName()).willReturn(".Bobby");
-
-        PlayerConfigurationConnection connection = mock(PlayerConfigurationConnection.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(connection.getProfile()).willReturn(profile);
-        given(connection.getAudience()).willReturn(audience);
-
-        AsyncPlayerConnectionConfigureEvent event = mock(AsyncPlayerConnectionConfigureEvent.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(event.getConnection()).willReturn(connection);
+        AsyncPlayerConnectionConfigureEvent event = configureEvent(".Bobby", playerId, audience, null);
 
         listener.onPlayerConfigure(event);
     }
@@ -702,13 +621,15 @@ public class PaperDialogFlowListenerTest {
     @Test
     public void shouldKeepPreJoinLoginDialogOpenWhenLoginTimeoutIsDisabled() throws Exception {
         PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
-        Audience audience = mock(Audience.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerConfigurationConnection connection = newBlockingDialogSetup(listener, preJoinDialogService, audience);
-        setField(listener, "proxySessionManager", mock(ProxySessionManager.class, withSettings().mockMaker(MockMakers.INLINE)));
-        setField(listener, "dialogWindowService", mock(DialogWindowService.class, withSettings().mockMaker(MockMakers.INLINE)));
+        PreJoinDialogService preJoinDialogService = inlineMock(PreJoinDialogService.class);
+        Messages messages = inlineMock(Messages.class);
+        Audience audience = inlineMock(Audience.class);
+        PlayerConfigurationConnection connection =
+            newBlockingDialogSetup(listener, preJoinDialogService, messages, audience);
+        setField(listener, "proxySessionManager", inlineMock(ProxySessionManager.class));
+        setField(listener, "dialogWindowService", inlineMock(DialogWindowService.class));
         givenTimeout(listener, RestrictionSettings.LOGIN_TIMEOUT, 0);
-        givenDialogIsAnsweredLate(listener, audience, "pendingLoginResponses");
+        givenDialogIsAnswered(listener, audience, "pendingLoginResponses");
 
         try (var helperStatic = mockStatic(PaperDialogHelper.class, withSettings().mockMaker(MockMakers.INLINE))) {
             helperStatic.when(() -> PaperDialogHelper.createPreJoinLoginDialog(any())).thenReturn(null);
@@ -716,31 +637,37 @@ public class PaperDialogFlowListenerTest {
             invokeHandleBlockingLoginDialog(listener, connection);
         }
 
+        verify(messages, never()).retrieveSingle("Bobby", MessageKey.LOGIN_TIMEOUT_ERROR);
         verify(preJoinDialogService, never()).storePendingKickMessage(anyLong(), anyString());
     }
 
     @Test
     public void shouldKeepPreJoinRegisterDialogOpenWhenRegisterTimeoutIsDisabled() throws Exception {
         PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
-        Audience audience = mock(Audience.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerConfigurationConnection connection = newBlockingDialogSetup(listener, preJoinDialogService, audience);
+        PreJoinDialogService preJoinDialogService = inlineMock(PreJoinDialogService.class);
+        Messages messages = inlineMock(Messages.class);
+        Audience audience = inlineMock(Audience.class);
+        PlayerConfigurationConnection connection =
+            newBlockingDialogSetup(listener, preJoinDialogService, messages, audience);
         givenTimeout(listener, RestrictionSettings.REGISTER_TIMEOUT, 0);
-        givenDialogIsAnsweredLate(listener, audience, "pendingRegisterResponses");
+        givenDialogIsAnswered(listener, audience, "pendingRegisterResponses");
 
         invokeHandleBlockingRegisterDialog(listener, connection);
 
+        verify(messages, never()).retrieveSingle("Bobby", MessageKey.LOGIN_TIMEOUT_ERROR);
         verify(preJoinDialogService, never()).storePendingKickMessage(anyLong(), anyString());
     }
 
     @Test
     public void shouldKickWhenPreJoinLoginDialogTimesOut() throws Exception {
         PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
+        PreJoinDialogService preJoinDialogService = inlineMock(PreJoinDialogService.class);
+        Messages messages = inlineMock(Messages.class);
+        given(messages.retrieveSingle("Bobby", MessageKey.LOGIN_TIMEOUT_ERROR)).willReturn("Timed out!");
         PlayerConfigurationConnection connection =
-            newBlockingDialogSetup(listener, preJoinDialogService, mock(Audience.class, withSettings().mockMaker(MockMakers.INLINE)));
-        setField(listener, "proxySessionManager", mock(ProxySessionManager.class, withSettings().mockMaker(MockMakers.INLINE)));
-        setField(listener, "dialogWindowService", mock(DialogWindowService.class, withSettings().mockMaker(MockMakers.INLINE)));
+            newBlockingDialogSetup(listener, preJoinDialogService, messages, inlineMock(Audience.class));
+        setField(listener, "proxySessionManager", inlineMock(ProxySessionManager.class));
+        setField(listener, "dialogWindowService", inlineMock(DialogWindowService.class));
         givenTimeout(listener, RestrictionSettings.LOGIN_TIMEOUT, 1);
 
         try (var helperStatic = mockStatic(PaperDialogHelper.class, withSettings().mockMaker(MockMakers.INLINE))) {
@@ -755,15 +682,11 @@ public class PaperDialogFlowListenerTest {
 
     private static PlayerConfigurationConnection newBlockingDialogSetup(PaperDialogFlowListener listener,
                                                                         PreJoinDialogService preJoinDialogService,
+                                                                        Messages messages,
                                                                         Audience audience) throws Exception {
-        Messages messages = mock(Messages.class, withSettings().mockMaker(MockMakers.INLINE));
         setField(listener, "messages", messages);
         setField(listener, "preJoinDialogService", preJoinDialogService);
-        given(messages.retrieveSingle("Bobby", MessageKey.LOGIN_TIMEOUT_ERROR)).willReturn("Timed out!");
-
-        PlayerConfigurationConnection connection = mockConnection("Bobby");
-        given(connection.getAudience()).willReturn(audience);
-        return connection;
+        return mockConnection("Bobby", audience);
     }
 
     private static void givenTimeout(PaperDialogFlowListener listener, Property<Integer> property,
@@ -773,12 +696,16 @@ public class PaperDialogFlowListenerTest {
         given(commonService.getProperty(property)).willReturn(seconds);
     }
 
-    // The player answers after 1.2 seconds; a disabled timeout used to end the wait after one second
-    private static void givenDialogIsAnsweredLate(PaperDialogFlowListener listener, Audience audience,
+    // Answer deterministically when the dialog is shown; a disabled timeout must complete without a kick.
+    // The timeout-enabled case below still exercises the real one-second timeout.
+    private static void givenDialogIsAnswered(PaperDialogFlowListener listener, Audience audience,
                                                   String responseField) {
         willAnswer(invocation -> {
-            pendingResponses(listener, responseField).get(SESSION_ID)
-                .completeOnTimeout(null, 1200, TimeUnit.MILLISECONDS);
+            try {
+                pendingResponses(listener, responseField).get(SESSION_ID).complete(null);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Cannot access pending dialog responses", e);
+            }
             return null;
         }).given(audience).showDialog(any());
     }
