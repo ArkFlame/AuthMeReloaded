@@ -50,26 +50,34 @@ public class SessionService implements Reloadable {
      * @param player the player to check
      * @return true if there is a current session, false otherwise
      */
-    // Two concurrent join handlers must not both observe hasSession() before the session is revoked
-    public synchronized boolean canResumeSession(Player player) {
+    // Only the claim (has-session -> revoke) needs mutual exclusion: two concurrent joins must not
+    // both observe the session. Permission checks and listener callbacks run outside the monitor.
+    public boolean canResumeSession(Player player) {
         final String name = player.getName();
-        if (pendingPremiumCache != null && pendingPremiumCache.isPending(name)) {
-            return false;
-        }
-        if (isEnabled && database.hasSession(name)) {
-            database.setUnlogged(name);
-            database.revokeSession(name);
-            if (permissionsManager.hasPermission(player, PlayerStatePermission.DISABLE_SESSION)) {
+        final boolean claimed;
+        synchronized (this) {
+            if (pendingPremiumCache != null && pendingPremiumCache.isPending(name)) {
                 return false;
             }
-            SessionState state = fetchSessionStatus(name, database.getAuth(name), PlayerUtils.getPlayerIp(player));
-            if (state == SessionState.VALID) {
-                RestoreSessionEvent event = bukkitService.createAndCallEvent(
-                    isAsync -> new RestoreSessionEvent(player, isAsync));
-                return !event.isCancelled();
-            } else if (state == SessionState.IP_CHANGED) {
-                service.send(player, MessageKey.SESSION_EXPIRED);
+            claimed = isEnabled && database.hasSession(name);
+            if (claimed) {
+                database.setUnlogged(name);
+                database.revokeSession(name);
             }
+        }
+        if (!claimed) {
+            return false;
+        }
+        if (permissionsManager.hasPermission(player, PlayerStatePermission.DISABLE_SESSION)) {
+            return false;
+        }
+        SessionState state = fetchSessionStatus(name, database.getAuth(name), PlayerUtils.getPlayerIp(player));
+        if (state == SessionState.VALID) {
+            RestoreSessionEvent event = bukkitService.createAndCallEvent(
+                isAsync -> new RestoreSessionEvent(player, isAsync));
+            return !event.isCancelled();
+        } else if (state == SessionState.IP_CHANGED) {
+            service.send(player, MessageKey.SESSION_EXPIRED);
         }
         return false;
     }

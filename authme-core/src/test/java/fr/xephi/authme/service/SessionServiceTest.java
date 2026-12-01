@@ -13,6 +13,12 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -129,6 +135,48 @@ class SessionServiceTest extends SessionServiceTestFixture {
         verify(dataSource).setUnlogged(NAME);
         verify(dataSource).revokeSession(NAME);
         verify(event).isCancelled();
+    }
+
+    @Test
+    void slowEventListenerDoesNotBlockAnotherSessionCheck() throws Exception {
+        // given
+        CountDownLatch listenerEntered = new CountDownLatch(1);
+        CountDownLatch releaseListener = new CountDownLatch(1);
+        AtomicBoolean firstEvent = new AtomicBoolean(true);
+        Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
+        String otherName = "Ricky";
+        String otherIp = "127.3.12.16";
+        Player other = TestPlayerFactory.mockPlayerWithNameAndIp(otherName, otherIp);
+        given(dataSource.hasSession(otherName)).willReturn(true);
+        given(dataSource.getAuth(otherName))
+            .willReturn(playerAuth(otherName, System.currentTimeMillis() - 60 * 1000, otherIp));
+        given(bukkitService.createAndCallEvent(any(Function.class))).willAnswer(invocation -> {
+            if (firstEvent.compareAndSet(true, false)) {
+                listenerEntered.countDown();
+                if (!releaseListener.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Slow listener was never released");
+                }
+                return new RestoreSessionEvent(player, false);
+            }
+            return new RestoreSessionEvent(other, false);
+        });
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            // when: the first join is parked inside its synchronous event listener
+            Future<Boolean> first = executor.submit(() -> sessionService.canResumeSession(player));
+            assertThat(listenerEntered.await(5, TimeUnit.SECONDS), equalTo(true));
+            Future<Boolean> second = executor.submit(() -> sessionService.canResumeSession(other));
+
+            // then: the second check completes while the first listener is still blocked
+            assertThat(second.get(2, TimeUnit.SECONDS), equalTo(true));
+            releaseListener.countDown();
+            assertThat(first.get(5, TimeUnit.SECONDS), equalTo(true));
+        } finally {
+            releaseListener.countDown();
+            executor.shutdownNow();
+        }
+        verify(dataSource).revokeSession(NAME);
+        verify(dataSource).revokeSession(otherName);
     }
 
     @Test
