@@ -6,6 +6,7 @@ import fr.xephi.authme.settings.properties.PluginSettings;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -13,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Optional;
 
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.DEFAULT_LOCALE_RESOURCE;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
@@ -22,6 +24,7 @@ import static org.mockito.Mockito.mock;
 /**
  * Test for {@link PlayerLocaleResolver}.
  */
+@ResourceLock(DEFAULT_LOCALE_RESOURCE)
 class PlayerLocaleResolverTest {
 
     @ParameterizedTest

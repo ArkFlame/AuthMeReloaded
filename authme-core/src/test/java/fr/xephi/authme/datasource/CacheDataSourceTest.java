@@ -2,7 +2,6 @@ package fr.xephi.authme.datasource;
 
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
-import fr.xephi.authme.security.crypts.HashedPassword;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,10 +12,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import static fr.xephi.authme.TestHelper.auth;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -76,12 +77,12 @@ class CacheDataSourceTest {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             Future<?> firstUpdate = executor.submit(() -> {
-                start.await();
+                assertTrue(start.await(5, TimeUnit.SECONDS), "worker did not start");
                 dataSource.updatePremiumUuid(first);
                 return null;
             });
             Future<?> secondUpdate = executor.submit(() -> {
-                start.await();
+                assertTrue(start.await(5, TimeUnit.SECONDS), "worker did not start");
                 dataSource.updatePremiumUuid(second);
                 return null;
             });
@@ -94,13 +95,5 @@ class CacheDataSourceTest {
         } finally {
             executor.shutdownNow();
         }
-    }
-
-    private static PlayerAuth auth(String name) {
-        return PlayerAuth.builder()
-            .name(name)
-            .realName(name)
-            .password(new HashedPassword("hash", "salt"))
-            .build();
     }
 }

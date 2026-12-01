@@ -3,6 +3,7 @@ package fr.xephi.authme.datasource;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.settings.Settings;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 import java.io.File;
 import java.sql.Connection;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.mock;
 /**
  * The setup SQL must use ASCII digits regardless of the JVM's default locale.
  */
+@ResourceLock(SqlDataSourceTestUtil.DEFAULT_LOCALE_RESOURCE)
 class SQLiteSetupLocaleTest {
 
     @Test

@@ -90,6 +90,7 @@ class AuthMeReloadTest {
     private BukkitScheduler scheduler;
 
     private AuthMe authMe;
+    private Object previousServer;
 
     @TempDir
     static File dataFolder;
@@ -98,6 +99,7 @@ class AuthMeReloadTest {
     void initAuthMe() {
         lenient().when(server.getLogger()).thenReturn(Logger.getAnonymousLogger());
         JavaPluginLoader pluginLoader = new JavaPluginLoader(server);
+        previousServer = ReflectionTestUtils.getFieldValue(Bukkit.class, null, "server");
         ReflectionTestUtils.setField(Bukkit.class, null, "server", server);
         PluginDescriptionFile descriptionFile = new PluginDescriptionFile(
             "AuthMe", "N/A", AuthMe.class.getCanonicalName());
@@ -109,6 +111,7 @@ class AuthMeReloadTest {
     void clearLoggerSettings() {
         // Reload changes the static settings used by ConsoleLogger; do not leak a mock into other tests.
         ReflectionTestUtils.setField(ConsoleLoggerFactory.class, null, "settings", null);
+        ReflectionTestUtils.setField(Bukkit.class, null, "server", previousServer);
         AuthMe.clearReloadState();
     }
 

@@ -24,6 +24,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -96,7 +97,7 @@ class ReflectionFailureLoggerTest {
         try {
             for (int i = 0; i < threads; i++) {
                 pool.submit(() -> {
-                    start.await();
+                    assertTrue(start.await(5, TimeUnit.SECONDS), "worker did not start");
                     ReflectionFailureLogger.logOnce("SharedProbe", null);
                     return null;
                 });

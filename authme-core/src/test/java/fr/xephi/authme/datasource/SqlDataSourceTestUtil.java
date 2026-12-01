@@ -5,6 +5,7 @@ import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.datasource.mysqlextensions.MySqlExtension;
 import fr.xephi.authme.datasource.mysqlextensions.MySqlExtensionsFactory;
 import fr.xephi.authme.settings.Settings;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.ArgumentCaptor;
 
 import java.io.File;
@@ -30,6 +31,9 @@ import static org.mockito.Mockito.verify;
  */
 public final class SqlDataSourceTestUtil {
 
+    /** Lock name shared by every test that changes the JVM default locale. */
+    public static final String DEFAULT_LOCALE_RESOURCE = "jvm.default-locale";
+
     private SqlDataSourceTestUtil() {
     }
 
@@ -53,6 +57,7 @@ public final class SqlDataSourceTestUtil {
     }
 
     /** Runs the given action with an Arabic-Indic-digit locale as the JVM default, then restores it. */
+    @ResourceLock(DEFAULT_LOCALE_RESOURCE)
     public static void withArabicLocale(ThrowingAction action) throws Exception {
         Locale previous = Locale.getDefault();
         Locale.setDefault(new Locale("ar", "SA", "u-nu-arab"));

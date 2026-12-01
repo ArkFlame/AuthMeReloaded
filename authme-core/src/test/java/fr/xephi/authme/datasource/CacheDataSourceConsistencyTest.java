@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.util.Collections;
 import java.util.Optional;
 
+import static fr.xephi.authme.TestHelper.auth;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -263,13 +264,5 @@ class CacheDataSourceConsistencyTest {
 
     private void assertCacheInvalidated() {
         assertThat(dataSource.getCachedAuths().getIfPresent("playerone"), nullValue());
-    }
-
-    private static PlayerAuth auth(String name) {
-        return PlayerAuth.builder()
-            .name(name)
-            .realName(name)
-            .password(new HashedPassword("hash", "salt"))
-            .build();
     }
 }

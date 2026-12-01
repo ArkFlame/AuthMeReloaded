@@ -8,11 +8,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Test for {@link AtomicIntervalCounter}, including its concurrent interval semantics.
@@ -84,7 +86,7 @@ class AtomicIntervalCounterTest {
             List<Future<?>> futures = new ArrayList<>(threads);
             for (int i = 0; i < threads; ++i) {
                 futures.add(executor.submit(() -> {
-                    start.await();
+                    assertTrue(start.await(5, TimeUnit.SECONDS), "worker did not start");
                     for (int j = 0; j < callsPerThread; ++j) {
                         if (counter.handle()) {
                             triggered.incrementAndGet();
