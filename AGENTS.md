@@ -8,16 +8,16 @@ behavior unless the change fixes a documented bug.
 
 | Purpose | Command |
 |---|---|
-| Full build, no tests | `JAVA_HOME=$HOME/.sdkman/candidates/java/zulu25-ca-amd64 mvn -o -q -DskipTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true package` |
+| Full build, no tests | `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o -q -DskipTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true package` |
 | Core tests | `mvn -o test -pl authme-core -Dtest='ClassA,ClassB'` |
 | API tests | `mvn -o test -pl authme-api` |
-| Proxy module tests | `JAVA_HOME=$HOME/.sdkman/candidates/java/zulu25-ca-amd64 mvn -o test -pl authme-bungee,authme-spigot,authme-velocity -am` |
+| Proxy module tests | `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -pl authme-bungee,authme-spigot,authme-velocity -am` |
 | One test class | `mvn -o test -pl authme-core -Dtest=ClassName -DfailIfNoTests=false` |
 
 - Default modules compile with **Java 17** (`authme-api`, `authme-core`, `authme-tools`,
   `authme-spigot-1.8`). Never use Java 18+ language or library APIs there.
 - `authme-bungee` and `authme-spigot` are Java 21; `authme-velocity` is Java 25 and needs
-  `JAVA_HOME=$HOME/.sdkman/candidates/java/zulu25-ca-amd64`.
+  `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64`.
 - Run only scoped, fast, deterministic Java tests. **No live server tests, no network, no long hash
   benchmarks.** Skip `-P skipLongHashTests` is implied by test selection.
 - Never run `install`, `deploy`, `site`, or Javadoc generation in a worker worktree.
