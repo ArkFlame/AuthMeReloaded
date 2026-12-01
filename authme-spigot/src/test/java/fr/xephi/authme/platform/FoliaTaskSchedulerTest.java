@@ -7,7 +7,10 @@ import org.bukkit.Server;
 import org.bukkit.entity.Entity;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockMakers;
+
+import java.util.function.Consumer;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -72,6 +75,50 @@ class FoliaTaskSchedulerTest {
 
         verify(first, times(1)).cancel();
         verify(second, times(1)).cancel();
+    }
+
+    @Test
+    void oneShotTaskIsRemovedAfterItRuns() {
+        AuthMe plugin = enabledPlugin(true);
+        Entity entity = mock(Entity.class);
+        EntityScheduler entityScheduler = mock(EntityScheduler.class);
+        ScheduledTask scheduledTask = mock(ScheduledTask.class);
+        given(entity.getScheduler()).willReturn(entityScheduler);
+        given(entityScheduler.run(any(), any(), isNull())).willReturn(scheduledTask);
+
+        scheduler.runOnEntityThread(plugin, entity, mock(Runnable.class));
+        ArgumentCaptor<Consumer<ScheduledTask>> captor = consumerCaptor();
+        verify(entityScheduler).run(any(), captor.capture(), isNull());
+
+        captor.getValue().accept(scheduledTask);
+        scheduler.shutdown();
+
+        verify(scheduledTask, never()).cancel();
+    }
+
+    @Test
+    void repeatingTaskStaysTrackedUntilCancelled() {
+        AuthMe plugin = enabledPlugin(true);
+        Entity entity = mock(Entity.class);
+        EntityScheduler entityScheduler = mock(EntityScheduler.class);
+        ScheduledTask scheduledTask = mock(ScheduledTask.class);
+        given(entity.getScheduler()).willReturn(entityScheduler);
+        given(entityScheduler.runAtFixedRate(any(), any(), isNull(), anyLong(), anyLong()))
+            .willReturn(scheduledTask);
+
+        scheduler.runAtFixedRateOnEntityThread(plugin, entity, mock(Runnable.class), 1L, 1L);
+        ArgumentCaptor<Consumer<ScheduledTask>> captor = consumerCaptor();
+        verify(entityScheduler).runAtFixedRate(any(), captor.capture(), isNull(), anyLong(), anyLong());
+
+        captor.getValue().accept(scheduledTask);
+        scheduler.shutdown();
+
+        verify(scheduledTask, times(1)).cancel();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ArgumentCaptor<Consumer<ScheduledTask>> consumerCaptor() {
+        return ArgumentCaptor.forClass(Consumer.class);
     }
 
     private static AuthMe enabledPlugin(boolean enabled) {

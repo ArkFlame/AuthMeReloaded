@@ -2,6 +2,7 @@ package fr.xephi.authme.listener;
 
 import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent;
 import com.destroystokyo.paper.profile.PlayerProfile;
+import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.data.ProxySessionManager;
 import fr.xephi.authme.data.TempbanManager;
 import fr.xephi.authme.data.auth.PlayerAuth;
@@ -38,6 +39,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginDisableEvent;
 
 import javax.inject.Inject;
 import java.util.Iterator;
@@ -48,6 +50,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Handles Paper/Folia dialog flows that happen during the configuration phase.
@@ -64,6 +67,11 @@ public class PaperDialogFlowListener implements Listener {
     private final ConcurrentMap<PlayerConfigurationConnection, Long> connectionSessions = new ConcurrentHashMap<>();
     /** Lets a close event retire exactly its own session instead of scanning every connection. */
     private final ConcurrentMap<UUID, PlayerConfigurationConnection> connectionsByUuid = new ConcurrentHashMap<>();
+    /** Plugin disable releases the blocked configuration threads exactly once. */
+    private final AtomicBoolean disabled = new AtomicBoolean();
+
+    @Inject
+    private AuthMe plugin;
 
     @Inject
     private CommonService commonService;
@@ -237,6 +245,35 @@ public class PaperDialogFlowListener implements Listener {
         if (Bukkit.getPlayerExact(event.getPlayerName()) == null) {
             proxySessionManager.removeLoginRequest(event.getPlayerName());
         }
+    }
+
+    /** Blocked configuration threads must be released when the listener is unregistered on disable. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPluginDisable(PluginDisableEvent event) {
+        if (event.getPlugin() == plugin) {
+            shutdown();
+        }
+    }
+
+    /**
+     * Completes every pending response with {@code null} so configuration threads blocked in
+     * {@code join()} return, then retires the connection sessions to release their references.
+     * Repeated calls do nothing.
+     */
+    void shutdown() {
+        if (!disabled.compareAndSet(false, true)) {
+            return;
+        }
+        completeAll(pendingLoginResponses);
+        completeAll(pendingRegisterResponses);
+        connectionSessions.values().forEach(preJoinDialogService::retireSession);
+        connectionSessions.clear();
+        connectionsByUuid.clear();
+    }
+
+    private static void completeAll(ConcurrentMap<Long, CompletableFuture<String>> pendingResponses) {
+        pendingResponses.values().forEach(response -> response.complete(null));
+        pendingResponses.clear();
     }
 
     private PreJoinLoginProcessor loginProcessor() {

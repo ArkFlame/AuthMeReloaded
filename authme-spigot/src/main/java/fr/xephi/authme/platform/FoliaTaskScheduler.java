@@ -2,6 +2,7 @@ package fr.xephi.authme.platform;
 
 import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.service.CancellableTask;
+import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -14,6 +15,7 @@ import org.bukkit.plugin.PluginManager;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -54,7 +56,8 @@ final class FoliaTaskScheduler {
             return;
         }
         ensureLifecycle(plugin);
-        track(entity.getScheduler().run(plugin, ignored -> task.run(), null), "entity task");
+        OneShotTask tracked = new OneShotTask(task);
+        submitOneShot(entity.getScheduler(), plugin, tracked, "entity task", -1L);
     }
 
     CancellableTask runDelayedOnEntityThread(AuthMe plugin, Entity entity, Runnable task, long delay) {
@@ -63,9 +66,9 @@ final class FoliaTaskScheduler {
             return NO_OP_TASK;
         }
         ensureLifecycle(plugin);
-        return track(
-            entity.getScheduler().runDelayed(plugin, ignored -> task.run(), null, atLeastOneTick(delay)),
-            "delayed entity task");
+        OneShotTask tracked = new OneShotTask(task);
+        submitOneShot(entity.getScheduler(), plugin, tracked, "delayed entity task", delay);
+        return tracked;
     }
 
     CancellableTask runAtFixedRateOnEntityThread(AuthMe plugin, Entity entity, Runnable task,
@@ -117,6 +120,24 @@ final class FoliaTaskScheduler {
         return tracked;
     }
 
+    /**
+     * Submits a one-shot task, tracking it before submission so a fast region thread can always remove
+     * it, and dropping it again if the entity scheduler is already retired. A negative {@code delay}
+     * submits for the next tick; otherwise the task runs after the given delay.
+     */
+    private void submitOneShot(EntityScheduler scheduler, AuthMe plugin, OneShotTask tracked,
+                               String taskKind, long delay) {
+        trackedTasks.add(tracked);
+        ScheduledTask scheduled = delay < 0
+            ? scheduler.run(plugin, tracked, null)
+            : scheduler.runDelayed(plugin, tracked, null, atLeastOneTick(delay));
+        tracked.bind(scheduled);
+        if (scheduled == null) {
+            trackedTasks.remove(tracked);
+            LOGGER.fine("Skipped " + taskKind + RETIRED_SUFFIX);
+        }
+    }
+
     /** Cancels every tracked task. Repeated calls after the first do nothing. */
     void shutdown() {
         if (shutdown) {
@@ -153,6 +174,42 @@ final class FoliaTaskScheduler {
             } finally {
                 trackedTasks.remove(this);
             }
+        }
+    }
+
+    /**
+     * One-shot task that removes itself from the tracker as soon as it runs, so long-lived servers do
+     * not accumulate an entry for every delayed or entity task that has already completed.
+     */
+    private final class OneShotTask implements CancellableTask, Consumer<ScheduledTask> {
+        private final Runnable task;
+        // Bound right after submission on the submitting thread, read by cancel() afterwards.
+        private volatile ScheduledTask delegate;
+
+        private OneShotTask(Runnable task) {
+            this.task = task;
+        }
+
+        private void bind(ScheduledTask scheduledTask) {
+            this.delegate = scheduledTask;
+        }
+
+        @Override
+        public void accept(ScheduledTask ignored) {
+            try {
+                task.run();
+            } finally {
+                trackedTasks.remove(this);
+            }
+        }
+
+        @Override
+        public void cancel() {
+            ScheduledTask scheduledTask = delegate;
+            if (scheduledTask != null) {
+                scheduledTask.cancel();
+            }
+            trackedTasks.remove(this);
         }
     }
 
