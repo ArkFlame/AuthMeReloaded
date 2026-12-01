@@ -7,17 +7,20 @@ import java.security.SecureRandom;
  */
 final class SaltBytes {
 
+    /** {@link SecureRandom} is thread-safe; sharing one avoids seeding a generator for every hash. */
+    private static final SecureRandom SHARED_RANDOM = new SecureRandom();
+
     private SaltBytes() {
     }
 
     /**
-     * Generates {@code count} random bytes with a fresh secure random generator.
+     * Generates {@code count} random bytes with the shared secure random generator.
      *
      * @param count the number of bytes to generate
      * @return the random bytes
      */
     static byte[] random(int count) {
-        return random(count, new SecureRandom());
+        return random(count, SHARED_RANDOM);
     }
 
     /**

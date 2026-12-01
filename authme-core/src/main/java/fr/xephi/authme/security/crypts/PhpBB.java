@@ -39,6 +39,9 @@ public class PhpBB implements EncryptionMethod {
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
         final String hash = hashedPassword.getHash();
+        if (hash == null) {
+            return false;
+        }
         if (HashUtils.isValidBcryptHash(hash)) {
             return bCrypt2y.comparePassword(password, hashedPassword, name);
         } else if (hash.length() == 34) {

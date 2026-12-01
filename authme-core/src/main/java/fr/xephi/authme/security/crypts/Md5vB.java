@@ -6,7 +6,7 @@ public class Md5vB extends HexSaltedMethod {
 
     @Override
     public String computeHash(String password, String salt, String name) {
-        return "$MD5vb$" + salt + "$" + md5(md5(password) + salt);
+        return prefixedHash("MD5vb", salt, md5(md5(password) + salt));
     }
 
     @Override

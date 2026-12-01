@@ -6,6 +6,8 @@ import fr.xephi.authme.security.crypts.description.SaltType;
 import fr.xephi.authme.security.crypts.description.Usage;
 import fr.xephi.authme.util.RandomStringUtils;
 
+import java.util.regex.Pattern;
+
 import static fr.xephi.authme.security.HashUtils.isEqual;
 
 /**
@@ -15,6 +17,8 @@ import static fr.xephi.authme.security.HashUtils.isEqual;
 @Recommendation(Usage.ACCEPTABLE)
 @HasSalt(SaltType.TEXT) // See getSaltLength() for length
 public abstract class HexSaltedMethod implements EncryptionMethod {
+
+    private static final Pattern DOLLAR_SPLITTER = Pattern.compile("\\$");
 
     public abstract int getSaltLength();
 
@@ -50,7 +54,22 @@ public abstract class HexSaltedMethod implements EncryptionMethod {
      */
     protected boolean comparePrefixedHash(String password, HashedPassword hashedPassword, String name) {
         String hash = hashedPassword.getHash();
-        String[] line = hash.split("\\$");
+        if (hash == null) {
+            return false;
+        }
+        String[] line = DOLLAR_SPLITTER.split(hash);
         return line.length == 4 && isEqual(hash, computeHash(password, line[2], name));
+    }
+
+    /**
+     * Builds the {@code $prefix$salt$hash} layout shared by the prefixed hex-salted algorithms.
+     *
+     * @param prefix the algorithm prefix without dollar signs
+     * @param salt the encoded salt
+     * @param hash the encoded hash
+     * @return the complete stored hash
+     */
+    protected static String prefixedHash(String prefix, String salt, String hash) {
+        return "$" + prefix + "$" + salt + "$" + hash;
     }
 }

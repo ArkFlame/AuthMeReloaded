@@ -8,8 +8,8 @@ import fr.xephi.authme.security.crypts.description.SaltType;
 import fr.xephi.authme.security.crypts.description.Usage;
 
 import java.nio.charset.StandardCharsets;
+import java.security.DigestException;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 
 import static fr.xephi.authme.security.HashUtils.isEqual;
 
@@ -18,8 +18,6 @@ import static fr.xephi.authme.security.HashUtils.isEqual;
 // Note ljacqu 20151228: Wordpress is actually a salted algorithm but salt generation is handled internally
 // and isn't exposed to the outside, so we treat it as an unsalted implementation
 public class Wordpress extends UnsaltedMethod {
-
-    private final SecureRandom randomGen = new SecureRandom();
 
     private String crypt(String password, String setting) {
         String output = "*0";
@@ -30,24 +28,29 @@ public class Wordpress extends UnsaltedMethod {
         if (!(id.equals("$P$") || id.equals("$H$"))) {
             return output;
         }
+        if (setting.length() < 12) {
+            return output;
+        }
         int countLog2 = PhpassCodec.ITOA64.indexOf(setting.charAt(3));
         if (countLog2 < 7 || countLog2 > 30) {
             return output;
         }
         int count = 1 << countLog2;
-        String salt = setting.substring(4, 4 + 8);
-        if (salt.length() != 8) {
-            return output;
-        }
+        String salt = setting.substring(4, 12);
         MessageDigest md = HashUtils.getDigest(MessageDigestAlgorithm.MD5);
         byte[] pass = password.getBytes(StandardCharsets.UTF_8);
         byte[] hash = md.digest((salt + password).getBytes(StandardCharsets.UTF_8));
-        do {
-            byte[] t = new byte[hash.length + pass.length];
-            System.arraycopy(hash, 0, t, 0, hash.length);
-            System.arraycopy(pass, 0, t, hash.length, pass.length);
-            hash = md.digest(t);
-        } while (--count > 0);
+        byte[] input = new byte[hash.length + pass.length];
+        try {
+            do {
+                System.arraycopy(hash, 0, input, 0, hash.length);
+                System.arraycopy(pass, 0, input, hash.length, pass.length);
+                md.update(input);
+                md.digest(hash, 0, hash.length);
+            } while (--count > 0);
+        } catch (DigestException e) {
+            throw new IllegalStateException("Failed to compute WordPress hash", e);
+        }
         output = setting.substring(0, 12);
         output += PhpassCodec.encode64(hash, 16);
         return output;
@@ -63,13 +66,15 @@ public class Wordpress extends UnsaltedMethod {
 
     @Override
     public String computeHash(String password) {
-        return crypt(password, gensaltPrivate(new String(SaltBytes.random(6, randomGen))
-            .getBytes(StandardCharsets.UTF_8)));
+        return crypt(password, gensaltPrivate(SaltBytes.random(6)));
     }
 
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
         String hash = hashedPassword.getHash();
+        if (hash == null) {
+            return false;
+        }
         String comparedHash = crypt(password, hash);
         return isEqual(hash, comparedHash);
     }

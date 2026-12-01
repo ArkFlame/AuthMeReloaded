@@ -1,5 +1,6 @@
 package fr.xephi.authme.security.crypts;
 
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -19,7 +20,7 @@ public class XfBCrypt extends BCryptBasedHash {
      * @return the extracted hash
      */
     public static String getHashFromBlob(byte[] blob) {
-        String line = new String(blob);
+        String line = new String(blob, StandardCharsets.UTF_8);
         Matcher m = HASH_PATTERN.matcher(line);
         if (m.find()) {
             return m.group(1);

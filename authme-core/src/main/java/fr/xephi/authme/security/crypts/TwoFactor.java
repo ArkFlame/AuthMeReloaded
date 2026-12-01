@@ -16,8 +16,6 @@ import javax.crypto.spec.SecretKeySpec;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
-import java.util.Calendar;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Two factor authentication.
@@ -80,17 +78,19 @@ public class TwoFactor extends UnsaltedMethod {
             return false;
         }
 
-        long currentTime = Calendar.getInstance().getTimeInMillis() / TimeUnit.SECONDS.toMillis(30);
+        long currentTime = System.currentTimeMillis() / 30_000L;
         return checkCode(secretKey, code, currentTime);
     }
 
     private boolean checkCode(String secret, long code, long t) throws NoSuchAlgorithmException, InvalidKeyException {
         byte[] decodedKey = BaseEncoding.base32().decode(secret);
+        Mac mac = Mac.getInstance(CRYPTO_ALGO);
+        mac.init(new SecretKeySpec(decodedKey, CRYPTO_ALGO));
 
         // Window is used to check codes generated in the near past.
         // You can use this value to tune how far you're willing to go.
         for (int i = -TIME_PRECISION; i <= TIME_PRECISION; ++i) {
-            long hash = verifyCode(decodedKey, t + i);
+            long hash = verifyCode(mac, t + i);
 
             if (hash == code) {
                 return true;
@@ -101,16 +101,13 @@ public class TwoFactor extends UnsaltedMethod {
         return false;
     }
 
-    private int verifyCode(byte[] key, long t) throws NoSuchAlgorithmException, InvalidKeyException {
+    private static int verifyCode(Mac mac, long t) {
         byte[] data = new byte[8];
         long value = t;
         for (int i = 8; i-- > 0; value >>>= 8) {
             data[i] = (byte) value;
         }
 
-        SecretKeySpec signKey = new SecretKeySpec(key, CRYPTO_ALGO);
-        Mac mac = Mac.getInstance(CRYPTO_ALGO);
-        mac.init(signKey);
         byte[] hash = mac.doFinal(data);
 
         int offset = hash[20 - 1] & 0xF;
