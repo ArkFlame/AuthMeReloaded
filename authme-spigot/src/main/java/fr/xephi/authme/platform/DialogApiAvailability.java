@@ -11,14 +11,22 @@ final class DialogApiAvailability {
 
     // Probing must never abort plugin startup: a class that exists but cannot be linked (e.g. an
     // incompatible bungee-chat version) throws a LinkageError, which is treated as unavailable.
+    private static final ClassLoader LOADER = DialogApiAvailability.class.getClassLoader();
     private static final boolean AVAILABLE =
-        isPresent("net.md_5.bungee.api.dialog.MultiActionDialog", DialogApiAvailability.class.getClassLoader());
+        isPresent("net.md_5.bungee.api.dialog.MultiActionDialog", LOADER);
+    private static final boolean PAPER_AVAILABLE =
+        isPresent("io.papermc.paper.dialog.Dialog", LOADER);
 
     private DialogApiAvailability() {
     }
 
     static boolean isAvailable() {
         return AVAILABLE;
+    }
+
+    /** True when the Paper dialog API used by Paper/Folia is present on this server. */
+    static boolean isPaperDialogAvailable() {
+        return PAPER_AVAILABLE;
     }
 
     /**

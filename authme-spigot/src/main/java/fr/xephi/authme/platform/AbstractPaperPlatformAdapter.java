@@ -31,8 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public abstract class AbstractPaperPlatformAdapter extends AbstractSpigotPlatformAdapter {
 
-    private static final boolean DIALOG_AVAILABLE = DialogApiAvailability.isPresent(
-        "io.papermc.paper.dialog.Dialog", AbstractPaperPlatformAdapter.class.getClassLoader());
+    private static final boolean DIALOG_AVAILABLE = DialogApiAvailability.isPaperDialogAvailable();
 
     /** Paper API classes every Paper-derived platform requires. */
     private static final String[] PAPER_API_CLASSES = {
@@ -98,28 +97,30 @@ public abstract class AbstractPaperPlatformAdapter extends AbstractSpigotPlatfor
 
     @Override
     public void showLoginDialog(Player player, DialogWindowSpec dialog) {
-        PaperDialogHelper.showLoginDialog(player, dialog);
+        if (DIALOG_AVAILABLE) PaperDialogHelper.showLoginDialog(player, dialog);
     }
 
     @Override
     public void showTotpDialog(Player player, DialogWindowSpec dialog) {
-        PaperDialogHelper.showTotpDialog(player, dialog);
+        if (DIALOG_AVAILABLE) PaperDialogHelper.showTotpDialog(player, dialog);
     }
 
     @Override
     public void showRegisterDialog(Player player, RegistrationType type,
                                    RegisterSecondaryArgument secondArg, DialogWindowSpec dialog) {
-        PaperDialogHelper.showRegisterDialog(player, type, secondArg, dialog);
+        if (DIALOG_AVAILABLE) {
+            PaperDialogHelper.showRegisterDialog(player, type, secondArg, dialog);
+        }
     }
 
     @Override
     public void showRecoveryCodeDialog(Player player, DialogWindowSpec dialog) {
-        PaperDialogHelper.showRecoveryCodeDialog(player, dialog);
+        if (DIALOG_AVAILABLE) PaperDialogHelper.showRecoveryCodeDialog(player, dialog);
     }
 
     @Override
     public void showNewPasswordDialog(Player player, DialogWindowSpec dialog) {
-        PaperDialogHelper.showNewPasswordDialog(player, dialog);
+        if (DIALOG_AVAILABLE) PaperDialogHelper.showNewPasswordDialog(player, dialog);
     }
 
     @Override
