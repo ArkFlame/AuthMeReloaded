@@ -8,6 +8,7 @@ import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.LimboSettings;
 import org.bukkit.entity.Player;
 import org.hamcrest.Matcher;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,6 +65,11 @@ class LimboPersistenceTest {
         handler = getHandler();
     }
 
+    @AfterEach
+    void shutDownPersistence() {
+        limboPersistence.shutdown();
+    }
+
     @Test
     void shouldInitializeProperly() {
         // given / when / then
@@ -80,6 +86,7 @@ class LimboPersistenceTest {
         LimboPlayer result = limboPersistence.getLimboPlayer(player);
         limboPersistence.saveLimboPlayer(player, mock(LimboPlayer.class));
         limboPersistence.removeLimboPlayer(mock(Player.class));
+        limboPersistence.flush();
 
         // then
         assertThat(result, equalTo(limbo));
@@ -122,6 +129,7 @@ class LimboPersistenceTest {
 
         // when
         limboPersistence.saveLimboPlayer(player, limbo);
+        limboPersistence.flush();
 
         // then
         verify(logger).warning(argThat(containsString("[IllegalStateException]")));
@@ -134,6 +142,7 @@ class LimboPersistenceTest {
 
         // when
         limboPersistence.removeLimboPlayer(player);
+        limboPersistence.flush();
 
         // then
         verify(logger).warning(argThat(containsString("[UnsupportedOperationException]")));

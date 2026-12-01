@@ -14,6 +14,7 @@ import javax.inject.Inject;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 
 /**
  * Saves LimboPlayer objects as JSON into individual files.
@@ -60,15 +61,26 @@ class IndividualFilesPersistenceHandler implements LimboPersistenceHandler {
     }
 
     /**
-     * Removes the player's "playerdata/&lt;uuid&gt;/" folder from disk.
+     * Deletes the player's {@code data.json} and, if empty, its folder. This is a bounded,
+     * targeted delete: no recursive walk and no traversal of symlinks outside the data root.
+     *
      * @param player player to remove
      */
     @Override
     public void removeLimboPlayer(Player player) {
-        File file = getPlayerFolder(player);
-        if (file.exists()) {
-            FileUtils.purgeDirectory(file);
-            FileUtils.delete(file);
+        Path root = cacheDir.toPath().toAbsolutePath().normalize();
+        Path folder = getPlayerFolder(player).toPath().toAbsolutePath().normalize();
+        if (!folder.startsWith(root) || java.nio.file.Files.isSymbolicLink(folder)) {
+            logger.warning("Refusing to delete limbo data outside the data root for '" + player.getName() + "'");
+            return;
+        }
+        File dataFile = new File(folder.toFile(), "data.json");
+        if (dataFile.exists() || java.nio.file.Files.isSymbolicLink(dataFile.toPath())) {
+            FileUtils.delete(dataFile);
+        }
+        File[] leftovers = folder.toFile().listFiles();
+        if (leftovers != null && leftovers.length == 0) {
+            FileUtils.delete(folder.toFile());
         }
     }
 
