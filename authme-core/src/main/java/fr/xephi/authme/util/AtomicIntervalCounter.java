@@ -1,5 +1,7 @@
 package fr.xephi.authme.util;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 /**
  * A thread-safe interval counter, allows to detect if an event happens more than 'threshold' times
  * in the given 'interval'.
@@ -7,8 +9,7 @@ package fr.xephi.authme.util;
 public class AtomicIntervalCounter {
     private final int threshold;
     private final int interval;
-    private int count;
-    private long lastInsert;
+    private final AtomicReference<State> state = new AtomicReference<>(State.EMPTY);
 
     /**
      * Constructs a new counter.
@@ -24,9 +25,9 @@ public class AtomicIntervalCounter {
     /**
      * Resets the counter count.
      */
-    public synchronized void reset() {
-        count = 0;
-        lastInsert = 0;
+    public void reset() {
+        // Replacing the reference also invalidates any handle() that read a previous state
+        state.set(State.EMPTY);
     }
 
     /**
@@ -35,14 +36,31 @@ public class AtomicIntervalCounter {
      *
      * @return true if the count has reached the threshold value.
      */
-    public synchronized boolean handle() {
-        long now = System.currentTimeMillis();
-        count = now - lastInsert > interval ? 1 : count + 1;
-        if (count > threshold) {
-            reset();
-            return true;
+    public boolean handle() {
+        while (true) {
+            long now = System.currentTimeMillis();
+            State current = state.get();
+            int count = now - current.lastInsert > interval ? 1 : current.count + 1;
+            if (count > threshold) {
+                if (state.compareAndSet(current, State.EMPTY)) {
+                    return true;
+                }
+            } else if (state.compareAndSet(current, new State(count, now))) {
+                return false;
+            }
         }
-        lastInsert = now;
-        return false;
+    }
+
+    /** Immutable counter state; both fields must change in one CAS to keep the interval exact. */
+    private static final class State {
+        private static final State EMPTY = new State(0, 0);
+
+        private final int count;
+        private final long lastInsert;
+
+        private State(int count, long lastInsert) {
+            this.count = count;
+            this.lastInsert = lastInsert;
+        }
     }
 }

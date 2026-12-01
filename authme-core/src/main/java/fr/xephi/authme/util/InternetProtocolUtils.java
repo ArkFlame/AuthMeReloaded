@@ -8,6 +8,12 @@ import java.net.UnknownHostException;
  */
 public final class InternetProtocolUtils {
 
+    // These are checked on login/join paths; avoid an InetAddress lookup for the common literals
+    private static final String LOCALHOST = "localhost";
+    private static final String IPV4_LOOPBACK = "127.0.0.1";
+    private static final String IPV6_LOOPBACK = "::1";
+    private static final String BRACKETED_IPV6_LOOPBACK = "[::1]";
+
     // Utility class
     private InternetProtocolUtils() {
     }
@@ -24,6 +30,10 @@ public final class InternetProtocolUtils {
      * @return true if the address is a loopback one
      */
     public static boolean isLoopbackAddress(String address) {
+        if (LOCALHOST.equals(address) || IPV4_LOOPBACK.equals(address)
+                || IPV6_LOOPBACK.equals(address) || BRACKETED_IPV6_LOOPBACK.equals(address)) {
+            return true;
+        }
         try {
             return InetAddress.getByName(address).isLoopbackAddress();
         } catch (UnknownHostException e) {
