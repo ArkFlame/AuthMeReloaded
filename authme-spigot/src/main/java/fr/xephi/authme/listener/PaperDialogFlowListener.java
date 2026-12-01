@@ -110,6 +110,10 @@ public class PaperDialogFlowListener implements Listener {
 
     @Inject
     private BukkitService bukkitService;
+    // Stateless processors: safe to share across concurrent configuration-phase clicks. Lazily
+    // created so injection has populated the collaborators before the first click builds them.
+    private volatile PreJoinLoginProcessor cachedLoginProcessor;
+    private volatile PreJoinRegisterProcessor cachedRegisterProcessor;
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerConfigure(AsyncPlayerConnectionConfigureEvent event) {
@@ -227,14 +231,34 @@ public class PaperDialogFlowListener implements Listener {
     }
 
     private PreJoinLoginProcessor loginProcessor() {
-        return new PreJoinLoginProcessor(messages, loginCaptchaManager, tempbanManager, dataSource,
-            passwordSecurity, bukkitService, preJoinDialogService, dialogWindowService, commonService,
-            pendingLoginResponses);
+        PreJoinLoginProcessor processor = cachedLoginProcessor;
+        if (processor == null) {
+            synchronized (this) {
+                processor = cachedLoginProcessor;
+                if (processor == null) {
+                    processor = new PreJoinLoginProcessor(messages, loginCaptchaManager, tempbanManager, dataSource,
+                        passwordSecurity, bukkitService, preJoinDialogService, dialogWindowService, commonService,
+                        pendingLoginResponses);
+                    cachedLoginProcessor = processor;
+                }
+            }
+        }
+        return processor;
     }
 
     private PreJoinRegisterProcessor registerProcessor() {
-        return new PreJoinRegisterProcessor(commonService, messages, dataSource, validationService,
-            registrationCaptchaManager, preJoinDialogService, dialogWindowService, pendingRegisterResponses);
+        PreJoinRegisterProcessor processor = cachedRegisterProcessor;
+        if (processor == null) {
+            synchronized (this) {
+                processor = cachedRegisterProcessor;
+                if (processor == null) {
+                    processor = new PreJoinRegisterProcessor(commonService, messages, dataSource, validationService,
+                        registrationCaptchaManager, preJoinDialogService, dialogWindowService, pendingRegisterResponses);
+                    cachedRegisterProcessor = processor;
+                }
+            }
+        }
+        return processor;
     }
 
     private void retireSession(PlayerConfigurationConnection connection) {
