@@ -13,14 +13,17 @@ public final class SchedulerProviders {
     public static final String FOLIA_SCHEDULER_CLASS =
         "io.papermc.paper.threadedregions.scheduler.GlobalRegionScheduler";
 
-    private static final SchedulerProvider CURRENT = isFolia() ? folia() : bukkit();
+    private static final boolean FOLIA = isFolia();
 
     private SchedulerProviders() {
     }
 
-    /** @return the provider for the server this plugin is running on */
+    /**
+     * @return a provider for the server this plugin is running on. A fresh instance is returned so each
+     *         caller owns the scheduler handles it resolves.
+     */
     public static SchedulerProvider current() {
-        return CURRENT;
+        return FOLIA ? folia() : bukkit();
     }
 
     /** @return true if the Folia scheduler API is available on this server */

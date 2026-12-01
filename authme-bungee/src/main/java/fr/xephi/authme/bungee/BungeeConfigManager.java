@@ -11,7 +11,6 @@ import java.nio.file.Path;
 final class BungeeConfigManager {
 
     private final SettingsManager settingsManager;
-    private final BungeeProxyConfiguration configuration;
 
     BungeeConfigManager(Path dataDirectory) {
         try {
@@ -24,15 +23,14 @@ final class BungeeConfigManager {
             .configurationData(BungeeConfigProperties.class)
             .migrationService(new HmacSecretMigrationService())
             .create();
-        this.configuration = BungeeProxyConfiguration.from(settingsManager);
     }
 
     BungeeProxyConfiguration getConfiguration() {
-        return configuration;
+        return BungeeProxyConfiguration.from(settingsManager);
     }
 
     BungeeProxyConfiguration reload() {
         settingsManager.reload();
-        return BungeeProxyConfiguration.from(settingsManager);
+        return getConfiguration();
     }
 }

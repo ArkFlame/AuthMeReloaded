@@ -48,6 +48,17 @@ class BungeeConfigManagerTest {
     }
 
     @Test
+    void shouldSeeNewValuesAfterReload() throws IOException {
+        Files.writeString(tempDirectory.resolve("config.yml"), "proxySharedSecret: first-secret\n");
+        BungeeConfigManager configManager = new BungeeConfigManager(tempDirectory);
+        assertEquals("first-secret", configManager.getConfiguration().sharedSecret());
+
+        Files.writeString(tempDirectory.resolve("config.yml"), "proxySharedSecret: second-secret\n");
+        assertEquals("second-secret", configManager.reload().sharedSecret());
+        assertEquals("second-secret", configManager.getConfiguration().sharedSecret());
+    }
+
+    @Test
     void shouldNormalizeConfiguredSettings() throws IOException {
         Files.writeString(tempDirectory.resolve("config.yml"), """
 authServers:

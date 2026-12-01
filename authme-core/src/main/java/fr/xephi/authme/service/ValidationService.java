@@ -162,7 +162,7 @@ public class ValidationService implements Reloadable {
      * @return true if the player may join, false if the player does not satisfy the name restrictions
      */
     public boolean fulfillsNameRestrictions(Player player) {
-        Collection<Pattern> restrictions = restrictedNames.get(player.getName().toLowerCase(Locale.ROOT));
+        Collection<Pattern> restrictions = restrictionsFor(player.getName());
         if (Utils.isCollectionEmpty(restrictions)) {
             return true;
         }
@@ -188,9 +188,14 @@ public class ValidationService implements Reloadable {
             // Fail closed: no usable identity to validate against a name restriction
             return false;
         }
-        Collection<Pattern> restrictions = restrictedNames.get(name.toLowerCase(Locale.ROOT));
+        Collection<Pattern> restrictions = restrictionsFor(name);
         return Utils.isCollectionEmpty(restrictions)
             || matchesRestrictions(restrictions, address.getHostAddress(), new InetSocketAddress(address, 0));
+    }
+
+    /** @return the configured restrictions for the given name, or null when none exist */
+    private Collection<Pattern> restrictionsFor(String name) {
+        return restrictedNames.get(name.toLowerCase(Locale.ROOT));
     }
 
     /** The host name needs a blocking reverse DNS lookup, so it is only resolved when no rule matched the IP. */

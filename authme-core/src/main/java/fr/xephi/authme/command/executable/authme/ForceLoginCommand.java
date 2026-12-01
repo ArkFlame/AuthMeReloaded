@@ -1,7 +1,6 @@
 package fr.xephi.authme.command.executable.authme;
 
 import fr.xephi.authme.command.CommandUtils;
-import fr.xephi.authme.command.ExecutableCommand;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.message.Messages;
 import fr.xephi.authme.permission.PermissionsManager;
@@ -20,7 +19,7 @@ import static fr.xephi.authme.permission.PlayerPermission.CAN_LOGIN_BE_FORCED;
 /**
  * Forces the login of a player, i.e. logs the player in without the need of a (correct) password.
  */
-public class ForceLoginCommand implements ExecutableCommand {
+public class ForceLoginCommand extends AbstractPlayerAuthCommand {
 
     @Inject
     private PermissionsManager permissionsManager;
@@ -40,8 +39,7 @@ public class ForceLoginCommand implements ExecutableCommand {
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
         String playerName = CommandUtils.getTargetPlayerName(sender, arguments);
-        if (playerName == null) {
-            messages.send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+        if (reportMissingTarget(sender, playerName)) {
             return;
         }
 
