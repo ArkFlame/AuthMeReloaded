@@ -69,7 +69,7 @@ public final class HashUtils {
             return MessageDigest.getInstance(algorithm.getKey());
         } catch (NoSuchAlgorithmException e) {
             throw new UnsupportedOperationException("Your system seems not to support the hash algorithm '"
-                + algorithm.getKey() + "'");
+                + algorithm.getKey() + "'", e);
         }
     }
 
@@ -81,7 +81,7 @@ public final class HashUtils {
      * @return True if the salt is valid, false otherwise
      */
     public static boolean isValidBcryptHash(String hash) {
-        return hash.length() == 60 && hash.startsWith("$2");
+        return hash != null && hash.length() == 60 && hash.startsWith("$2");
     }
 
     /**

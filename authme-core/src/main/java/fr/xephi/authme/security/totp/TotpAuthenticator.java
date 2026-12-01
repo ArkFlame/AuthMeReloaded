@@ -67,18 +67,46 @@ public class TotpAuthenticator implements HasCleanup {
      * @return true if code is valid, false otherwise
      */
     public boolean checkCode(String playerName, String totpKey, String inputCode) {
-        String nameLower = normalizePlayerName(playerName);
-        Integer totpCode = Ints.tryParse(inputCode);
-        // Keep the replay decision and the write atomic: a concurrent checkCode call must not
-        // be able to accept the same still-unrecorded code, and cleanup must not purge mid-check.
-        synchronized (usedCodes) {
-            if (totpCode != null && !usedCodes.contains(nameLower, totpCode)
-                && authenticator.authorize(totpKey, totpCode)) {
-                usedCodes.put(nameLower, totpCode, System.currentTimeMillis());
-                return true;
-            }
+        if (playerName == null) {
             return false;
         }
+        Integer totpCode = parseCode(totpKey, inputCode);
+        if (totpCode == null) {
+            return false;
+        }
+        String nameLower = normalizePlayerName(playerName);
+        // Fast reject before the expensive HMAC; cleanup is guarded by the same monitor.
+        synchronized (usedCodes) {
+            if (usedCodes.contains(nameLower, totpCode)) {
+                return false;
+            }
+        }
+        if (!authenticator.authorize(totpKey, totpCode)) {
+            return false;
+        }
+        // Re-check under the lock so two concurrent checks can never both accept the same code,
+        // while the slow authorize call stays outside the critical section.
+        synchronized (usedCodes) {
+            if (usedCodes.contains(nameLower, totpCode)) {
+                return false;
+            }
+            usedCodes.put(nameLower, totpCode, System.currentTimeMillis());
+            return true;
+        }
+    }
+    /**
+     * Parses a numeric TOTP code, returning null for absent/invalid input or a missing key.
+     * Guarding here keeps malformed client input from throwing out of the login path.
+     *
+     * @param totpKey the key to check with
+     * @param inputCode the raw code supplied by the player
+     * @return the parsed code, or null if it cannot be verified
+     */
+    private static Integer parseCode(String totpKey, String inputCode) {
+        if (totpKey == null || inputCode == null) {
+            return null;
+        }
+        return Ints.tryParse(inputCode);
     }
 
     /**
@@ -90,7 +118,7 @@ public class TotpAuthenticator implements HasCleanup {
      * @return true if code is valid, false otherwise
      */
     public boolean isValidCode(String totpKey, String inputCode) {
-        Integer totpCode = Ints.tryParse(inputCode);
+        Integer totpCode = parseCode(totpKey, inputCode);
         return totpCode != null && authenticator.authorize(totpKey, totpCode);
     }
 
