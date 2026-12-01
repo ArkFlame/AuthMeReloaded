@@ -4,7 +4,7 @@
 ## AuthMe Permission Nodes
 The following are the permission nodes that are currently supported by the latest dev builds.
 
-Unless noted otherwise, these nodes are available across the three server jars —
+Unless noted otherwise, these nodes are available across the two server jars —
 `-Spigot-1.8.jar` and `-Spigot.jar`.
 
 - **authme.admin.*** – Give access to all admin commands.

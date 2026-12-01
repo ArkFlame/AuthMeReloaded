@@ -1,9 +1,10 @@
 # Modules
 
-AuthMeReloaded is built as eight Maven modules. Five of them are plugin jars —
-`Spigot-1.8`, `Spigot`, `Paper`, `Bungee` and `Velocity` — and `authme-api` also
-produces a standalone API jar. This page lists the modules and explains how the
-unified Spigot jar is built and how it picks a platform adapter at startup.
+AuthMeReloaded is built as seven Maven modules. Four of them are plugin jars —
+`Spigot-1.8`, `Spigot`, `Bungee` and `Velocity` — and `authme-api` also produces a
+standalone API jar. Paper and Folia are supported by the single `Spigot` jar, not
+by separate modules. This page lists the modules and explains how that jar is
+built and how it picks a platform adapter at startup.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) describes the platform layer and scheduler
 design; [build.md](build.md) covers build commands and JDK requirements.
