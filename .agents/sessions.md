@@ -4,9 +4,9 @@ Pool ceiling: 20 concurrent CODER workers; a finished worker's slot was refilled
 Verified-hash rule: before merge, the orchestrator confirmed the reported hash with
 `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on the
 worker branch, and merged in dependency order. `verified` now means the workstream is included in the
-authoritative final reactor (`integration-final2.log`, exit 0); a worker's scoped test result alone is
-evidence for its scope only. Snapshot: `master` `f9a7e72fe` (WS-112). Never run two Maven commands
-against the same `authme-core/target`.
+authoritative final reactor (`integration-final3.log`, FINAL3_EXIT=0, exit 0); a worker's scoped test
+result alone is evidence for its scope only. Snapshot: `master` `5d4ddf8cd` (WS-118). Never run two
+Maven commands against the same `authme-core/target`.
 
 Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and
 are marked `not recorded`. "Done" rows are merged and covered by the final reactor; they are not
@@ -80,7 +80,7 @@ through `59e0ba4ee`.
 ## Final wave map (all merged and verified unless noted)
 
 Session IDs for these waves were not persisted. Hashes are the merge commits on `master`, verified
-with `git cat-file -t`; all are covered by `integration-final2.log`.
+with `git cat-file -t`; all are covered by `integration-final3.log`.
 
 | ID | Branch | Hash | ID | Branch | Hash |
 |---|---|---|---|---|---|
@@ -116,13 +116,28 @@ with `git cat-file -t`; all are covered by `integration-final2.log`.
 WS-110 (`ws/110-final-review`) produced no own commit; WS-111 (`ws/111-config-docs-audit`) has an
 unmerged audit commit `b78680570`. WS-34, WS-35 and WS-65 were never opened.
 
+## Final wave: docs refresh and last fixes (WS-113..WS-119)
+
+Session IDs for this wave were not recorded; status reflects the final reactor at `master` `5d4ddf8cd`.
+Hashes are merge commits on `master` for merged rows and the branch tip for WS-119.
+
+| ID | Branch | Worktree | Session | Hash | Status |
+|---|---|---|---|---|---|
+| WS-113 | ws/113-docs-refresh | ws-113 | not recorded | cc5b4a0cc | merged, verified by `integration-final3.log`. |
+| WS-114 | ws/114-docs-fix | ws-114 | not recorded | 83bb073f7 | merged, verified by `integration-final3.log`. |
+| WS-115 | ws/115-join-reconnect | ws-115 | not recorded | a5ae35d54 | merged, verified by `integration-final3.log`. |
+| WS-116 | ws/116-limbo-verification | ws-116 | not recorded | ed428aa3d | merged, verified by `integration-final3.log`. |
+| WS-117 | ws/117-backup-feedback | ws-117 | not recorded | 9ea288cb2 | merged, verified by `integration-final3.log`. |
+| WS-118 | ws/118-logger-disable | ws-118 | not recorded | 5d4ddf8cd | merged, verified by `integration-final3.log`. |
+| WS-119 | ws/119-final-docs | ws-119 | not recorded | see registry | docs-only branch, reported (not merged). |
+
 ## Outstanding work (only genuinely pending rows)
 
 | ID | Branch | Hash | State | What remains |
 |---|---|---|---|---|
 | WS-77 | ws/77-spigot18 | 3967319d8 | running | Legacy adapter audit commit on branch; no report, never merged. |
 | WS-111 | ws/111-config-docs-audit | b78680570 | reported | Read-only config/docs audit on branch; never merged. |
-| WS-113 | ws/113-docs-refresh | see registry | reported | Final docs refresh; committed on this branch. |
+| WS-119 | ws/119-final-docs | see registry | reported | Final docs refresh; committed on this branch, no tests needed. |
 
-WS-110 was closed with no commit; nothing is pending there. No other workstream has an open branch
-commit.
+WS-110 was closed with no commit; nothing is pending there. WS-113..WS-118 were merged before the
+final reactor and are done; no other workstream has an open branch commit.

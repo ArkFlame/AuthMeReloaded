@@ -1,13 +1,13 @@
 # Workstream registry
 
-Snapshot: `master` = `f9a7e72fe` (WS-112, 2026-12-01 02:41 -0300). Every hash below was checked with
+Snapshot: `master` = `5d4ddf8cd` (WS-118, 2026-12-01 03:13 -0300). Every hash below was checked with
 `git cat-file -t <hash>`; merged rows use the merge commit on `master` (the later of two merges where
 a branch was merged twice), unmerged rows use the verified branch tip. `n/a` means no own commit.
 
 Statuses: `verified` = merged and covered by the authoritative final reactor
-(`integration-final2.log`, BUILD SUCCESS); `audit` = read-only report merged with the same coverage;
-`reported` = commit/report on a branch, never merged; `running` = commit on a branch, no report;
-`planned` = never opened; `n/a` = opened but produced no commit.
+(`integration-final3.log`, FINAL3_EXIT=0, BUILD SUCCESS); `audit` = read-only report merged with the
+same coverage; `reported` = commit/report on a branch, never merged; `running` = commit on a branch,
+no report; `planned` = never opened; `n/a` = opened but produced no commit.
 
 | ID | Scope (owned paths / theme) | Branch | Hash | Status | Outcome (one line) |
 |---|---|---|---|---|---|
@@ -123,7 +123,14 @@ Statuses: `verified` = merged and covered by the authoritative final reactor
 | WS-110 | final review | ws/110-final-review | n/a | n/a | Read-only final review; branch has no own commit beyond the WS-101 merge. |
 | WS-111 | config/docs consistency audit | ws/111-config-docs-audit | b78680570 | reported | Ten config/doc findings on the branch (14 stale generated keys); unmerged. |
 | WS-112 | final reactor fixes | ws/112-final-fixes | f9a7e72fe | verified | Four final reactor defects fixed; focused core tests green and final reactor green. |
-| WS-113 | docs: registry, sessions, integration, remaster guide | ws/113-docs-refresh | 258f749bd | reported | Final docs refresh committed on this branch (not merged to `master`). |
+| WS-113 | docs: registry, sessions, integration, remaster guide | ws/113-docs-refresh | cc5b4a0cc | verified | Branch tips `258f749bd`/`c073154d6` merged; final docs refresh for WS-01..112. |
+| WS-114 | docs: config/build consistency | ws/114-docs-fix | 83bb073f7 | verified | Branch `781a6ad09` merged: regenerated config docs, fixed module counts, added empty-config defaults test. |
+| WS-115 | join reconnect with stale quit marker | ws/115-join-reconnect | a5ae35d54 | verified | Branch `974f167cd` merged: reconnect retries a stale quit marker five times instead of dropping the join. |
+| WS-116 | limbo/verification races | ws/116-limbo-verification | ed428aa3d | verified | Branch `f43ae3ab1` merged: stale limbo writes and in-flight verification codes cannot survive reload/unverify. |
+| WS-117 | backup feedback thread | ws/117-backup-feedback | 9ea288cb2 | verified | Branch `496521264` merged: backup feedback runs on the main thread, not the backup executor. |
+| WS-118 | logger shutdown ordering | ws/118-logger-disable | 5d4ddf8cd | verified | Branch `ae3a72d51` merged: logger stays alive until core disable so the final disabled line is logged. |
+| WS-119 | docs: final registry, sessions, integration, remaster guide | ws/119-final-docs | n/a | reported | This docs refresh; its own commit hash is recorded by the follow-up docs commit (see note). |
 
+WS-119's hash is filled in a second docs commit because a commit cannot contain its own hash.
 Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
 [sessions.md](sessions.md).

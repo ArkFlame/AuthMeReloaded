@@ -1,8 +1,9 @@
 # Architecture
 
-AuthMeRemastered is a Maven reactor (`authme-parent`) with **seven modules**: four built by default
-and three added by the `java21-modules` profile. This page records the module layout in the tree
-today; [REMASTER.md](REMASTER.md) explains how this tree is refactored and verified.
+AuthMeRemastered is a Maven reactor (`authme-parent`) with **seven submodules**: four built by default
+and three added by the `java21-modules` profile, plus the root aggregator — **eight reactor modules**.
+This page records the module layout in the tree today; [REMASTER.md](REMASTER.md) explains how this
+tree is refactored and verified.
 The Spigot 1.16–1.21.x lines are now merged into a single `authme-spigot` module that builds
 one jar; `authme-core` stays at Java 8 bytecode so the 1.8 jar keeps working on Spigot 1.8+, and the
 proxy plugins remain separate deliverables. No configuration keys, messages, permissions, plugin id or

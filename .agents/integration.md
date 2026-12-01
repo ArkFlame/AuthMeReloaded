@@ -89,7 +89,8 @@ These landed between 01:22 and 01:27 -0300, after `integration-full1.log` (01:19
 
 - Status `merged`, not `verified`: no post-merge reactor log exists at this snapshot
   (`master` `4d54d8a08`). Tests for these six merges remain pending; do not claim them as run.
-- WS-63 and WS-77 still have unmerged branch commits with no reports; they are not in this log.
+- Only WS-77 still has an unmerged branch commit with no report; WS-63 was merged at `1a0eac270`
+  (verified by the final reactor) and is not outstanding.
 
 Log files live under `/run/media/linsaftw/SDD/GitHub/ArkFlame/` (outside the worktrees).
 
@@ -114,3 +115,20 @@ was BUILD FAILURE in 35.541 s: core 2146 tests, 2 failures and 8 errors in
 4. null `LOG_LEVEL` guarded to `LogLevel.INFO` in `ConsoleLogger` (null log-level NPE).
 Focused WS-112 core tests were green (30 + 7 tests, 0 failures/errors); the authoritative evidence is
 the full final reactor above. No test was deleted.
+
+## Final reactor: `integration-final3.log` (authoritative)
+
+- `master` = `5d4ddf8cd` (WS-118 merge, 2026-12-01 03:13 -0300). The WS-113 docs refresh and the
+  WS-114..WS-118 fixes all landed before this run.
+- Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+- Result: `FINAL3_EXIT=0`, exit 0, BUILD SUCCESS, 53.623 s; all eight reactor modules SUCCESS;
+  0 failures and 0 errors.
+- Module test counts: API 59, core 2155 (58 skipped), Bungee 63, Velocity 81, Spigot 139; the root,
+  Tools and Spigot-1.8 modules have no tests. Total 2497 tests.
+- Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/integration-final3.log`.
+- This run supersedes `integration-final2.log` and earns `verified` for every workstream merged through
+  `5d4ddf8cd`, including WS-113..WS-118. WS-114 corrected the WS-111 docs drift; WS-115 fixed join
+  reconnect against a stale quit marker; WS-116 closed the limbo-write and verification-code races;
+  WS-117 moved backup feedback to the main thread; WS-118 kept the logger alive until core disable.
+- WS-119 is docs-only on `ws/119-final-docs`: no tests were run for it; the evidence above is for the
+  `master` state it documents.

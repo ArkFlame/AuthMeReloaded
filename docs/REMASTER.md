@@ -13,9 +13,10 @@ permissions, plugin id/name and package names are part of that contract.
 
 Recorded final delta from baseline `8c586db9f` (orchestrator snapshot at WS-112): 191 commits,
 564 files changed, +18,058/−3,353 lines. Main sources: 547 files / 51,378 LOC; tests: 482 files /
-53,281 LOC. The remaster ran 113 workstreams; 106 produced commits merged to `master`, three were
-never opened (WS-34, WS-35, WS-65) and WS-77 plus the WS-111 audit remain unmerged branch commits. See
-[.agents/registry.md](../.agents/registry.md) for the per-workstream record.
+53,281 LOC. The remaster ran 119 workstreams; 112 produced commits merged to `master`, three were
+never opened (WS-34, WS-35, WS-65), WS-77 and the WS-111 audit remain unmerged branch commits, and
+WS-119 is this docs-only branch. See [.agents/registry.md](../.agents/registry.md) for the
+per-workstream record.
 
 ## Architecture
 
@@ -35,10 +36,16 @@ atomic segment writes (ws-05, ws-46); TOTP replay codes are claimed from a bound
 ws-47); and command registration/lookup is a dispatch table instead of repeated scanning (ws-54).
 The public events surface stayed compatible throughout (ws-53).
 
-## Goal
+The last fixes (ws-115..ws-118) closed the remaining reliability gaps: a reconnect stalled by a stale
+quit marker now retries instead of being dropped (ws-115), stale limbo writes and in-flight
+verification codes can no longer survive a reload or unverify (ws-116), backup success/failure
+feedback is dispatched from the main thread instead of the backup executor (ws-117), and the shared
+logger stays alive until core disable so the final "disabled!" line is not lost (ws-118).
+
+## Goal and outcome
 
 The remaster works toward a single Java 8 server jar that selects platform behavior through runtime
-capability detection instead of separate bytecode builds. What exists today:
+capability detection instead of separate bytecode builds. What exists today (final outcome):
 
 - `authme-core` compiles to Java 8 bytecode and is shared by every server jar; Spigot 1.8 remains
   supported through `authme-spigot-1.8`.
@@ -47,8 +54,8 @@ capability detection instead of separate bytecode builds. What exists today:
 
 ## Module map
 
-Seven modules: four in the default reactor and three added by the `java21-modules` profile on
-JDK 21+.
+Seven submodules: four in the default reactor and three added by the `java21-modules` profile on
+JDK 21+, plus the root aggregator — eight reactor modules in total.
 
 | Module | Reactor | Java release | Deliverable |
 | --- | --- | --- | --- |
@@ -149,16 +156,17 @@ A worker writes only its own report under `.agents/reports/`.
 
 ## Final verification
 
-The authoritative full reactor ran at `master` `f9a7e72fe` after WS-112:
+The authoritative full reactor ran at `master` `5d4ddf8cd` after WS-118:
 
 ```
 JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true
 ```
 
-Exit 0, BUILD SUCCESS in 56.792 s; API 59 tests, core 2147 (58 skipped), Bungee 63, Velocity 81,
-Spigot 138 — 2488 tests total, 0 failures and 0 errors. Evidence:
-`integration-final2.log` in `/run/media/linsaftw/SDD/GitHub/ArkFlame/`; the history of the earlier
-failed run and its four fixes is in [.agents/integration.md](../.agents/integration.md).
+`FINAL3_EXIT=0`, BUILD SUCCESS in 53.623 s, all eight reactor modules SUCCESS; API 59 tests,
+core 2155 (58 skipped), Bungee 63, Velocity 81, Spigot 139 — 2497 tests total, 0 failures and
+0 errors. Evidence: `integration-final3.log` in `/run/media/linsaftw/SDD/GitHub/ArkFlame/`; the
+history of the earlier runs, including the failed run and its four WS-112 fixes, is in
+[.agents/integration.md](../.agents/integration.md).
 
 ## Current status
 
