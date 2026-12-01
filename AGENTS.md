@@ -79,7 +79,7 @@ Key core packages under `authme-core/src/main/java/fr/xephi/authme/`:
 13. **Scoped JUnit 5 only.** No live server tests, no network, no long benchmarks. Never run two Maven
     commands against the same checkout's `target/`, including the main checkout.
 14. **Docs-only is not code verification.** A docs-only commit inherits the reactor evidence from
-    `fe5c39dfe`; it must not claim a new test run.
+    `115639860` (`integration-final6.log`); it must not claim a new test run.
 
 ## Quality bar
 

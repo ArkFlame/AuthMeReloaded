@@ -7,7 +7,7 @@ worker finishes. The pool is now closed at 0 active and no unmerged `ws/*` branc
 Verified-hash rule: before merge, the orchestrator confirmed the reported hash
 with `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on
 the worker branch, and merged in dependency order. `verified` means the workstream is included in the
-authoritative final reactor (`integration-final4.log`, `FINAL4_EXIT=0`, exit 0); a worker's scoped
+authoritative final reactor (`integration-final6.log`, `FINAL6_EXIT=0`, exit 0); a worker's scoped
 test result alone is evidence for its scope only. Final code state: `115639860`, covered by
 `integration-final6.log` (`FINAL6_EXIT=0`); later commits are test-only or docs-only and inherit that
 evidence. Never run two Maven commands against the same `authme-core/target`.
@@ -83,7 +83,7 @@ through `59e0ba4ee`.
 ## Final wave map (all merged and verified unless noted)
 
 Session IDs for these waves were not persisted. Hashes are the merge commits on `master`, verified
-with `git cat-file -t`; all are also covered by the final `integration-final4.log`.
+with `git cat-file -t`; all are also covered by the final `integration-final6.log`.
 
 | ID | Branch | Hash | ID | Branch | Hash |
 |---|---|---|---|---|---|
@@ -122,7 +122,7 @@ merged at `435bfb0e1`. WS-34, WS-35 and WS-65 were never opened.
 ## Final wave: docs refresh and last fixes (WS-113..WS-119)
 
 Session IDs for this wave were not recorded; these rows are historical merges before the final code
-state `fe5c39dfe`. Hashes are merge commits on `master` for merged rows.
+state `115639860`. Hashes are merge commits on `master` for merged rows.
 
 | ID | Branch | Worktree | Session | Hash | Status |
 |---|---|---|---|---|---|
@@ -138,8 +138,8 @@ state `fe5c39dfe`. Hashes are merge commits on `master` for merged rows.
 ## Wave 5: optimization and hardening (WS-120..138)
 
 Session IDs were not recorded. `Merge` is the first landing commit on `master` (a tip hash where the
-branch was fast-forwarded); every row is completed/merged. All are covered by the final reactor at
-`fe5c39dfe`.
+branch was fast-forwarded); every row is completed/merged. All are covered by the final reactor
+`integration-final6.log` at `115639860`.
 
 | ID | Branch | Tip | Merge | Status |
 |---|---|---|---|---|

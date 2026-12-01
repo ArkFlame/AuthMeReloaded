@@ -10,13 +10,14 @@ Use before reporting a remaster result or citing the final state. Binding rules 
 JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true
 ```
 
-Expected at code state `fe5c39dfe` (log: `integration-final4.log` in the repository parent):
+Expected at code state `115639860` (log: `integration-final6.log` in the repository parent):
 
 - 8 reactor projects SUCCESS: root aggregator + `api`, `core`, `bungee`, `velocity`, `tools`,
   `spigot-1.8`, `spigot`.
-- 2,616 tests total: API 59, core 2,248 (58 skipped), Bungee 68, Velocity 84, Spigot 157.
-- 0 failures, 0 errors, 58 skipped, `BUILD SUCCESS`, `FINAL4_EXIT=0`.
+- 2,639 tests total: API 59, core 2,271 (58 skipped), Bungee 68, Velocity 84, Spigot 157.
+- 0 failures, 0 errors, 58 skipped, `BUILD SUCCESS`, `FINAL6_EXIT=0`.
 - `tools`, `spigot-1.8` and the root aggregator have no tests.
+- Prior superseded snapshot: `fe5c39dfe` / `integration-final4.log` (2,616 tests).
 
 ## Pre-report checks
 
@@ -25,14 +26,14 @@ Expected at code state `fe5c39dfe` (log: `integration-final4.log` in the reposit
 3. `git diff --check` — exit 0, no whitespace errors.
 4. Docs check: every relative link and every cited path exists (`test -e`); do not cite an unrun
    command or an invented result.
-5. Unmerged branch check: `git merge-base --is-ancestor <branch> fe5c39dfe` (or
-   `git rev-list --count fe5c39dfe..<branch>` = 0) for each `ws/*` branch you report as merged.
+5. Unmerged branch check: `git merge-base --is-ancestor <branch> 115639860` (or
+   `git rev-list --count 115639860..<branch>` = 0) for each `ws/*` branch you report as merged.
 6. Confirm you ran no live server tests, no network and no long benchmarks.
 
 ## Reporting
 
 - **PASS** — scoped checks ran with real exit codes and all pass; a docs-only commit is PASS for docs,
-  not a code-verification claim, and inherits `fe5c39dfe`.
+  not a code-verification claim, and inherits `115639860`.
 - **UNVERIFIED** — work is complete but a required check could not run; name the missing check.
 - **BLOCKED** — a required step is impossible; give one-line evidence and stop.
 

@@ -9,9 +9,9 @@ process. The binding contract for scope, commands and quality rules is [AGENTS.m
 
 - Every delegated worker runs on `opencode-go/deepseek-v4.1-flash`; HY4 Flash is retired. The pool
   ceiling stays at 20 concurrent workers and a freed slot is refilled when a worker finishes.
-- Final code snapshot `fe5c39dfe`; later commits are docs-only through `a26ede51d`; baseline
-  `8c586db9f`. The authoritative reactor is `integration-final4.log` (8 reactor projects, 2,616
-  tests, 0 failures/errors, 58 skipped). See [../AGENTS.md](../AGENTS.md) and
+- Final code snapshot `115639860`; later commits are test-only or docs-only; baseline
+  `8c586db9f`. The authoritative reactor is `integration-final6.log` (8 reactor projects, 2,639
+  tests, 0 failures/errors, 58 skipped, `FINAL6_EXIT=0`). See [../AGENTS.md](../AGENTS.md) and
   [skills/remaster-verification/SKILL.md](skills/remaster-verification/SKILL.md).
 
 ## Layout
@@ -49,7 +49,7 @@ process. The binding contract for scope, commands and quality rules is [AGENTS.m
 4. The orchestrator checks the reported hash exists (`git cat-file -t <hash>`) and that
    `git status --short` is clean, merges in dependency order, then runs module tests and the full
    `mvn -o test` with JDK 25. Only a green reactor is PASS; see `integration.md` for the logs.
-   Docs-only commits never claim code verification; they inherit the reactor at `fe5c39dfe`.
+   Docs-only commits never claim code verification; they inherit the reactor at `115639860`.
 
 ## Commands
 
