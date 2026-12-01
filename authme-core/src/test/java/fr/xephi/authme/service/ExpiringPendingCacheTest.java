@@ -3,6 +3,7 @@ package fr.xephi.authme.service;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collection;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -54,5 +55,22 @@ class ExpiringPendingCacheTest {
         assertThat(expired.evictExpired(), empty());
         assertThat(valid.evictExpired(), empty());
         assertThat(valid.get("new"), equalTo("y"));
+    }
+
+    @Test
+    void shouldExpireAtInjectedClockWithoutSleeping() {
+        AtomicLong now = new AtomicLong(1_000L);
+        ExpiringPendingCache<String> cache = new ExpiringPendingCache<>(100L, now::get);
+        cache.put("Bobby", "code");
+
+        now.set(1_100L);
+        assertThat(cache.get("bobby"), equalTo("code"));
+        now.set(1_101L);
+        assertThat(cache.get("bobby"), nullValue());
+
+        cache.put("Bobby", "second");
+        now.set(1_202L);
+        assertThat(cache.evictExpired(), contains("bobby"));
+        assertThat(cache.remove("BOBBY"), nullValue());
     }
 }

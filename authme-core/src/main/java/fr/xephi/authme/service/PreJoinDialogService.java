@@ -1,11 +1,15 @@
 package fr.xephi.authme.service;
 
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 /**
  * Stores transient dialog state between Paper/Folia's configuration phase and the actual join.
@@ -17,9 +21,25 @@ import java.util.function.Consumer;
  */
 public class PreJoinDialogService {
 
+    private static final long SESSION_TTL_NANOS = TimeUnit.MINUTES.toNanos(10);
+    private static final long SWEEP_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+
     private final AtomicLong nextSessionId = new AtomicLong();
-    private final Map<String, Long> sessionByName = new ConcurrentHashMap<>();
+    /** Guarded by {@link #nameLock}: a name must never point at another connection's session. */
+    private final Map<String, Long> sessionByName = new HashMap<>();
+    private final Object nameLock = new Object();
     private final Map<Long, DialogSession> sessions = new ConcurrentHashMap<>();
+    private final LongSupplier clock;
+    private volatile long lastSweepNanos;
+
+    public PreJoinDialogService() {
+        this(System::nanoTime);
+    }
+
+    PreJoinDialogService(LongSupplier clock) {
+        this.clock = clock;
+        this.lastSweepNanos = clock.getAsLong() - SWEEP_INTERVAL_NANOS;
+    }
 
     /**
      * Opens a session for a connection entering the configuration phase, dropping the state of any
@@ -29,12 +49,16 @@ public class PreJoinDialogService {
      * @return the id identifying this session in every other call
      */
     public long openSession(String normalizedName) {
+        long now = clock.getAsLong();
+        sweepAbandoned(now);
         long sessionId = nextSessionId.incrementAndGet();
-        sessions.put(sessionId, new DialogSession(normalizedName));
+        sessions.put(sessionId, new DialogSession(normalizedName, now));
 
-        Long previousId = sessionByName.put(normalizedName, sessionId);
-        if (previousId != null) {
-            sessions.remove(previousId);
+        synchronized (nameLock) {
+            Long previousId = sessionByName.put(normalizedName, sessionId);
+            if (previousId != null) {
+                sessions.remove(previousId);
+            }
         }
         return sessionId;
     }
@@ -42,7 +66,9 @@ public class PreJoinDialogService {
     public void retireSession(long sessionId) {
         DialogSession session = sessions.remove(sessionId);
         if (session != null) {
-            sessionByName.remove(session.name, sessionId);
+            synchronized (nameLock) {
+                sessionByName.remove(session.name, sessionId);
+            }
         }
     }
 
@@ -53,7 +79,10 @@ public class PreJoinDialogService {
      * @return the pending state, or {@link PendingDialogState#NONE} if the player has no session
      */
     public PendingDialogState consumeSession(String normalizedName) {
-        Long sessionId = sessionByName.remove(normalizedName);
+        Long sessionId;
+        synchronized (nameLock) {
+            sessionId = sessionByName.remove(normalizedName);
+        }
         DialogSession session = sessionId == null ? null : sessions.remove(sessionId);
         return session == null ? PendingDialogState.NONE : new PendingDialogState(session.loginPassword,
             session.recoveryEmail, session.registration, session.skipPostJoinDialog, session.forceLogin,
@@ -116,7 +145,10 @@ public class PreJoinDialogService {
      * @return {@code true} if the player was in the pre-join dialog and the approval was registered
      */
     public boolean approvePreJoinForceLogin(String normalizedName) {
-        Long sessionId = sessionByName.get(normalizedName);
+        Long sessionId;
+        synchronized (nameLock) {
+            sessionId = sessionByName.get(normalizedName);
+        }
         DialogSession session = sessionId == null ? null : sessions.get(sessionId);
         CompletableFuture<String> future = session == null ? null : session.future;
         if (future == null) {
@@ -128,9 +160,33 @@ public class PreJoinDialogService {
         return true;
     }
 
+    /**
+     * Drops connections that never reached the join phase. A session still blocking a configuration
+     * thread is kept: its login timeout, not this bound, decides when it is abandoned.
+     */
+    private void sweepAbandoned(long now) {
+        if (now - lastSweepNanos < SWEEP_INTERVAL_NANOS) {
+            return;
+        }
+        lastSweepNanos = now;
+        Iterator<Map.Entry<Long, DialogSession>> iterator = sessions.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Long, DialogSession> entry = iterator.next();
+            DialogSession session = entry.getValue();
+            CompletableFuture<String> future = session.future;
+            if (now - session.createdAt > SESSION_TTL_NANOS && (future == null || future.isDone())) {
+                iterator.remove();
+                synchronized (nameLock) {
+                    sessionByName.remove(session.name, entry.getKey());
+                }
+            }
+        }
+    }
+
     private static final class DialogSession {
 
         private final String name;
+        private final long createdAt;
 
         // Written on the configuration-phase thread, read on the join thread
         private volatile String loginPassword;
@@ -141,8 +197,9 @@ public class PreJoinDialogService {
         private volatile String kickMessage;
         private volatile CompletableFuture<String> future;
 
-        DialogSession(String name) {
+        DialogSession(String name, long createdAt) {
             this.name = name;
+            this.createdAt = createdAt;
         }
     }
 

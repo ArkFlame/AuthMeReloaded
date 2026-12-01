@@ -27,6 +27,7 @@ import java.io.IOException;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.BDDMockito.given;
@@ -76,6 +77,18 @@ class HelpTranslationGeneratorIntegrationTest {
         checkCommonEntries(configuration);
         checkSections(configuration);
         checkCommands(configuration);
+    }
+
+    @Test
+    void shouldCreateHelpFileWhenItDoesNotExist() throws IOException {
+        assertThat(helpMessagesFile.delete(), is(true));
+
+        File updated = helpTranslationGenerator.updateHelpFile();
+
+        assertThat(updated, equalTo(helpMessagesFile));
+        assertThat(helpMessagesFile.exists(), is(true));
+        FileConfiguration configuration = YamlConfiguration.loadConfiguration(helpMessagesFile);
+        assertThat(configuration.getString(HelpMessage.DEFAULT.getKey()), equalTo("Default"));
     }
 
     private void checkCommonEntries(FileConfiguration configuration) {

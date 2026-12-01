@@ -110,6 +110,10 @@ public class PremiumAutoRegisterService {
 
     private void createAccount(Player player, UUID premiumUuid) {
         String name = player.getName();
+        if (name == null) {
+            // The player disconnected between scheduling the task and running it.
+            return;
+        }
         String normalizedName = name.toLowerCase(Locale.ROOT);
         if (!registering.add(normalizedName)) {
             return;
