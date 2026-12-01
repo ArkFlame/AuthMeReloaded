@@ -1,7 +1,5 @@
 package fr.xephi.authme.platform;
 
-import com.google.common.annotations.VisibleForTesting;
-
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -28,8 +26,10 @@ final class ReflectionFailureLogger {
         }
     }
 
-    /** Clears the throttling state. Intended for tests only. */
-    @VisibleForTesting
+    /**
+     * Clears the throttling state so every probe logs once again. Idempotent and safe to call
+     * on reload or disable, where a fresh set of probes must be able to report failures.
+     */
     static void reset() {
         LOGGED_PROBES.clear();
     }
