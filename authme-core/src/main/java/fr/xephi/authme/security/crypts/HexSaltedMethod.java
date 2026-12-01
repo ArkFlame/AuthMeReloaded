@@ -54,7 +54,7 @@ public abstract class HexSaltedMethod implements EncryptionMethod {
      */
     protected boolean comparePrefixedHash(String password, HashedPassword hashedPassword, String name) {
         String hash = hashedPassword.getHash();
-        if (hash == null) {
+        if (password == null || password.isEmpty() || hash == null) {
             return false;
         }
         String[] line = DOLLAR_SPLITTER.split(hash);
