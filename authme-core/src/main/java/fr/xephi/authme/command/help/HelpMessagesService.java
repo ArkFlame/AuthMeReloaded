@@ -3,12 +3,10 @@ package fr.xephi.authme.command.help;
 import com.google.common.base.CaseFormat;
 import fr.xephi.authme.command.CommandArgumentDescription;
 import fr.xephi.authme.command.CommandDescription;
-import fr.xephi.authme.command.CommandUtils;
 import fr.xephi.authme.message.HelpMessagesFileHandler;
 import fr.xephi.authme.permission.DefaultPermission;
 
 import javax.inject.Inject;
-import java.util.StringJoiner;
 import java.util.function.Supplier;
 
 /**
@@ -126,9 +124,12 @@ public class HelpMessagesService {
      * @return the subpath for the command's texts
      */
     public static String getCommandSubPath(CommandDescription command) {
-        StringJoiner path = new StringJoiner(".");
-        for (CommandDescription parent : CommandUtils.constructParentList(command)) {
-            path.add(parent.getLabels().get(0));
+        StringBuilder path = new StringBuilder();
+        for (CommandDescription current = command; current != null; current = current.getParent()) {
+            if (path.length() > 0) {
+                path.insert(0, '.');
+            }
+            path.insert(0, current.getLabels().get(0));
         }
         return path.toString();
     }

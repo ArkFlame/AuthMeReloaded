@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -94,6 +95,21 @@ class CommandInitializerTest {
             assertThat("All bindings are unique for command with bindings '" + newMappings + "'",
                 commandMappings.size() == initialSize + newMappings.size(), equalTo(true));
         }, 0);
+    }
+
+    @Test
+    void shouldRejectAmbiguousLabelsWithinSameParent() {
+        CommandDescription parent = CommandDescription.builder()
+            .labels("parent").description("Parent").detailedDescription("Parent command.")
+            .executableCommand(ExecutableCommand.class).register();
+        CommandDescription.builder().parent(parent).labels("help", "hlp")
+            .description("Help").detailedDescription("Help command.")
+            .executableCommand(ExecutableCommand.class).register();
+
+        assertThrows(IllegalStateException.class, () -> CommandDescription.builder().parent(parent).labels("HLP")
+            .description("Other").detailedDescription("Other command.")
+            .executableCommand(ExecutableCommand.class).register());
+        assertThat(parent.getChildren(), hasSize(1));
     }
 
     /**

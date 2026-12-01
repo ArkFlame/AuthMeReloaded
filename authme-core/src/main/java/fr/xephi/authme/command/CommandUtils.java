@@ -1,6 +1,5 @@
 package fr.xephi.authme.command;
 
-import com.google.common.collect.Lists;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 
@@ -34,7 +33,7 @@ public final class CommandUtils {
      * @return min number of arguments required by the command
      */
     public static int getMinNumberOfArguments(CommandDescription command) {
-        return (int) command.getArguments().stream().filter(argument -> !argument.isOptional()).count();
+        return command.getMinimumArguments();
     }
 
     /**
@@ -44,7 +43,7 @@ public final class CommandUtils {
      * @return max number of arguments that may be passed to the command
      */
     public static int getMaxNumberOfArguments(CommandDescription command) {
-        return command.getArguments().size();
+        return command.getMaximumArguments();
     }
 
     /**
@@ -60,7 +59,8 @@ public final class CommandUtils {
         for (CommandDescription current = command; current != null; current = current.getParent()) {
             commands.add(current);
         }
-        return Lists.reverse(commands);
+        Collections.reverse(commands);
+        return commands;
     }
 
     /**
@@ -121,6 +121,27 @@ public final class CommandUtils {
         if (trimmed.startsWith("/")) {
             trimmed = trimmed.substring(1).trim();
         }
-        return trimmed.isEmpty() ? Collections.emptyList() : Lists.newArrayList(trimmed.split("\\s+"));
+        if (trimmed.isEmpty()) {
+            return Collections.emptyList();
+        }
+        // Split on the exact set Java's "\\s" matches, without compiling a pattern on every call.
+        List<String> parts = new ArrayList<>();
+        int start = 0;
+        for (int i = 0; i < trimmed.length(); ++i) {
+            if (isWhitespace(trimmed.charAt(i))) {
+                if (i > start) {
+                    parts.add(trimmed.substring(start, i));
+                }
+                start = i + 1;
+            }
+        }
+        if (start < trimmed.length()) {
+            parts.add(trimmed.substring(start));
+        }
+        return parts;
+    }
+
+    private static boolean isWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
     }
 }
