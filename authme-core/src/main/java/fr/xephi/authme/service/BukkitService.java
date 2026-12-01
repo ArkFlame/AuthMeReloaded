@@ -8,14 +8,15 @@ import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import org.bukkit.BanEntry;
 import org.bukkit.BanList;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
@@ -44,11 +45,14 @@ public class BukkitService implements SettingsDependent {
 
     private final AuthMe authMe;
     private final SchedulingAdapter schedulingAdapter;
+    private final Server server;
+    private volatile PluginManager pluginManager;
     private volatile boolean useAsyncTasks;
 
     @Inject
-    BukkitService(AuthMe authMe, Settings settings, SchedulingAdapter schedulingAdapter) {
+    BukkitService(AuthMe authMe, Server server, Settings settings, SchedulingAdapter schedulingAdapter) {
         this.authMe = authMe;
+        this.server = server;
         this.schedulingAdapter = schedulingAdapter;
         reload(settings);
     }
@@ -238,7 +242,7 @@ public class BukkitService implements SettingsDependent {
      * @return the number of players
      */
     public int broadcastMessage(String message) {
-        return Bukkit.broadcastMessage(message);
+        return server.broadcastMessage(message);
     }
 
     /**
@@ -248,7 +252,7 @@ public class BukkitService implements SettingsDependent {
      * @return a player object if one was found, null otherwise
      */
     public Player getPlayerExact(String name) {
-        return authMe.getServer().getPlayerExact(name);
+        return server.getPlayerExact(name);
     }
 
     /**
@@ -258,7 +262,7 @@ public class BukkitService implements SettingsDependent {
      * @return an offline player
      */
     public OfflinePlayer getOfflinePlayer(String name) {
-        return authMe.getServer().getOfflinePlayer(name);
+        return server.getOfflinePlayer(name);
     }
 
     /**
@@ -267,7 +271,7 @@ public class BukkitService implements SettingsDependent {
      * @return a set containing banned players
      */
     public Set<OfflinePlayer> getBannedPlayers() {
-        return Bukkit.getBannedPlayers();
+        return server.getBannedPlayers();
     }
 
     /**
@@ -276,7 +280,7 @@ public class BukkitService implements SettingsDependent {
      * @return an array containing all previous players
      */
     public OfflinePlayer[] getOfflinePlayers() {
-        return Bukkit.getOfflinePlayers();
+        return server.getOfflinePlayers();
     }
 
     /**
@@ -286,7 +290,7 @@ public class BukkitService implements SettingsDependent {
      */
     @SuppressWarnings("unchecked")
     public Collection<Player> getOnlinePlayers() {
-        return (Collection<Player>) Bukkit.getOnlinePlayers();
+        return (Collection<Player>) server.getOnlinePlayers();
     }
 
     /**
@@ -295,7 +299,12 @@ public class BukkitService implements SettingsDependent {
      * @param event Event details
      */
     public void callEvent(Event event) {
-        Bukkit.getPluginManager().callEvent(event);
+        PluginManager manager = pluginManager;
+        if (manager == null) {
+            manager = server.getPluginManager();
+            pluginManager = manager;
+        }
+        manager.callEvent(event);
     }
 
     /**
@@ -319,7 +328,7 @@ public class BukkitService implements SettingsDependent {
      * @return a world with the given name, or null if none exists
      */
     public World getWorld(String name) {
-        return Bukkit.getWorld(name);
+        return server.getWorld(name);
     }
 
     /**
@@ -330,7 +339,7 @@ public class BukkitService implements SettingsDependent {
      * @return returns false if no target is found
      */
     public boolean dispatchCommand(CommandSender sender, String commandLine) {
-        return Bukkit.dispatchCommand(sender, commandLine);
+        return server.dispatchCommand(sender, commandLine);
     }
 
     /**
@@ -342,15 +351,16 @@ public class BukkitService implements SettingsDependent {
      */
     public boolean dispatchConsoleCommand(String commandLine) {
         if (schedulingAdapter.isGlobalThread()) {
-            return Bukkit.dispatchCommand(Bukkit.getConsoleSender(), commandLine);
+            return server.dispatchCommand(server.getConsoleSender(), commandLine);
         }
-        runOnGlobalRegion(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), commandLine));
+        runOnGlobalRegion(() -> server.dispatchCommand(server.getConsoleSender(), commandLine));
         return true;
     }
 
     @Override
     public void reload(Settings settings) {
         useAsyncTasks = settings.getProperty(PluginSettings.USE_ASYNC_TASKS);
+        pluginManager = null;
     }
 
     /**
@@ -383,7 +393,7 @@ public class BukkitService implements SettingsDependent {
      * @return the entry for the newly created ban, or the entry for the (updated) previous ban
      */
     public BanEntry banIp(String ip, String reason, Date expires, String source) {
-        return Bukkit.getServer().getBanList(BanList.Type.IP).addBan(ip, reason, expires, source);
+        return server.getBanList(BanList.Type.IP).addBan(ip, reason, expires, source);
     }
 
     /**

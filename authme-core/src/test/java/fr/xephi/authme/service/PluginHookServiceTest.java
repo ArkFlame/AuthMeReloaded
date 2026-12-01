@@ -29,6 +29,7 @@ import java.util.stream.Stream;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
@@ -205,6 +206,78 @@ class PluginHookServiceTest {
         assertThat(pluginHookService.isEssentialsAvailable(), equalTo(false));
         assertThat(pluginHookService.isCmiAvailable(), equalTo(false));
         assertThat(pluginHookService.isMultiverseAvailable(), equalTo(false));
+    }
+
+    @Test
+    void shouldKeepSingleHookWhenRepeatedHookAttemptIsMade() {
+        // given
+        Essentials ess = mock(Essentials.class, withSettings().mockMaker(MockMakers.INLINE));
+        setPluginAvailable(pluginManager, ESSENTIALS, ess);
+        PluginHookService pluginHookService = new PluginHookService(pluginManager);
+
+        // when
+        pluginHookService.tryHookToEssentials();
+
+        // then
+        assertThat(ReflectionTestUtils.getFieldValue(PluginHookService.class, pluginHookService, "essentials"),
+            equalTo(ess));
+        verify(pluginManager, times(2)).getPlugin(ESSENTIALS);
+    }
+
+    @Test
+    void shouldReplaceStaleHookWhenPluginWasReloaded() {
+        // given
+        Essentials first = mock(Essentials.class, withSettings().mockMaker(MockMakers.INLINE));
+        setPluginAvailable(pluginManager, ESSENTIALS, first);
+        PluginHookService pluginHookService = new PluginHookService(pluginManager);
+        Essentials second = mock(Essentials.class, withSettings().mockMaker(MockMakers.INLINE));
+        setPluginAvailable(pluginManager, ESSENTIALS, second);
+
+        // when
+        pluginHookService.tryHookToEssentials();
+
+        // then
+        assertThat(serviceHook(pluginHookService), equalTo(second));
+        Player player = mock(Player.class);
+        pluginHookService.setEssentialsSocialSpyStatus(player, true);
+        verify(first, never()).getUser(any(Player.class));
+    }
+
+    @Test
+    void shouldClearHookWhenPluginBecomesUnavailable() {
+        // given
+        setPluginAvailable(pluginManager, ESSENTIALS, Essentials.class);
+        PluginHookService pluginHookService = new PluginHookService(pluginManager);
+        given(pluginManager.isPluginEnabled(ESSENTIALS)).willReturn(false);
+
+        // when
+        pluginHookService.tryHookToEssentials();
+
+        // then
+        assertThat(pluginHookService.isEssentialsAvailable(), equalTo(false));
+        assertThat(serviceHook(pluginHookService), nullValue());
+    }
+
+    @Test
+    void shouldAllowFreshHookAfterUnhook() {
+        // given
+        Essentials first = mock(Essentials.class, withSettings().mockMaker(MockMakers.INLINE));
+        setPluginAvailable(pluginManager, ESSENTIALS, first);
+        PluginHookService pluginHookService = new PluginHookService(pluginManager);
+        pluginHookService.unhookEssentials();
+        assertThat(serviceHook(pluginHookService), nullValue());
+        Essentials second = mock(Essentials.class, withSettings().mockMaker(MockMakers.INLINE));
+        setPluginAvailable(pluginManager, ESSENTIALS, second);
+
+        // when
+        pluginHookService.tryHookToEssentials();
+
+        // then
+        assertThat(serviceHook(pluginHookService), equalTo(second));
+    }
+
+    private static Object serviceHook(PluginHookService pluginHookService) {
+        return ReflectionTestUtils.getFieldValue(PluginHookService.class, pluginHookService, "essentials");
     }
 
     @ParameterizedTest(name = "multiverse spawn lookup for MV world: {0}")
