@@ -29,6 +29,15 @@
 | WS-12 | ws/12-command-account | ws-12 | ses_dd085ca34ffeAWnEgdl8fGhwTs |
 | WS-15 | ws/15-service-extra | ws-15 | ses_dd085ca1fffewOS3jgRPbCVkw1 |
 
+
 Pool ceiling: 20 concurrent. A finished worker's slot is refilled from the backlog:
 WS-11 (admin commands), WS-12 (account commands), WS-15 (extra services), WS-24 (velocity),
 WS-25 (tools), WS-26 (build), WS-27 (test hygiene), WS-28 (docs), then second passes.
+| WS-30 | ws/30-review | ws-30 | ses_dd07ed806ffeF0Vmff3bOGJeBT |
+| WS-32 | ws/32-data-deep | ws-32 | ses_dd07ed7ffffePVcakqyFeh3drV |
+| WS-33 | ws/33-purge-deep | ws-33 | ses_dd07ed7f8ffeMRDZGXdQVdrIEZ |
+| WS-36 | ws/36-test-data | ws-36 | ses_dd07ed71dffetwLqrpJe765v7X |
+| WS-37 | ws/37-test-process | ws-37 | ses_dd07ed713ffed3gDw0vXh1VN3C |
+| WS-38 | ws/38-test-ds-util | ws-38 | ses_dd07ed70affeSbavVfJffmnJ6d |
+| WS-29 | ws/29-audit | ws-29 | ses_dd0818ddfffetKrslEHHZWEEVu |
+| WS-31 | ws/31-test-audit | ws-31 | ses_dd0818dd1ffeyNRPNya5p39gLx |

@@ -18,3 +18,12 @@ _None yet._
 Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
 Result: BUILD SUCCESS, all eight modules; authme-core 122 tests in its surefire summary, zero failures/errors.
 Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/baseline-tests.log`.
+
+## Batch 1 (merged before WS-30 review)
+
+Merged: 01, 03, 04, 05, 07, 08, 09, 10, 13, 16, 17, 18, 20, 21, 22, 23.
+Scoped verification:
+- core security/platform/proxy/util/task: PASS (`integration-batch1.log`, CORE_EXIT=0).
+- authme-bungee: PASS, BUILD SUCCESS.
+- authme-spigot: PASS, 125 tests, BUILD SUCCESS.
+- core full suite after command merge: `integration-core.log` (recorded below).
