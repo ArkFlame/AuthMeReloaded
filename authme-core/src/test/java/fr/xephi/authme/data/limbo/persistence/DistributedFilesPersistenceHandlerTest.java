@@ -1,6 +1,7 @@
 package fr.xephi.authme.data.limbo.persistence;
 
 import com.google.common.io.Files;
+import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.limbo.LimboPlayer;
 import fr.xephi.authme.data.limbo.UserGroup;
@@ -23,6 +24,9 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static fr.xephi.authme.TestHelper.PROJECT_ROOT;
 import static fr.xephi.authme.TestHelper.TEST_RESOURCES_FOLDER;
@@ -33,7 +37,10 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.arrayContainingInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
@@ -165,6 +172,81 @@ class DistributedFilesPersistenceHandlerTest {
         LimboPlayer result = persistenceHandler.getLimboPlayer(mockPlayerWithUuid(UNKNOWN_UUID));
 
         assertThat(result, nullValue());
+    }
+
+    @Test
+    void shouldNotSerializeAccessToDifferentSegments() throws InterruptedException {
+        @SuppressWarnings("unchecked")
+        ConcurrentHashMap<String, Object> locks = ReflectionTestUtils.getFieldValue(
+            DistributedFilesPersistenceHandler.class, persistenceHandler, "segmentLocks");
+        Object lockedSegment = locks.computeIfAbsent("seg16-8", key -> new Object());
+        Object otherSegment = locks.computeIfAbsent("seg16-f", key -> new Object());
+        assertThat(lockedSegment, not(sameInstance(otherSegment)));
+
+        CountDownLatch segmentHeld = new CountDownLatch(1);
+        CountDownLatch releaseSegment = new CountDownLatch(1);
+        // Holding the handler monitor as well would block the old single-monitor implementation.
+        Thread holder = new Thread(() -> {
+            synchronized (persistenceHandler) {
+                synchronized (lockedSegment) {
+                    segmentHeld.countDown();
+                    await(releaseSegment);
+                }
+            }
+        });
+        holder.start();
+        assertThat(segmentHeld.await(3, TimeUnit.SECONDS), is(true));
+
+        Player otherPlayer = mockPlayerWithUuid(UUID_FAB69);
+        CountDownLatch otherDone = new CountDownLatch(1);
+        Thread worker = new Thread(() -> {
+            persistenceHandler.getLimboPlayer(otherPlayer);
+            otherDone.countDown();
+        });
+        worker.start();
+        try {
+            assertThat(otherDone.await(3, TimeUnit.SECONDS), is(true));
+        } finally {
+            releaseSegment.countDown();
+            holder.join(3000);
+            worker.join(3000);
+        }
+        assertThat(holder.isAlive(), is(false));
+        assertThat(worker.isAlive(), is(false));
+    }
+
+    @Test
+    void shouldKeepBothPlayersWhenSavingSameSegmentConcurrently() throws InterruptedException {
+        Player staff = mockPlayerWithUuid(UUID_STAFF);
+        Player other = mockPlayerWithUuid(UUID_8C679);
+        LimboPlayer staffLimbo = new LimboPlayer(mockLocation("world1"), false,
+            Collections.singletonList(new UserGroup("staff-concurrent")), true, 0.11f, 0.22f);
+        LimboPlayer otherLimbo = new LimboPlayer(mockLocation("world2"), true,
+            Collections.singletonList(new UserGroup("other-concurrent")), false, 0.33f, 0.44f);
+
+        CountDownLatch start = new CountDownLatch(1);
+        Thread first = new Thread(() -> { await(start); persistenceHandler.saveLimboPlayer(staff, staffLimbo); });
+        Thread second = new Thread(() -> { await(start); persistenceHandler.saveLimboPlayer(other, otherLimbo); });
+        first.start();
+        second.start();
+        start.countDown();
+        first.join(3000);
+        second.join(3000);
+
+        assertThat(first.isAlive(), is(false));
+        assertThat(second.isAlive(), is(false));
+        assertThat(persistenceHandler.getLimboPlayer(staff), isLimbo(staffLimbo));
+        assertThat(persistenceHandler.getLimboPlayer(other), isLimbo(otherLimbo));
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                Thread.currentThread().interrupt();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void assertExistingLimboPlayers() {

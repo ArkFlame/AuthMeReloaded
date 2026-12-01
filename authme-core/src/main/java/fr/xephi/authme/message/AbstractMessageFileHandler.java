@@ -30,6 +30,8 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
     private static final int MAX_CACHED_LANGUAGES = 64;
     /** Cap for cached "no such language" results. */
     private static final int MAX_CACHED_UNAVAILABLE = 64;
+    /** Cap for per-language locks; extra locales share one lock instead of growing the map. */
+    private static final int MAX_LANGUAGE_LOCKS = MAX_CACHED_LANGUAGES + MAX_CACHED_UNAVAILABLE;
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(AbstractMessageFileHandler.class);
 
@@ -44,8 +46,13 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
     private final String defaultFile;
     private final ConcurrentHashMap<String, FileConfiguration> languageCache = new ConcurrentHashMap<>();
     private final Set<String> unavailableLanguages = ConcurrentHashMap.newKeySet();
-    /** Only taken on a cache miss, so cached lookups never contend on I/O. */
+    /** Short-lived lock for cache mutation only; never held while a YAML file is read. */
     private final Object cacheLock = new Object();
+    /** Per-language locks keep duplicate loads out without blocking other locales on the same monitor. */
+    private final ConcurrentHashMap<String, Object> languageLocks = new ConcurrentHashMap<>();
+    private final Object overflowLanguageLock = new Object();
+    /** Bumped on reload so a load started before it cannot repopulate the freshly cleared caches. */
+    private volatile long reloadGeneration;
     private final Function<String, FileConfiguration> languageLoader = language -> {
         File file = getMessageFile(createFilePath(language));
         return file.exists() ? YamlConfiguration.loadConfiguration(file) : null;
@@ -68,6 +75,7 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
         // An empty configuration keeps lookups on the normal missing-key path if no file could be resolved.
         configuration = messagesFile == null ? new YamlConfiguration() : YamlConfiguration.loadConfiguration(messagesFile);
         synchronized (cacheLock) {
+            ++reloadGeneration;
             languageCache.clear();
             unavailableLanguages.clear();
         }
@@ -164,33 +172,74 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
     }
 
     /**
-     * Loads a language file once and caches the result. The lock is only taken for cache misses,
-     * so concurrent first lookups of the same locale cannot read the same file more than once.
+     * Returns the lock for a language. The map is bounded; locales beyond the cap share a lock,
+     * which only costs parallelism and never affects correctness.
+     *
+     * @param language the requested language code
+     * @return the lock to hold while loading the language file
+     */
+    private Object languageLock(String language) {
+        Object lock = languageLocks.get(language);
+        if (lock != null) {
+            return lock;
+        }
+        synchronized (cacheLock) {
+            lock = languageLocks.get(language);
+            if (lock == null) {
+                if (languageLocks.size() >= MAX_LANGUAGE_LOCKS) {
+                    return overflowLanguageLock;
+                }
+                lock = new Object();
+                languageLocks.put(language, lock);
+            }
+            return lock;
+        }
+    }
+
+    /**
+     * Loads a language file once per locale. The per-language lock is held across the YAML read so
+     * concurrent first lookups of the same locale cannot read it twice, while other locales load
+     * in parallel. The shared lock is only held for fast cache mutations.
      *
      * @param language the requested language code
      * @return the configuration, or null if the language is unavailable
      */
     private FileConfiguration loadLanguageConfiguration(String language) {
-        synchronized (cacheLock) {
-            FileConfiguration config = languageCache.get(language);
+        FileConfiguration config = languageCache.get(language);
+        if (config != null) {
+            return config;
+        }
+        if (unavailableLanguages.contains(language)) {
+            return null;
+        }
+        Object lock = languageLock(language);
+        synchronized (lock) {
+            config = languageCache.get(language);
             if (config != null) {
                 return config;
             }
             if (unavailableLanguages.contains(language)) {
                 return null;
             }
+            long generation = reloadGeneration;
             config = languageLoader.apply(language);
-            if (config == null) {
-                if (unavailableLanguages.size() < MAX_CACHED_UNAVAILABLE) {
-                    unavailableLanguages.add(language);
+            synchronized (cacheLock) {
+                if (generation != reloadGeneration) {
+                    // A reload cleared the caches while the file was read; don't repopulate them.
+                    return config;
                 }
-                return null;
-            }
-            if (languageCache.size() >= MAX_CACHED_LANGUAGES) {
+                if (config == null) {
+                    if (unavailableLanguages.size() < MAX_CACHED_UNAVAILABLE) {
+                        unavailableLanguages.add(language);
+                    }
+                    return null;
+                }
+                if (languageCache.size() < MAX_CACHED_LANGUAGES) {
+                    FileConfiguration existing = languageCache.putIfAbsent(language, config);
+                    return existing == null ? config : existing;
+                }
                 return config;
             }
-            FileConfiguration existing = languageCache.putIfAbsent(language, config);
-            return existing == null ? config : existing;
         }
     }
 

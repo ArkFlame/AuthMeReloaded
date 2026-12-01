@@ -4,6 +4,8 @@ import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.message.updater.MessageUpdater;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.PluginSettings;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -12,9 +14,16 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.clearInvocations;
@@ -107,6 +116,80 @@ class AbstractMessageFileHandlerTest {
         given(settings.getProperty(PluginSettings.MESSAGES_LANGUAGE)).willReturn("other");
         handler.reload();
         assertThat(handler.getMessage(MessageKey.UNKNOWN_USER.getKey()), equalTo("Localized text"));
+    }
+
+    @Test
+    void shouldLoadDifferentLocalesConcurrently() throws InterruptedException {
+        Map<String, AtomicInteger> loads = new ConcurrentHashMap<>();
+        CountDownLatch slowEntered = new CountDownLatch(1);
+        CountDownLatch releaseSlow = new CountDownLatch(1);
+        ReflectionTestUtils.setField(AbstractMessageFileHandler.class, handler, "languageLoader",
+            (Function<String, FileConfiguration>) language -> {
+                loads.computeIfAbsent(language, key -> new AtomicInteger()).incrementAndGet();
+                if (language.equals("slow")) {
+                    slowEntered.countDown();
+                    await(releaseSlow);
+                }
+                FileConfiguration config = new YamlConfiguration();
+                config.set("code", language);
+                return config;
+            });
+
+        Thread slow = new Thread(() -> handler.getMessageIfExists("code", "slow"));
+        slow.start();
+        assertThat(slowEntered.await(3, TimeUnit.SECONDS), is(true));
+        try {
+            // A different locale must not wait for the slow locale's YAML read.
+            assertThat(handler.getMessageIfExists("code", "fast"), equalTo("fast"));
+        } finally {
+            releaseSlow.countDown();
+            slow.join(3000);
+        }
+        assertThat(slow.isAlive(), is(false));
+        assertThat(loads.get("slow").get(), equalTo(1));
+    }
+
+    @Test
+    void shouldLoadSameLocaleOnlyOnceUnderConcurrentLookups() throws InterruptedException {
+        AtomicInteger loads = new AtomicInteger();
+        CountDownLatch loaderEntered = new CountDownLatch(1);
+        CountDownLatch releaseLoader = new CountDownLatch(1);
+        ReflectionTestUtils.setField(AbstractMessageFileHandler.class, handler, "languageLoader",
+            (Function<String, FileConfiguration>) language -> {
+                if (loads.incrementAndGet() == 1) {
+                    loaderEntered.countDown();
+                    await(releaseLoader);
+                }
+                FileConfiguration config = new YamlConfiguration();
+                config.set("code", language);
+                return config;
+            });
+
+        int workers = 4;
+        CountDownLatch start = new CountDownLatch(1);
+        Thread[] threads = new Thread[workers];
+        for (int i = 0; i < workers; ++i) {
+            threads[i] = new Thread(() -> { await(start); handler.getMessageIfExists("code", "shared"); });
+            threads[i].start();
+        }
+        start.countDown();
+        assertThat(loaderEntered.await(3, TimeUnit.SECONDS), is(true));
+        releaseLoader.countDown();
+        for (Thread thread : threads) {
+            thread.join(3000);
+            assertThat(thread.isAlive(), is(false));
+        }
+        assertThat(loads.get(), equalTo(1));
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                Thread.currentThread().interrupt();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void writeFile(String language, String content) throws IOException {
