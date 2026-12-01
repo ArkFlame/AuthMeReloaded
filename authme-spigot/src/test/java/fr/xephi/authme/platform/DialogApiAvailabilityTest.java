@@ -18,6 +18,13 @@ class DialogApiAvailabilityTest {
     }
 
     @Test
+    void cachesPaperDialogAvailabilityFromTheSameProbe() {
+        assertThat(DialogApiAvailability.isPaperDialogAvailable(),
+            is(DialogApiAvailability.isPresent(
+                "io.papermc.paper.dialog.Dialog", getClass().getClassLoader())));
+    }
+
+    @Test
     void treatsMissingClassAsUnavailable() {
         assertThat(DialogApiAvailability.isPresent(
             "does.not.exist.Dialog", getClass().getClassLoader()), is(false));

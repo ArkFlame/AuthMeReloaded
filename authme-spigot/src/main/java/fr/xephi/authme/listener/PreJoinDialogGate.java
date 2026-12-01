@@ -7,7 +7,6 @@ import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.service.PendingPremiumCache;
 import fr.xephi.authme.service.SessionService;
 import io.papermc.paper.connection.PlayerConfigurationConnection;
-import org.bukkit.Bukkit;
 
 import java.net.InetSocketAddress;
 import java.util.UUID;
@@ -72,16 +71,7 @@ final class PreJoinDialogGate {
     }
 
     private static boolean isClientDialogCapable(UUID playerId) {
-        try {
-            if (Bukkit.getPluginManager().getPlugin("ViaVersion") == null) {
-                return true;
-            }
-            Class<?> viaApiClass = Class.forName("com.viaversion.viaversion.api.ViaAPI");
-            Object api = Class.forName("com.viaversion.viaversion.api.Via").getMethod("getAPI").invoke(null);
-            int version = (int) viaApiClass.getMethod("getPlayerVersion", UUID.class).invoke(api, playerId);
-            return version >= DIALOG_MIN_PROTOCOL;
-        } catch (Exception ignored) {
-            return true;
-        }
+        int protocol = ViaVersionSupport.getProtocolVersion(playerId);
+        return protocol < 0 || protocol >= DIALOG_MIN_PROTOCOL;
     }
 }

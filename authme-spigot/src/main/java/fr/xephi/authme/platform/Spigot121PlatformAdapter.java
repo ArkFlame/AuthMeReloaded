@@ -57,28 +57,30 @@ public class Spigot121PlatformAdapter extends AbstractSpigotPlatformAdapter {
 
     @Override
     public void showLoginDialog(Player player, DialogWindowSpec dialog) {
-        SpigotDialogHelper.showLoginDialog(player, dialog);
+        if (isDialogSupported()) SpigotDialogHelper.showLoginDialog(player, dialog);
     }
 
     @Override
     public void showTotpDialog(Player player, DialogWindowSpec dialog) {
-        SpigotDialogHelper.showTotpDialog(player, dialog);
+        if (isDialogSupported()) SpigotDialogHelper.showTotpDialog(player, dialog);
     }
 
     @Override
     public void showRegisterDialog(Player player, RegistrationType type,
                                    RegisterSecondaryArgument secondArg, DialogWindowSpec dialog) {
-        SpigotDialogHelper.showRegisterDialog(player, type, secondArg, dialog);
+        if (isDialogSupported()) {
+            SpigotDialogHelper.showRegisterDialog(player, type, secondArg, dialog);
+        }
     }
 
     @Override
     public void showRecoveryCodeDialog(Player player, DialogWindowSpec dialog) {
-        SpigotDialogHelper.showRecoveryCodeDialog(player, dialog);
+        if (isDialogSupported()) SpigotDialogHelper.showRecoveryCodeDialog(player, dialog);
     }
 
     @Override
     public void showNewPasswordDialog(Player player, DialogWindowSpec dialog) {
-        SpigotDialogHelper.showNewPasswordDialog(player, dialog);
+        if (isDialogSupported()) SpigotDialogHelper.showNewPasswordDialog(player, dialog);
     }
 
     @Override
