@@ -53,6 +53,24 @@ public interface DataSource extends Reloadable {
     boolean updateSession(PlayerAuth auth);
 
     /**
+     * Persists all state changed by a logout in one operation: IP, last login, real name,
+     * quit location (when the auth has a world), logged-in flag and session flag. Implementations
+     * with a batched SQL update should override this instead of borrowing a connection per column group.
+     *
+     * @param auth the player whose quit should be persisted
+     * @return True upon success, false upon failure
+     */
+    default boolean updateOnQuit(PlayerAuth auth) {
+        boolean updated = updateSession(auth);
+        if (auth.getWorld() != null) {
+            updated &= updateQuitLoc(auth);
+        }
+        setUnlogged(auth.getNickname());
+        revokeSession(auth.getNickname());
+        return updated;
+    }
+
+    /**
      * Update the password of the given PlayerAuth object.
      *
      * @param auth The PlayerAuth whose password should be updated
