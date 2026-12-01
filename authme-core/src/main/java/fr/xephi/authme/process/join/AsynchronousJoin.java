@@ -243,6 +243,9 @@ public class AsynchronousJoin implements AsynchronousProcess {
             return;
         }
 
+        // Read playerdata JSON here, off the main thread. The sync join callback below then reads
+        // the cached snapshot instead of doing disk I/O while creating the limbo player.
+        limboService.prepareLimboPlayer(player);
         processJoinSync(player, name, auth != null, dialogState);
     }
 

@@ -10,21 +10,75 @@ import fr.xephi.authme.settings.properties.LimboSettings;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Handles the persistence of LimboPlayers.
+ * <p>
+ * Reads are served from a bounded in-memory cache; a cache miss loads the data once from disk.
+ * Writes and deletions are coalesced and handed to a single-thread, bounded write-behind executor so
+ * join and quit threads never perform JSON I/O. {@link #flush()} and {@link #shutdown()} guarantee
+ * that pending state reaches the disk, including on a clean JVM shutdown.
  */
 public class LimboPersistence implements SettingsDependent {
+
+    private static final int MAX_CACHED_PLAYERS = 256;
+    private static final int WRITE_QUEUE_CAPACITY = 1024;
+    private static final long SHUTDOWN_TIMEOUT_SECONDS = 10L;
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(LimboPersistence.class);
 
     private final Factory<LimboPersistenceHandler> handlerFactory;
     private volatile LimboPersistenceHandler handler;
 
+    private final Object cacheLock = new Object();
+    private final Map<UUID, LimboPlayer> cache = new LinkedHashMap<UUID, LimboPlayer>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<UUID, LimboPlayer> eldest) {
+            return size() > MAX_CACHED_PLAYERS;
+        }
+    };
+
+    private final Object writeLock = new Object();
+    private final Map<Player, PendingWrite> pendingWrites = new ConcurrentHashMap<>();
+    private final Set<Player> writeScheduled = ConcurrentHashMap.newKeySet();
+    private final ThreadPoolExecutor writer = createWriter();
+    private volatile boolean shuttingDown;
+    private volatile Thread shutdownHook;
+
     @Inject
     LimboPersistence(Settings settings, Factory<LimboPersistenceHandler> handlerFactory) {
         this.handlerFactory = handlerFactory;
         reload(settings);
+        Thread hook = new Thread(this::shutdown, "AuthMe-limbo-flush");
+        shutdownHook = hook;
+        try {
+            Runtime.getRuntime().addShutdownHook(hook);
+        } catch (IllegalStateException | SecurityException e) {
+            logger.warning("Could not register limbo shutdown hook: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Loads the player's persisted limbo into the cache from the (already asynchronous) join thread,
+     * so the subsequent main-thread join callback only reads memory.
+     *
+     * @param player the joining player
+     */
+    public void preload(Player player) {
+        getLimboPlayer(player);
     }
 
     /**
@@ -34,6 +88,138 @@ public class LimboPersistence implements SettingsDependent {
      * @return the player's limbo player, or null if not available
      */
     public LimboPlayer getLimboPlayer(Player player) {
+        UUID uuid = player.getUniqueId();
+        LimboPlayer cached = readCache(uuid);
+        if (cached != null) {
+            return cached;
+        }
+        LimboPlayer loaded = readFromDisk(player);
+        if (loaded != null) {
+            writeCache(uuid, loaded);
+        }
+        return loaded;
+    }
+
+    /**
+     * Saves the given LimboPlayer for the provided player. The write is queued on the write-behind
+     * executor; repeated saves for the same player are coalesced to the most recent snapshot.
+     *
+     * @param player the player to save the LimboPlayer for
+     * @param limbo the limbo player to save
+     */
+    public void saveLimboPlayer(Player player, LimboPlayer limbo) {
+        writeCache(player.getUniqueId(), limbo);
+        if (shuttingDown) {
+            writeToDisk(new PendingWrite(player, limbo));
+            return;
+        }
+        pendingWrites.put(player, new PendingWrite(player, limbo));
+        if (writeScheduled.add(player)) {
+            execute(() -> writePending(player));
+        }
+    }
+
+    /**
+     * Removes the LimboPlayer for the given player. The in-memory entry is invalidated immediately;
+     * the disk removal is queued after any write already pending for this player.
+     *
+     * @param player the player whose LimboPlayer should be removed
+     */
+    public void removeLimboPlayer(Player player) {
+        invalidateCache(player.getUniqueId());
+        synchronized (writeLock) {
+            pendingWrites.remove(player);
+        }
+        Runnable deletion = () -> {
+            try {
+                handler.removeLimboPlayer(player);
+            } catch (Exception e) {
+                logger.logException("Could not remove LimboPlayer for '" + player.getName() + "'", e);
+            }
+        };
+        if (shuttingDown) {
+            deletion.run();
+        } else {
+            execute(deletion);
+        }
+    }
+
+    /**
+     * Writes all queued snapshots on the caller thread and waits for in-flight write-behind tasks.
+     */
+    public void flush() {
+        Collection<PendingWrite> toFlush;
+        synchronized (writeLock) {
+            toFlush = new ArrayList<>(pendingWrites.values());
+            pendingWrites.clear();
+        }
+        for (PendingWrite write : toFlush) {
+            writeToDisk(write);
+        }
+        if (writer.isShutdown()) {
+            return;
+        }
+        CountDownLatch barrier = new CountDownLatch(1);
+        try {
+            writer.execute(barrier::countDown);
+            if (!barrier.await(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                logger.warning("Timed out waiting for limbo disk writes");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (RejectedExecutionException e) {
+            // Writer stopped concurrently; all queued work was drained during shutdown.
+        }
+    }
+
+    /**
+     * Flushes pending state and stops the write-behind executor. Safe to call more than once.
+     */
+    public void shutdown() {
+        shuttingDown = true;
+        Thread hook = shutdownHook;
+        shutdownHook = null;
+        if (hook != null) {
+            try {
+                Runtime.getRuntime().removeShutdownHook(hook);
+            } catch (IllegalStateException | SecurityException ignored) {
+                // The JVM is already shutting down and this is the hook itself.
+            }
+        }
+        flush();
+        writer.shutdown();
+        try {
+            if (!writer.awaitTermination(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                writer.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            writer.shutdownNow();
+        }
+        synchronized (cacheLock) {
+            cache.clear();
+        }
+    }
+
+    @Override
+    public void reload(Settings settings) {
+        LimboPersistenceType persistenceType = settings.getProperty(LimboSettings.LIMBO_PERSISTENCE_TYPE);
+        if (handler != null && handler.getType() != persistenceType) {
+            logger.info("Limbo persistence type has changed! Note that the data is not converted.");
+        }
+        if (handler != null) {
+            flush();
+        }
+        synchronized (cacheLock) {
+            cache.clear();
+        }
+        synchronized (writeLock) {
+            pendingWrites.clear();
+        }
+        handler = handlerFactory.newInstance(persistenceType.getImplementationClass());
+    }
+
+    private LimboPlayer readFromDisk(Player player) {
         try {
             return handler.getLimboPlayer(player);
         } catch (Exception e) {
@@ -42,40 +228,70 @@ public class LimboPersistence implements SettingsDependent {
         }
     }
 
-    /**
-     * Saves the given LimboPlayer for the provided player.
-     *
-     * @param player the player to save the LimboPlayer for
-     * @param limbo the limbo player to save
-     */
-    public void saveLimboPlayer(Player player, LimboPlayer limbo) {
-        executeSafely(player, "save", () -> handler.saveLimboPlayer(player, limbo));
+    private void writePending(Player player) {
+        writeScheduled.remove(player);
+        PendingWrite write;
+        synchronized (writeLock) {
+            write = pendingWrites.remove(player);
+        }
+        if (write != null) {
+            writeToDisk(write);
+        }
     }
 
-    /**
-     * Removes the LimboPlayer for the given player.
-     *
-     * @param player the player whose LimboPlayer should be removed
-     */
-    public void removeLimboPlayer(Player player) {
-        executeSafely(player, "remove", () -> handler.removeLimboPlayer(player));
-    }
-
-    private void executeSafely(Player player, String action, Runnable task) {
+    private void writeToDisk(PendingWrite write) {
         try {
-            task.run();
+            handler.saveLimboPlayer(write.player, write.limbo);
         } catch (Exception e) {
-            logger.logException("Could not " + action + " LimboPlayer for '" + player.getName() + "'", e);
+            logger.logException("Could not save LimboPlayer for '" + write.player.getName() + "'", e);
         }
     }
 
-    @Override
-    public void reload(Settings settings) {
-        LimboPersistenceType persistenceType = settings.getProperty(LimboSettings.LIMBO_PERSISTENCE_TYPE);
-        // If we're changing from an existing handler, output a quick hint that nothing is converted.
-        if (handler != null && handler.getType() != persistenceType) {
-            logger.info("Limbo persistence type has changed! Note that the data is not converted.");
+    private void execute(Runnable task) {
+        try {
+            writer.execute(task);
+        } catch (RejectedExecutionException e) {
+            // Executor is already shutting down: run on the caller thread rather than lose the change.
+            task.run();
         }
-        handler = handlerFactory.newInstance(persistenceType.getImplementationClass());
+    }
+
+    private LimboPlayer readCache(UUID uuid) {
+        synchronized (cacheLock) {
+            return cache.get(uuid);
+        }
+    }
+
+    private void writeCache(UUID uuid, LimboPlayer limbo) {
+        synchronized (cacheLock) {
+            cache.put(uuid, limbo);
+        }
+    }
+
+    private void invalidateCache(UUID uuid) {
+        synchronized (cacheLock) {
+            cache.remove(uuid);
+        }
+    }
+
+    private static ThreadPoolExecutor createWriter() {
+        ThreadFactory factory = runnable -> {
+            Thread thread = new Thread(runnable, "AuthMe-limbo-write-behind");
+            thread.setDaemon(true);
+            return thread;
+        };
+        return new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(WRITE_QUEUE_CAPACITY), factory,
+            new ThreadPoolExecutor.CallerRunsPolicy());
+    }
+
+    private static final class PendingWrite {
+        private final Player player;
+        private final LimboPlayer limbo;
+
+        private PendingWrite(Player player, LimboPlayer limbo) {
+            this.player = player;
+            this.limbo = limbo;
+        }
     }
 }

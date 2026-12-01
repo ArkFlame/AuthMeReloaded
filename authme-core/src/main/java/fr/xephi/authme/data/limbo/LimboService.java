@@ -106,6 +106,16 @@ public class LimboService {
     }
 
     /**
+     * Loads the player's persisted limbo into the cache from the asynchronous join thread, so the
+     * main-thread join callback can build the limbo player without doing disk I/O.
+     *
+     * @param player the player to prepare
+     */
+    public void prepareLimboPlayer(Player player) {
+        persistence.preload(player);
+    }
+
+    /**
      * Revokes the OP status of a player who has just joined, before any of their packets is handled.
      * The status is given back by {@link #createLimboPlayer} (kept in the limbo player) or by
      * {@link #restorePendingOperator}.

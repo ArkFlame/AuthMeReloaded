@@ -184,6 +184,17 @@ public class AsynchronousJoinTest {
         verify(limboService).createLimboPlayer(player, true);
     }
 
+    @Test
+    public void shouldLoadLimboDataOffTheMainThreadBeforeCreatingLimboPlayer() {
+        Player player = givenRegisteredPlayer();
+
+        asynchronousJoin.processJoin(player);
+
+        InOrder order = inOrder(limboService);
+        order.verify(limboService).prepareLimboPlayer(player);
+        order.verify(limboService).createLimboPlayer(player, true);
+    }
+
     @ParameterizedTest(name = "authenticated={0}")
     @ValueSource(booleans = {true, false})
     public void shouldShowLoginDialogOnlyForUnauthenticatedPlayer(boolean authenticated) {
@@ -498,6 +509,7 @@ public class AsynchronousJoinTest {
         assertThat(seen.get().isAsynchronous(), is(false));
         InOrder order = inOrder(bukkitService, limboService);
         order.verify(bukkitService).callEvent(seen.get());
+        order.verify(limboService).prepareLimboPlayer(player);
         order.verify(limboService).createLimboPlayer(player, true);
     }
 
