@@ -47,7 +47,8 @@ public final class DatabaseSettings implements SettingsHolder {
     public static final Property<Boolean> MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL =
         newProperty("DataSource.mySQLAllowPublicKeyRetrieval", true);
 
-    @Comment({"MariaDB-only SSL mode. Leave empty to keep the default behavior.",
+    @Comment({"MariaDB-only SSL mode.",
+        "Only used when DataSource.backend is MARIADB; leave empty to keep the driver default.",
         "Valid values: disable, trust, verify_ca, verify_full"})
     public static final Property<String> MARIADB_SSL_MODE =
         newProperty("DataSource.mySQLMariaDbSslMode", "");
@@ -155,7 +156,7 @@ public final class DatabaseSettings implements SettingsHolder {
 
     @Comment("Column for storing players groups")
     public static final Property<String> MYSQL_COL_GROUP =
-        newProperty("ExternalBoardOptions.mySQLColumnGroup", "");
+        newProperty("DataSource.mySQLColumnGroup", "");
 
     @Comment("Overrides the size of the DB Connection Pool, default = 10")
     public static final Property<Integer> MYSQL_POOL_SIZE =

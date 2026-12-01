@@ -135,6 +135,8 @@ public class SettingsMigrationService extends PlainMigrationService {
             | moveDeprecatedHashAlgorithmIntoLegacySection(reader, configurationData)
             | moveProperty(newProperty("ExternalBoardOptions.mySQLColumnSalt",
                 DatabaseSettings.MYSQL_COL_SALT.getDefaultValue()), DatabaseSettings.MYSQL_COL_SALT, reader, configurationData)
+            | moveProperty(newProperty("ExternalBoardOptions.mySQLColumnGroup",
+                DatabaseSettings.MYSQL_COL_GROUP.getDefaultValue()), DatabaseSettings.MYSQL_COL_GROUP, reader, configurationData)
             | migrateTimeoutToLoginAndRegisterTimeout(reader, configurationData)
             | migrateDialogSettings(reader, configurationData)
             || Arrays.stream(DEPRECATED_PROPERTIES).anyMatch(reader::contains);

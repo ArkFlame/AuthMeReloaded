@@ -40,19 +40,20 @@ public final class PurgeSettings implements SettingsHolder {
     public static final Property<Boolean> REMOVE_PERMISSIONS =
         newProperty("Purge.removePermissions", false);
 
-    @Comment("General configuration for backups: if false, no backups are possible")
+    @Comment({"Backup system master switch: when false, no backups are created,",
+        "regardless of the OnServerStart and OnServerStop settings"})
     public static final Property<Boolean> ENABLED =
         newProperty("BackupSystem.ActivateBackup", false);
 
-    @Comment("Create backup at every start of server")
+    @Comment("Create a backup at every server start (requires ActivateBackup)")
     public static final Property<Boolean> ON_SERVER_START =
         newProperty("BackupSystem.OnServerStart", false);
 
-    @Comment("Create backup at every stop of server")
+    @Comment("Create a backup at every server stop (requires ActivateBackup)")
     public static final Property<Boolean> ON_SERVER_STOP =
         newProperty("BackupSystem.OnServerStop", true);
 
-    @Comment("Windows only: MySQL installation path")
+    @Comment("Windows only: MySQL installation path used by the backup tool")
     public static final Property<String> MYSQL_WINDOWS_PATH =
         newProperty("BackupSystem.MysqlWindowsPath", "C:\\Program Files\\MySQL\\MySQL Server 5.1\\");
 

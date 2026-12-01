@@ -18,11 +18,6 @@ import java.util.Map;
  */
 public final class AuthMeSettingsRetriever {
 
-    /** Sections in the order in which they are written to config.yml. */
-    private static final String[] SECTION_NAMES = {
-        "database", "security", "registration", "sessions", "protection", "proxy", "email", "misc"
-    };
-
     /**
      * Root keys in the order in which they are written to config.yml. All properties of a root must stay
      * together: config.yml is written as a stream and revisiting a root would produce duplicate YAML keys.
@@ -50,7 +45,8 @@ public final class AuthMeSettingsRetriever {
         {"settings.sessions", "SESSIONS: IP-based automatic login sessions."},
         {"Protection", "PROTECTION: country, GeoIP and antibot protection."},
         {"Hooks", "PROXY AND HOOKS: proxy forwarding and platform integrations."},
-        {"Email", "EMAIL: SMTP, mail content and email recovery settings."}
+        {"Email", "EMAIL: SMTP, mail content and email recovery settings."},
+        {"ExternalBoardOptions", "EXTERNAL BOARD: forum/CMS column and group mapping settings."}
     };
 
     private AuthMeSettingsRetriever() {
@@ -101,7 +97,7 @@ public final class AuthMeSettingsRetriever {
      * Returns the index of the section a property belongs to. Visible for layout tests.
      *
      * @param path the property path
-     * @return section index, as ordered in {@link #SECTION_NAMES}
+     * @return section index in the order used to lay out config.yml
      */
     static int sectionOf(String path) {
         if (path.startsWith("DataSource.")) {

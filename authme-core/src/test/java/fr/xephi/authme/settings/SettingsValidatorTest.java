@@ -81,6 +81,46 @@ class SettingsValidatorTest {
     }
 
     @Test
+    void shouldAcceptZeroForOptionalTimeoutAndRecoverySettings() throws IOException {
+        // given: 0 is documented as "disabled" for these keys
+        File configFile = writeConfig(
+            "settings:\n"
+                + "  restrictions:\n"
+                + "    loginTimeout: 0\n"
+                + "    registerTimeout: 0\n"
+                + "Security:\n"
+                + "  recoveryCode:\n"
+                + "    length: 0\n");
+
+        // when
+        List<String> errors = SettingsValidator.validate(new YamlFileResource(configFile).createReader());
+
+        // then
+        assertThat(errors, equalTo(List.of()));
+    }
+
+    @Test
+    void shouldRejectNegativeOptionalTimeoutAndRecoverySettings() throws IOException {
+        // given
+        File configFile = writeConfig(
+            "settings:\n"
+                + "  restrictions:\n"
+                + "    loginTimeout: -1\n"
+                + "    registerTimeout: -2\n"
+                + "Security:\n"
+                + "  recoveryCode:\n"
+                + "    length: -3\n");
+
+        // when
+        List<String> errors = SettingsValidator.validate(new YamlFileResource(configFile).createReader());
+
+        // then
+        assertThat(errors, hasItem(containsString("'settings.restrictions.loginTimeout': must not be negative")));
+        assertThat(errors, hasItem(containsString("'settings.restrictions.registerTimeout': must not be negative")));
+        assertThat(errors, hasItem(containsString("'Security.recoveryCode.length': must not be negative")));
+    }
+
+    @Test
     void shouldHandleBlankAndAbsentEnumValuesWithoutCrashing() throws IOException {
         // given: blank values that cannot match any enum constant; other enum keys are absent
         File configFile = writeConfig(

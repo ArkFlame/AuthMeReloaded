@@ -54,14 +54,14 @@ public final class VelocityConfigProperties implements SettingsHolder {
 
     @Comment({
         "Server to redirect players to after successful authentication on an auth server.",
-        "Leave empty to disable proxy-side login redirect (backend handles it via BUNGEECORD_SERVER)."
+        "Leave empty to disable proxy-side login redirect (backend handles it via the Hooks.sendPlayerTo setting)."
     })
     public static final Property<String> LOGIN_SERVER =
         newProperty("loginServer", "");
 
     @Comment({
         "Shared secret used to sign perform.login messages sent to backend servers.",
-        "Generated automatically on first start — copy this value to the proxySharedSecret",
+        "Generated automatically on first start — copy this value to the Hooks.proxySharedSecret",
         "setting of every backend server running AuthMe."
     })
     public static final Property<String> PROXY_SHARED_SECRET =

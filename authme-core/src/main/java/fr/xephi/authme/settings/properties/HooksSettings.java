@@ -15,7 +15,7 @@ public final class HooksSettings implements SettingsHolder {
     public static final Property<Boolean> MULTIVERSE =
         newProperty("Hooks.multiverse", true);
 
-    @Comment("Do we need to hook with BungeeCord?")
+    @Comment("Do we need to hook with a BungeeCord/Velocity proxy network?")
     public static final Property<Boolean> BUNGEECORD =
         newProperty("Hooks.bungeecord", false);
 

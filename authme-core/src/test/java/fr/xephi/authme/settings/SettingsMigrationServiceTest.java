@@ -115,6 +115,42 @@ class SettingsMigrationServiceTest {
         }
     }
 
+    @Test
+    void shouldMigrateOldColumnGroupKeyToDataSource() throws IOException {
+        // given: the column group setting used to live under ExternalBoardOptions
+        File configFile = writeConfig(
+            "ExternalBoardOptions:\n"
+                + "  mySQLColumnGroup: forum_group\n");
+
+        // when
+        Settings settings = new Settings(dataFolder, new YamlFileResource(configFile),
+            new SettingsMigrationService(dataFolder), AuthMeSettingsRetriever.buildConfigurationData());
+
+        // then
+        assertThat(settings.getProperty(DatabaseSettings.MYSQL_COL_GROUP), equalTo("forum_group"));
+    }
+
+    @Test
+    void shouldReadColumnGroupFromDataSourceKey() throws IOException {
+        // given
+        File configFile = writeConfig(
+            "DataSource:\n"
+                + "  mySQLColumnGroup: new_group\n");
+
+        // when
+        Settings settings = new Settings(dataFolder, new YamlFileResource(configFile),
+            new SettingsMigrationService(dataFolder), AuthMeSettingsRetriever.buildConfigurationData());
+
+        // then
+        assertThat(settings.getProperty(DatabaseSettings.MYSQL_COL_GROUP), equalTo("new_group"));
+    }
+
+    private File writeConfig(String content) throws IOException {
+        File file = new File(dataFolder, "config.yml");
+        Files.write(content.getBytes(StandardCharsets.UTF_8), file);
+        return file;
+    }
+
     private static void replaceInConfig(File configFile, String from, String to) throws IOException {
         List<String> lines = Files.readLines(configFile, StandardCharsets.UTF_8);
         for (int i = 0; i < lines.size(); ++i) {

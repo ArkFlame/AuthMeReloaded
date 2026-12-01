@@ -142,7 +142,7 @@ When enabled, the proxy sends a signed `perform.login` message to the backend wh
 autoLogin: false   # default; set to true to enable
 ```
 
-**Requires** `Hooks.bungeecord: true` and a valid `proxySharedSecret` on every backend.
+**Requires** `Hooks.bungeecord: true` and a valid `Hooks.proxySharedSecret` on every backend.
 
 ---
 
