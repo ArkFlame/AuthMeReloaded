@@ -16,7 +16,6 @@ import org.bukkit.plugin.PluginManager;
 
 import javax.inject.Inject;
 import java.io.File;
-import java.util.function.Supplier;
 
 /**
  * Hooks into third-party plugins and allows to perform actions on them.
@@ -106,40 +105,59 @@ public class PluginHookService {
         return multiverse != null;
     }
 
-    public void tryHookToEssentials() {
-        essentials = tryHook("Essentials", () -> Essentials.class);
+    public synchronized void tryHookToEssentials() {
+        essentials = refreshHook(essentials, "Essentials", Essentials.class);
     }
 
-    public void tryHookToCmi() {
-        cmi = tryHook("CMI", () -> Plugin.class);
+    public synchronized void tryHookToCmi() {
+        cmi = refreshHook(cmi, "CMI", Plugin.class);
     }
 
-    public void tryHookToMultiverse() {
-        multiverse = tryHook("Multiverse-Core", () -> MultiverseCore.class);
+    public synchronized void tryHookToMultiverse() {
+        multiverse = refreshHook(multiverse, "Multiverse-Core", MultiverseCore.class);
     }
 
-    public void unhookEssentials() {
+    public synchronized void unhookEssentials() {
         essentials = null;
     }
 
-    public void unhookCmi() {
+    public synchronized void unhookCmi() {
         cmi = null;
     }
 
-    public void unhookMultiverse() {
+    public synchronized void unhookMultiverse() {
         multiverse = null;
     }
 
-    private <T extends Plugin> T tryHook(String name, Supplier<Class<T>> clazz) {
+    /**
+     * Returns the current hook if it still matches the enabled plugin, or resolves it anew. A disabled
+     * or replaced plugin clears the hook so no stale plugin reference is kept across reloads.
+     *
+     * @param current the currently cached hook, or null
+     * @param name the plugin name
+     * @param clazz the type the plugin must have
+     * @param <T> the hook type
+     * @return the hook, or null if the plugin is unavailable
+     */
+    private <T extends Plugin> T refreshHook(T current, String name, Class<T> clazz) {
         try {
-            if (pluginManager.isPluginEnabled(name)) {
-                T plugin = clazz.get().cast(pluginManager.getPlugin(name));
-                logger.info("Hooked successfully into " + name);
-                return plugin;
+            if (!pluginManager.isPluginEnabled(name)) {
+                return null;
             }
+            Plugin plugin = pluginManager.getPlugin(name);
+            if (plugin == current) {
+                return current;
+            }
+            if (plugin == null) {
+                logger.warning("Plugin " + name + " is enabled but could not be retrieved");
+                return null;
+            }
+            T hook = clazz.cast(plugin);
+            logger.info("Hooked successfully into " + name);
+            return hook;
         } catch (Exception | LinkageError e) {
-            logger.debug("Could not hook into " + name + ": " + e);
+            logger.warning("Could not hook into " + name + ": " + e);
+            return null;
         }
-        return null;
     }
 }

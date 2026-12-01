@@ -1,18 +1,18 @@
 package fr.xephi.authme.service;
 
 import fr.xephi.authme.AuthMe;
-import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.events.FailedLoginEvent;
 import fr.xephi.authme.platform.SchedulingAdapter;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.PluginSettings;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +36,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -62,9 +63,8 @@ class BukkitServiceTest {
 
     @BeforeEach
     void constructBukkitService() {
-        ReflectionTestUtils.setField(Bukkit.class, null, "server", server);
         given(settings.getProperty(PluginSettings.USE_ASYNC_TASKS)).willReturn(true);
-        bukkitService = new BukkitService(authMe, settings, schedulingAdapter);
+        bukkitService = new BukkitService(authMe, server, settings, schedulingAdapter);
     }
 
     @Test
@@ -264,5 +264,55 @@ class BukkitServiceTest {
     @Test
     void shouldReturnResultOfCompletedFuture() {
         assertThat(BukkitService.awaitFuture(CompletableFuture.completedFuture("done"), 20L), equalTo("done"));
+    }
+
+    @Test
+    void shouldCachePluginManagerForEventCalls() {
+        // given
+        given(server.getPluginManager()).willReturn(pluginManager);
+        Event first = mock(Event.class);
+        Event second = mock(Event.class);
+
+        // when
+        bukkitService.callEvent(first);
+        bukkitService.callEvent(second);
+
+        // then
+        verify(server, times(1)).getPluginManager();
+        verify(pluginManager).callEvent(first);
+        verify(pluginManager).callEvent(second);
+    }
+
+    @Test
+    void shouldRefreshCachedPluginManagerOnReload() {
+        // given
+        PluginManager refreshedManager = mock(PluginManager.class);
+        given(server.getPluginManager()).willReturn(pluginManager, refreshedManager);
+        Event first = mock(Event.class);
+        Event second = mock(Event.class);
+
+        // when
+        bukkitService.callEvent(first);
+        bukkitService.reload(settings);
+        bukkitService.callEvent(second);
+
+        // then
+        verify(server, times(2)).getPluginManager();
+        verify(pluginManager).callEvent(first);
+        verify(refreshedManager).callEvent(second);
+    }
+
+    @Test
+    void shouldUseCachedServerForPlayerLookups() {
+        // given
+        Player player = mock(Player.class);
+        OfflinePlayer offlinePlayer = mock(OfflinePlayer.class);
+        given(server.getPlayerExact("Name")).willReturn(player);
+        given(server.getOfflinePlayer("Name")).willReturn(offlinePlayer);
+
+        // when / then
+        assertThat(bukkitService.getPlayerExact("Name"), equalTo(player));
+        assertThat(bukkitService.getOfflinePlayer("Name"), equalTo(offlinePlayer));
+        verifyNoInteractions(authMe);
     }
 }
