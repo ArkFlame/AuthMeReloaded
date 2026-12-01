@@ -16,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -68,6 +69,16 @@ class ListenerServiceTest {
             given(playerCache.isAuthenticated(player.getName())).willReturn(true);
         }
         assertThat(listenerService.shouldCancelEvent(playerEvent), equalTo(false));
+    }
+
+    @ParameterizedTest(name = "name={0}")
+    @NullAndEmptySource
+    void shouldNotCancelEventForPlayerWithoutName(String name) {
+        Player player = mockPlayerWithName(name);
+
+        assertThat(listenerService.shouldCancelEvent(player), equalTo(false));
+
+        verifyNoInteractions(playerCache, dataSource, validationService);
     }
 
     private static Stream<Arguments> nonCancellableEvents() {

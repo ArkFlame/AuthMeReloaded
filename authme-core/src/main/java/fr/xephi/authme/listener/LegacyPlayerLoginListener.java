@@ -24,6 +24,9 @@ public class LegacyPlayerLoginListener implements Listener {
     @EventHandler(priority = EventPriority.LOW)
     public void onPlayerLogin(PlayerLoginEvent event) {
         final String name = event.getPlayer().getName();
+        if (name == null || name.isEmpty()) {
+            return;
+        }
 
         try {
             onJoinVerifier.checkSingleSession(name);

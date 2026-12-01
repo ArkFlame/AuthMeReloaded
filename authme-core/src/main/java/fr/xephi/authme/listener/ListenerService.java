@@ -75,6 +75,10 @@ public class ListenerService implements SettingsDependent {
             return false;
         }
         String name = player.getName();
+        // A nameless player cannot be looked up in the cache or the data source (both key by name).
+        if (name == null || name.isEmpty()) {
+            return false;
+        }
         // Authenticated players never have their event canceled: return before any further lookups
         if (playerCache.isAuthenticated(name)) {
             return false;
