@@ -62,10 +62,13 @@ public class SendMailSsl {
      * @throws EmailException if the mail is invalid
      */
     public HtmlEmail initializeMail(String emailAddress) throws EmailException {
+        String account = settings.getProperty(EmailSettings.MAIL_ACCOUNT);
+        String password = settings.getProperty(EmailSettings.MAIL_PASSWORD);
+        if (StringUtils.isBlank(account) || StringUtils.isBlank(password)) {
+            throw new EmailException("Mail account or password is blank");
+        }
         String mailAddress = settings.getProperty(EmailSettings.MAIL_ADDRESS);
-        String senderMail = StringUtils.isBlank(mailAddress)
-            ? settings.getProperty(EmailSettings.MAIL_ACCOUNT)
-            : mailAddress;
+        String senderMail = StringUtils.isBlank(mailAddress) ? account : mailAddress;
 
         String senderNameSetting = settings.getProperty(EmailSettings.MAIL_SENDER_NAME);
         String senderName = StringUtils.isBlank(senderNameSetting)
@@ -80,8 +83,7 @@ public class SendMailSsl {
         email.addTo(emailAddress);
         email.setFrom(senderMail, senderName);
         email.setSubject(settings.getProperty(EmailSettings.RECOVERY_MAIL_SUBJECT));
-        email.setAuthentication(settings.getProperty(EmailSettings.MAIL_ACCOUNT),
-            settings.getProperty(EmailSettings.MAIL_PASSWORD));
+        email.setAuthentication(account, password);
         email.setDebug(settings.getProperty(PluginSettings.LOG_LEVEL).includes(LogLevel.DEBUG));
         // Set before the session is obtained (the OAuth2 path reads its properties below).
         email.setSocketConnectionTimeout(MAIL_CONNECTION_TIMEOUT_MS);
@@ -103,6 +105,11 @@ public class SendMailSsl {
         ClassLoader previousLoader = thread.getContextClassLoader();
         thread.setContextClassLoader(SendMailSsl.class.getClassLoader());
         try {
+            String recipients = String.valueOf(email.getToAddresses());
+            if (thread.isInterrupted()) {
+                logger.warning("Mail to " + recipients + " was not sent: the sending thread is interrupted");
+                return false;
+            }
             try {
                 email.setHtmlMsg(content);
                 email.setTextMsg(content);
@@ -114,7 +121,11 @@ public class SendMailSsl {
                 email.send();
                 return true;
             } catch (EmailException e) {
-                logger.logException("Failed to send a mail to " + email.getToAddresses() + ":", e);
+                logger.logException("Failed to send a mail to " + recipients
+                    + (thread.isInterrupted() ? " (the sending thread was interrupted)" : "") + ":", e);
+                return false;
+            } catch (RuntimeException e) {
+                logger.logException("Unexpected failure while sending a mail to " + recipients + ":", e);
                 return false;
             }
         } finally {

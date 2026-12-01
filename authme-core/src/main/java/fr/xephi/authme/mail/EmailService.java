@@ -49,6 +49,11 @@ public class EmailService {
      * @return true if email could be sent, false otherwise
      */
     public boolean sendPasswordMail(String name, String mailAddress, String newPass) {
+        String template = settings.getPasswordEmailMessage();
+        if (template == null) {
+            logger.warning("Cannot send password email: the message template is missing");
+            return false;
+        }
         HtmlEmail email = initializeCheckedMail(mailAddress,
             "Cannot perform email registration: not all email settings are complete",
             "Failed to create email with the given settings:");
@@ -56,7 +61,7 @@ public class EmailService {
             return false;
         }
 
-        String mailText = replaceTags(settings.getPasswordEmailMessage(), name, "<generatedpass />", newPass);
+        String mailText = replaceTags(template, name, "<generatedpass />", newPass);
         // Generate an image?
         File file = null;
         if (settings.getProperty(EmailSettings.PASSWORD_AS_IMAGE)) {
@@ -68,7 +73,7 @@ public class EmailService {
                 file = generated;
                 String tag = email.embed(new FileDataSource(file), file.getName());
                 mailText = mailText.replace("<image />", "<img src=\"cid:" + tag + "\">");
-            } catch (IOException | EmailException e) {
+            } catch (IOException | EmailException | RuntimeException e) {
                 logger.logException(
                     "Unable to send new password as image for email " + mailAddress + ":", e);
             }
@@ -142,6 +147,10 @@ public class EmailService {
     /** Replaces the code tags in the template and sends the given mail. */
     private boolean sendCodeMail(HtmlEmail mail, String name, String code, String codeTag,
                                  String validityTag, int validFor, String template) {
+        if (template == null) {
+            logger.warning("Cannot send email: the message template is missing");
+            return false;
+        }
         return sendMailSsl.sendEmail(
             replaceTags(template, name, codeTag, code, validityTag, String.valueOf(validFor)), mail);
     }
@@ -163,18 +172,65 @@ public class EmailService {
     }
 
     /**
-     * Replaces the common tags and then each tag/value pair (in the given order).
-     * All substituted values are HTML-escaped: names, passwords and codes are
-     * user-controlled and must not be able to inject markup into the mail body.
+     * Renders the immutable template in one pass: every substituted value is escaped only on its
+     * first occurrence and the template is copied once instead of once per tag. Names, passwords
+     * and codes are user-controlled and must not be able to inject markup into the mail body.
      */
     private String replaceTags(String mailText, String name, String... tagValuePairs) {
-        String text = mailText
-            .replace("<playername />", escapeHtml(name))
-            .replace("<servername />", escapeHtml(settings.getProperty(PluginSettings.SERVER_NAME)));
-        for (int i = 0; i < tagValuePairs.length; i += 2) {
-            text = text.replace(tagValuePairs[i], escapeHtml(tagValuePairs[i + 1]));
+        StringBuilder result = new StringBuilder(mailText.length());
+        String escapedName = null;
+        String escapedServer = null;
+        String[] escapedValues = new String[tagValuePairs.length];
+        int index = 0;
+        while (index < mailText.length()) {
+            int start = mailText.indexOf('<', index);
+            if (start < 0) {
+                result.append(mailText, index, mailText.length());
+                break;
+            }
+            result.append(mailText, index, start);
+            int end = mailText.indexOf('>', start);
+            if (end < 0) {
+                result.append(mailText, start, mailText.length());
+                break;
+            }
+            ++end;
+            String value = null;
+            if (isTag(mailText, start, end, "<playername />")) {
+                if (escapedName == null) {
+                    escapedName = escapeHtml(name);
+                }
+                value = escapedName;
+            } else if (isTag(mailText, start, end, "<servername />")) {
+                if (escapedServer == null) {
+                    escapedServer = escapeHtml(settings.getProperty(PluginSettings.SERVER_NAME));
+                }
+                value = escapedServer;
+            } else {
+                for (int i = 0; i < tagValuePairs.length; i += 2) {
+                    if (isTag(mailText, start, end, tagValuePairs[i])) {
+                        if (escapedValues[i + 1] == null) {
+                            escapedValues[i + 1] = escapeHtml(tagValuePairs[i + 1]);
+                        }
+                        value = escapedValues[i + 1];
+                        break;
+                    }
+                }
+            }
+            if (value == null) {
+                // Unknown markup is copied verbatim; keep scanning in case it contains a tag.
+                result.append('<');
+                index = start + 1;
+            } else {
+                result.append(value);
+                index = end;
+            }
         }
-        return text;
+        return result.toString();
+    }
+
+    private static boolean isTag(String text, int start, int end, String tag) {
+        return end - start == tag.length() && text.regionMatches(start, tag, 0, tag.length());
     }
 
     /** Escapes the characters that could introduce an HTML tag or entity. */

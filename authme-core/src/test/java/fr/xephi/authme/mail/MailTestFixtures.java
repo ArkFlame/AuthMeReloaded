@@ -55,7 +55,9 @@ final class MailTestFixtures {
                                       boolean asImage, String serverName) throws EmailException {
         given(settings.getPasswordEmailMessage()).willReturn(template);
         given(settings.getProperty(EmailSettings.PASSWORD_AS_IMAGE)).willReturn(asImage);
-        given(settings.getProperty(PluginSettings.SERVER_NAME)).willReturn(serverName);
+        if (template.contains("<servername />")) {
+            given(settings.getProperty(PluginSettings.SERVER_NAME)).willReturn(serverName);
+        }
         given(sendMailSsl.hasAllInformation()).willReturn(true);
         return mockInitializedEmail(sendMailSsl);
     }
@@ -75,6 +77,7 @@ final class MailTestFixtures {
         assertThat(email.getFromAddress().getAddress(), equalTo(expectedFrom));
         assertThat(email.getFromAddress().getPersonal(), equalTo(expectedSenderName));
         assertThat(email.getHostName(), equalTo("mail.example.com"));
+        assertThat(email.getCharsetName(), equalTo("UTF-8"));
     }
 
     /** Asserts the socket timeouts on both the email and its mail session. */
