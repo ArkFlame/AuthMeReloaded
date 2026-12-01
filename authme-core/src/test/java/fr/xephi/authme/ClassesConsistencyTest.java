@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.File;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
@@ -35,6 +36,10 @@ import java.util.stream.Collectors;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -120,6 +125,9 @@ class ClassesConsistencyTest {
         if (Collection.class.isAssignableFrom(field.getType()) || Map.class.isAssignableFrom(field.getType())) {
             // For collections/maps, need to check the actual type to ensure it's an unmodifiable implementation
             Object value = ReflectionTestUtils.getFieldValue(field, null);
+            if (value == null) {
+                return false;
+            }
             valueType = value.getClass();
         } else {
             valueType = field.getType();
@@ -169,6 +177,45 @@ class ClassesConsistencyTest {
     /**
      * @return the concrete class of the unmodifiable list as returned by {@link Collections#unmodifiableList(List)}.
      */
+    /** Regression checks for the shared reflection and class-scanning helpers used by this test. */
+    @Test
+    void shouldCacheClassScanPerRoot() {
+        String sources = TestHelper.SOURCES_FOLDER;
+        ClassCollector collector = new ClassCollector(sources, TestHelper.PROJECT_ROOT + "datasource");
+        List<Class<?>> first = collector.collectClasses();
+        List<Class<?>> second = new ClassCollector(sources, TestHelper.PROJECT_ROOT + "datasource").collectClasses();
+        assertSame(first, second, "Two collectors with the same root should share one scan");
+
+        ClassCollector.clearCache();
+        List<Class<?>> refreshed = collector.collectClasses();
+        assertNotSame(first, refreshed);
+        assertEquals(first, refreshed);
+    }
+
+    @Test
+    void shouldReadInheritedFieldsAndUnwrapInvocationErrors() {
+        assertThat(ReflectionTestUtils.getFieldValue(ChildFixture.class, new ChildFixture(), "inherited"),
+            equalTo("value"));
+
+        Method failing = ReflectionTestUtils.getMethod(FailingFixture.class, "failWithCause");
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+            () -> ReflectionTestUtils.invokeMethod(failing, null));
+        assertThat(error.getCause().getClass(), equalTo(IllegalArgumentException.class));
+    }
+
+    private static class FieldFixture {
+        private final String inherited = "value";
+    }
+
+    private static final class ChildFixture extends FieldFixture {
+    }
+
+    private static final class FailingFixture {
+        private static void failWithCause() {
+            throw new IllegalArgumentException("expected");
+        }
+    }
+
     private static Class<?> collectionsUnmodifiableList() {
         return Collections.unmodifiableList(new ArrayList<>()).getClass();
     }
