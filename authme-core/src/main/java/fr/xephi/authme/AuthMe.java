@@ -18,6 +18,7 @@ import fr.xephi.authme.platform.SchedulingAdapter;
 import fr.xephi.authme.security.crypts.Sha256;
 import fr.xephi.authme.service.BackupService;
 import fr.xephi.authme.service.BukkitService;
+import fr.xephi.authme.service.CancellableTask;
 import fr.xephi.authme.service.MigrationService;
 import fr.xephi.authme.service.bungeecord.BungeeReceiver;
 import fr.xephi.authme.service.yaml.YamlParseException;
@@ -48,8 +49,10 @@ import fr.xephi.authme.platform.TeleportAdapter;
 
 import java.io.File;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
+import java.util.Set;
 
 import static fr.xephi.authme.service.BukkitService.TICKS_PER_MINUTE;
 
@@ -77,6 +80,9 @@ public class AuthMe extends JavaPlugin {
     private Injector injector;
     private BackupService backupService;
     private ConsoleLogger logger;
+    private OnShutdownPlayerSaver shutdownPlayerSaver;
+    private CancellableTask cleanupTaskHandle;
+    private CancellableTask recallEmailTaskHandle;
 
     /**
      * Required by Bukkit: the plugin class loader instantiates the main class through a public no-args constructor.
@@ -133,43 +139,54 @@ public class AuthMe extends JavaPlugin {
      */
     @Override
     public void onEnable() {
-        // Load the plugin version data from the plugin description file
+        // A second enable must never start services, register listeners or schedule tasks twice.
+        if (injector != null) {
+            return;
+        }
+
+        readPluginVersion();
+        ConsoleLogger.initialize(getLogger(), new File(getDataFolder(), LOG_FILENAME));
+        logger = ConsoleLoggerFactory.get(AuthMe.class);
+
+        PlatformSelection platformSelection;
+        try {
+            platformSelection = loadPlatformAdapter();
+        } catch (Throwable th) {
+            logStartupFailure("Aborting initialization of AuthMe:", th);
+            stopOrUnload();
+            return;
+        }
+        if (!isStartupAllowed(platformSelection)) {
+            return;
+        }
+        if (initializeWithErrorHandling(platformSelection.adapter)) {
+            finishStartup();
+        }
+    }
+
+    /** Reads the version and build number from the plugin description. */
+    private void readPluginVersion() {
         String versionRaw = getDescription().getVersion();
         int versionSeparator = versionRaw.lastIndexOf("-");
         if (versionSeparator != -1) {
             pluginVersion = versionRaw.substring(0, versionSeparator);
             pluginBuildNumber = versionRaw.substring(versionSeparator + 1).replaceFirst("^b", "");
         }
+    }
 
-        // Set the Logger instance and log file path
-        ConsoleLogger.initialize(getLogger(), new File(getDataFolder(), LOG_FILENAME));
-        logger = ConsoleLoggerFactory.get(AuthMe.class);
-
-        PlatformSelection platformSelection = loadPlatformAdapter();
-        if (!isStartupAllowed(platformSelection)) {
-            return;
-        }
-        if (!initializeWithErrorHandling(platformSelection.adapter)) {
-            return;
-        }
-
-        // Show settings warnings
+    /** Runs the post-initialization phase: warnings, periodic tasks, backup, metrics and purge. */
+    private void finishStartup() {
         injector.getSingleton(SettingsWarner.class).logWarningsForMisconfigurations();
 
-        // Schedule clean up task
         CleanupTask cleanupTask = injector.getSingleton(CleanupTask.class);
-        bukkitService.runTaskTimerAsynchronously(cleanupTask, CLEANUP_INTERVAL, CLEANUP_INTERVAL);
+        cleanupTaskHandle = bukkitService.runTaskTimerAsynchronously(cleanupTask, CLEANUP_INTERVAL, CLEANUP_INTERVAL);
 
-        // Do a backup on start
         backupService.doBackup(BackupService.BackupCause.START);
-
-        // Set up Metrics
         OnStartupTasks.sendMetrics(this, settings);
 
-        // Successful message
-        logger.info(getPluginName() + " by " + getPluginAuthor() + " " + getPluginVersion() + " build n." + getPluginBuildNumber() + " successfully enabled!");
+        logger.info(getPluginName() + " by " + getPluginAuthor() + " " + getPluginVersion()
+            + " build n." + getPluginBuildNumber() + " successfully enabled!");
 
-        // Purge on start if enabled
         injector.getSingleton(PurgeService.class).runAutoPurge();
     }
 
@@ -201,23 +218,30 @@ public class AuthMe extends JavaPlugin {
         try {
             initialize(platformAdapter);
         } catch (Throwable th) {
-            YamlParseException yamlParseException = ExceptionUtils.findThrowableInCause(YamlParseException.class, th);
-            if (yamlParseException == null) {
-                logger.logException("Aborting initialization of AuthMe:", th);
-                Throwable root = th;
-                while (root.getCause() != null && root.getCause() != root) {
-                    root = root.getCause();
-                }
-                if (root != th) {
-                    logger.warning("Root cause: " + ExceptionUtils.formatException(root) + System.lineSeparator() + com.google.common.base.Throwables.getStackTraceAsString(root));
-                }
-            } else {
-                logger.logException("File '" + yamlParseException.getFile() + "' contains invalid YAML. Please run its contents through http://yamllint.com", yamlParseException);
-            }
+            logStartupFailure("Aborting initialization of AuthMe:", th);
             stopOrUnload();
             return false;
         }
         return true;
+    }
+
+    /** Reports a startup failure with its root cause (or YAML parse detail) without losing the original error. */
+    private void logStartupFailure(String message, Throwable th) {
+        YamlParseException yamlParseException = ExceptionUtils.findThrowableInCause(YamlParseException.class, th);
+        if (yamlParseException == null) {
+            logger.logException(message, th);
+            Throwable root = th;
+            while (root.getCause() != null && root.getCause() != root) {
+                root = root.getCause();
+            }
+            if (root != th) {
+                logger.warning("Root cause: " + ExceptionUtils.formatException(root) + System.lineSeparator()
+                    + com.google.common.base.Throwables.getStackTraceAsString(root));
+            }
+        } else {
+            logger.logException("File '" + yamlParseException.getFile()
+                + "' contains invalid YAML. Please run its contents through http://yamllint.com", yamlParseException);
+        }
     }
 
     /**
@@ -253,8 +277,7 @@ public class AuthMe extends JavaPlugin {
         registerEventListeners(injector);
 
         // Start Email recall task if needed
-        OnStartupTasks onStartupTasks = injector.newInstance(OnStartupTasks.class);
-        onStartupTasks.scheduleRecallEmailTask();
+        recallEmailTaskHandle = injector.newInstance(OnStartupTasks.class).scheduleRecallEmailTask();
     }
 
     /**
@@ -351,6 +374,9 @@ public class AuthMe extends JavaPlugin {
         commandHandler = injector.getSingleton(CommandHandler.class);
         backupService = injector.getSingleton(BackupService.class);
 
+        // Resolve the shutdown saver while all dependencies are live; no reflective lookup is needed on disable.
+        shutdownPlayerSaver = injector.createIfHasDependencies(OnShutdownPlayerSaver.class);
+
         // Trigger instantiation (class not used elsewhere)
         injector.getSingleton(BungeeReceiver.class);
 
@@ -366,7 +392,8 @@ public class AuthMe extends JavaPlugin {
     void registerEventListeners(Injector injector) {
         PluginManager pluginManager = getServer().getPluginManager();
         EventRegistrationAdapter eventRegistration = injector.getSingleton(EventRegistrationAdapter.class);
-        for (Class<? extends Listener> listenerClass : eventRegistration.getListeners()) {
+        Set<Class<? extends Listener>> listeners = new LinkedHashSet<>(eventRegistration.getListeners());
+        for (Class<? extends Listener> listenerClass : listeners) {
             pluginManager.registerEvents(injector.getSingleton(listenerClass), this);
         }
     }
@@ -375,8 +402,10 @@ public class AuthMe extends JavaPlugin {
      * Stops the server or disables the plugin, as defined in the configuration.
      */
     public void stopOrUnload() {
+        // onDisable clears the settings field; read the flag before disabling the plugin.
+        Settings currentSettings = settings;
         setEnabled(false);
-        if (settings == null || settings.getProperty(SecuritySettings.STOP_SERVER_ON_PROBLEM)) {
+        if (currentSettings == null || currentSettings.getProperty(SecuritySettings.STOP_SERVER_ON_PROBLEM)) {
             getLogger().warning("THE SERVER IS GOING TO SHUT DOWN AS DEFINED IN THE CONFIGURATION!");
             getServer().shutdown();
         }
@@ -384,34 +413,54 @@ public class AuthMe extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        // onDisable is also called when we prematurely abort, so any field may be null
-        try {
-            try {
-                OnShutdownPlayerSaver onShutdownPlayerSaver = injector == null
-                    ? null
-                    : injector.createIfHasDependencies(OnShutdownPlayerSaver.class);
-                if (onShutdownPlayerSaver != null) {
-                    onShutdownPlayerSaver.saveAllPlayers();
-                }
+        // onDisable also runs on premature aborts, so every field may be null. Release references first so
+        // no state survives the disable and a later enable always builds a fresh, complete set of services.
+        CancellableTask cleanupHandle = cleanupTaskHandle;
+        CancellableTask recallHandle = recallEmailTaskHandle;
+        OnShutdownPlayerSaver saver = shutdownPlayerSaver;
+        BackupService backup = backupService;
+        DataSource dataSource = database;
+        ConsoleLogger currentLogger = logger;
+        injector = null;
+        settings = null;
+        database = null;
+        bukkitService = null;
+        commandHandler = null;
+        backupService = null;
+        logger = null;
+        shutdownPlayerSaver = null;
+        cleanupTaskHandle = null;
+        recallEmailTaskHandle = null;
 
-                // Do backup on stop if enabled
-                if (backupService != null) {
-                    backupService.doBackup(BackupService.BackupCause.STOP);
+        try {
+            // Stop recurring work before saving and closing the data source.
+            if (cleanupHandle != null) {
+                cleanupHandle.cancel();
+            }
+            if (recallHandle != null) {
+                recallHandle.cancel();
+            }
+            try {
+                if (saver != null) {
+                    saver.saveAllPlayers();
+                }
+                if (backup != null) {
+                    backup.doBackup(BackupService.BackupCause.STOP);
                 }
             } finally {
                 // Wait for tasks and close data source, even if saving or the backup failed
-                new TaskCloser(this, database).run();
+                new TaskCloser(this, dataSource).run();
             }
 
-            // Disabled correctly
-            String disabledMessage = "AuthMe " + this.getDescription().getVersion() + " disabled!";
-            if (logger == null) {
+            String disabledMessage = "AuthMe " + getDescription().getVersion() + " disabled!";
+            if (currentLogger == null) {
                 getLogger().info(disabledMessage);
             } else {
-                logger.info(disabledMessage);
+                currentLogger.info(disabledMessage);
             }
         } finally {
-            ConsoleLogger.closeFileWriter();
+            AuthMeApi.clearInstance(this);
+            ConsoleLogger.clearReferences();
         }
     }
 

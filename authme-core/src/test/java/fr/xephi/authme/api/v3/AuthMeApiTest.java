@@ -89,6 +89,23 @@ class AuthMeApiTest {
     }
 
     @Test
+    void shouldClearOnlyTheSingletonOfTheDisabledPlugin() {
+        // given
+        AuthMe otherPlugin = mock(AuthMe.class);
+        AuthMeApi otherApi = mock(AuthMeApi.class);
+        ReflectionTestUtils.setField(AuthMeApi.class, otherApi, "plugin", otherPlugin);
+        ReflectionTestUtils.setField(AuthMeApi.class, null, "singleton", otherApi);
+
+        // when - a shutdown of a different plugin instance must not clear the active API
+        AuthMeApi.clearInstance(authMe);
+
+        // then
+        assertThat(AuthMeApi.getInstance(), sameInstance(otherApi));
+        AuthMeApi.clearInstance(otherPlugin);
+        assertThat(AuthMeApi.getInstance(), nullValue());
+    }
+
+    @Test
     void shouldReturnIfPlayerIsAuthenticated() {
         // given
         String name = "Bobby";

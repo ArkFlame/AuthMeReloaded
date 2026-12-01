@@ -8,6 +8,7 @@ import fr.xephi.authme.output.ConsoleFilter;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.output.Log4JFilter;
 import fr.xephi.authme.service.BukkitService;
+import fr.xephi.authme.service.CancellableTask;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
 import fr.xephi.authme.settings.properties.PluginSettings;
@@ -82,12 +83,14 @@ public class OnStartupTasks {
     /**
      * Starts a task that regularly reminds players without a defined email to set their email,
      * if enabled.
+     *
+     * @return the task handle, or null if the task was not scheduled
      */
-    public void scheduleRecallEmailTask() {
+    public CancellableTask scheduleRecallEmailTask() {
         if (!settings.getProperty(RECALL_PLAYERS)) {
-            return;
+            return null;
         }
-        bukkitService.runTaskTimerAsynchronously(this::sendRecallEmailReminders,
+        return bukkitService.runTaskTimerAsynchronously(this::sendRecallEmailReminders,
             1, (long) TICKS_PER_MINUTE * settings.getProperty(DELAY_RECALL));
     }
 

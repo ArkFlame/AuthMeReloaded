@@ -51,7 +51,10 @@ public final class ConsoleLogger {
 
     // Configurations
 
-    public static void initialize(Logger logger, File logFile) {
+    public static synchronized void initialize(Logger logger, File logFile) {
+        if (ConsoleLogger.logger != logger || ConsoleLogger.logFile != logFile) {
+            closeFileWriter();
+        }
         ConsoleLogger.logger = logger;
         ConsoleLogger.logFile = logFile;
     }
@@ -90,7 +93,10 @@ public final class ConsoleLogger {
 
     /** Log a WARN message. */
     public void warning(String message) {
-        logger.warning(message);
+        Logger currentLogger = logger;
+        if (currentLogger != null) {
+            currentLogger.warning(message);
+        }
         writeLog("[WARN] " + message);
     }
 
@@ -107,7 +113,10 @@ public final class ConsoleLogger {
 
     /** Log an INFO message. */
     public void info(String message) {
-        logger.info(message);
+        Logger currentLogger = logger;
+        if (currentLogger != null) {
+            currentLogger.info(message);
+        }
         writeLog("[INFO] " + message);
     }
 
@@ -118,7 +127,10 @@ public final class ConsoleLogger {
      */
     public void fine(String message) {
         if (logLevel.includes(LogLevel.FINE)) {
-            logger.info(message);
+            Logger currentLogger = logger;
+            if (currentLogger != null) {
+                currentLogger.info(message);
+            }
             writeLog("[FINE] " + message);
         }
     }
@@ -186,7 +198,10 @@ public final class ConsoleLogger {
 
     private void logAndWriteWithDebugPrefix(String message) {
         String debugMessage = "[DEBUG] " + message;
-        logger.info(debugMessage);
+        Logger currentLogger = logger;
+        if (currentLogger != null) {
+            currentLogger.info(debugMessage);
+        }
         writeLog(debugMessage);
     }
 
@@ -207,9 +222,22 @@ public final class ConsoleLogger {
             try {
                 writer.close();
             } catch (IOException e) {
-                logger.log(Level.SEVERE, "Failed to close resource", e);
+                Logger currentLogger = logger;
+                if (currentLogger != null) {
+                    currentLogger.log(Level.SEVERE, "Failed to close resource", e);
+                }
             }
         }
+    }
+
+    /**
+     * Releases the static logger, log file and file writer references on shutdown so a disabled plugin
+     * (and its class loader) is not retained by this class.
+     */
+    public static synchronized void clearReferences() {
+        closeFileWriter();
+        logger = null;
+        logFile = null;
     }
 
     /**
@@ -238,11 +266,14 @@ public final class ConsoleLogger {
      * Populates the {@link #fileWriter} field if it is null, handling any exceptions that might arise.
      */
     private static synchronized void initializeFileWriter() {
-        if (fileWriter == null) {
+        if (fileWriter == null && logFile != null) {
             try {
                 fileWriter = new OutputStreamWriter(new FileOutputStream(logFile, true), StandardCharsets.UTF_8);
             } catch (Exception e) {
-                logger.log(Level.SEVERE, "Failed to create writer to AuthMe log file", e);
+                Logger currentLogger = logger;
+                if (currentLogger != null) {
+                    currentLogger.log(Level.SEVERE, "Failed to create writer to AuthMe log file", e);
+                }
             }
         }
     }
