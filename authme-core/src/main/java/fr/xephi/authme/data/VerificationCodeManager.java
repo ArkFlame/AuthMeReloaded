@@ -152,7 +152,12 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
             if (hasEmail(emailResult)) {
                 String code = RandomStringUtils.generateNum(6); // 6 digits code
                 if (emailService.sendVerificationMail(name, emailResult.getValue(), code)) {
-                    verificationCodes.put(lowerName, code);
+                    synchronized (codeLock) {
+                        // unverify() may have run while the mail was in flight; never publish that code.
+                        if (pendingCodeGenerations.contains(lowerName)) {
+                            verificationCodes.put(lowerName, code);
+                        }
+                    }
                 }
             }
         } finally {
@@ -215,10 +220,12 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
         String key = normalize(name);
         // A logout must not leave a usable code or a pending generation behind: the player may
         // rejoin with the same name within the expiration window.
-        verifiedPlayers.remove(key);
-        pendingCodeGenerations.remove(key);
-        verificationCodes.remove(key);
-        failedAttempts.remove(key);
+        synchronized (codeLock) {
+            verifiedPlayers.remove(key);
+            pendingCodeGenerations.remove(key);
+            verificationCodes.remove(key);
+            failedAttempts.remove(key);
+        }
     }
 
     @Override

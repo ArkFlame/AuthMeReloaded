@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -37,6 +38,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -170,6 +172,71 @@ class LimboPersistenceWriteBehindTest {
         LimboPlayer lateLimbo = mock(LimboPlayer.class);
         persistence.saveLimboPlayer(latePlayer, lateLimbo);
         verify(handler, times(1)).saveLimboPlayer(latePlayer, lateLimbo);
+    }
+
+    @Test
+    void shouldPersistLatestSaveAfterReloadDropsTheQueuedSnapshot() throws InterruptedException {
+        Player blocker = mockPlayer(UUID.randomUUID());
+        Player player = mockPlayer(UUID.randomUUID());
+        LimboPlayer first = mock(LimboPlayer.class);
+        LimboPlayer latest = mock(LimboPlayer.class);
+        CountDownLatch writerBusy = new CountDownLatch(1);
+        CountDownLatch releaseWriter = new CountDownLatch(1);
+        CountDownLatch flushWriteSeen = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            writerBusy.countDown();
+            if (!releaseWriter.await(3, TimeUnit.SECONDS)) {
+                Thread.currentThread().interrupt();
+            }
+            return null;
+        }).when(handler).getLimboPlayer(blocker);
+        doAnswer(invocation -> {
+            flushWriteSeen.countDown();
+            return null;
+        }).when(handler).saveLimboPlayer(any(Player.class), any(LimboPlayer.class));
+
+        LimboPersistenceHandler reloadedHandler = mock(LimboPersistenceHandler.class);
+        given(settings.getProperty(LimboSettings.LIMBO_PERSISTENCE_TYPE))
+            .willReturn(LimboPersistenceType.INDIVIDUAL_FILES);
+        given(handlerFactory.newInstance(LimboPersistenceType.INDIVIDUAL_FILES.getImplementationClass()))
+            .willAnswer(invocation -> reloadedHandler);
+
+        // Keep the single writer busy so the write queued below is still pending when reload runs.
+        Thread blockingLoad = new Thread(() -> persistence.preload(blocker), "test-blocking-load");
+        blockingLoad.setDaemon(true);
+        blockingLoad.start();
+        assertThat(writerBusy.await(3, TimeUnit.SECONDS), is(true));
+
+        persistence.saveLimboPlayer(player, first);
+        Thread reloadedThread = Thread.currentThread();
+        Thread reloadInterrupter = new Thread(() -> {
+            try {
+                if (flushWriteSeen.await(3, TimeUnit.SECONDS)) {
+                    reloadedThread.interrupt();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "test-reload-interrupter");
+        reloadInterrupter.setDaemon(true);
+        reloadInterrupter.start();
+
+        // The interrupted barrier wait lets reload finish while the old write task is still queued.
+        persistence.reload(settings);
+        reloadInterrupter.join(3000);
+        Thread.interrupted();
+
+        Set<Player> writeScheduled = ReflectionTestUtils.getFieldValue(
+            LimboPersistence.class, persistence, "writeScheduled");
+        assertThat(writeScheduled.contains(player), is(false));
+
+        persistence.saveLimboPlayer(player, latest);
+        releaseWriter.countDown();
+        blockingLoad.join(3000);
+        persistence.flush();
+
+        verify(reloadedHandler, times(1)).saveLimboPlayer(player, latest);
+        verify(reloadedHandler, never()).saveLimboPlayer(player, first);
     }
 
     @Test

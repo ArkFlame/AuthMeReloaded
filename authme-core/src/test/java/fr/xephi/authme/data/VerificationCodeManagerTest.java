@@ -22,6 +22,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static fr.xephi.authme.data.ConcurrentTestSupport.runConcurrently;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
@@ -31,6 +34,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -333,6 +337,39 @@ class VerificationCodeManagerTest {
         assertThat(results.stream().filter(r -> r == VerificationCodeManager.Result.SUCCESS).count(), equalTo(1L));
         assertThat(results.stream().allMatch(r -> r == VerificationCodeManager.Result.SUCCESS
             || r == VerificationCodeManager.Result.CONSUMED), equalTo(true));
+    }
+
+    @Test
+    void shouldNotPublishCodeWhenUnverifyHappensDuringGeneration() throws InterruptedException {
+        CountDownLatch mailInFlight = new CountDownLatch(1);
+        CountDownLatch releaseMail = new CountDownLatch(1);
+        AtomicReference<String> sentCode = new AtomicReference<>();
+        given(dataSource.getEmail(PLAYER)).willReturn(DataSourceValueImpl.of(EMAIL));
+        doAnswer(invocation -> {
+            sentCode.set(invocation.getArgument(2));
+            mailInFlight.countDown();
+            if (!releaseMail.await(3, TimeUnit.SECONDS)) {
+                Thread.currentThread().interrupt();
+            }
+            return true;
+        }).when(emailService).sendVerificationMail(eq(PLAYER), eq(EMAIL), anyString());
+        VerificationCodeManager codeManager = createCodeManager();
+
+        codeManager.codeExistOrGenerateNew(PLAYER);
+        verify(bukkitService).runTaskAsynchronously(runnableCaptor.capture());
+        Thread generation = new Thread(runnableCaptor.getValue(), "test-code-generation");
+        generation.setDaemon(true);
+        generation.start();
+        assertThat(mailInFlight.await(3, TimeUnit.SECONDS), equalTo(true));
+
+        codeManager.unverify(PLAYER.toUpperCase(Locale.ROOT));
+        releaseMail.countDown();
+        generation.join(3000);
+
+        assertThat(generation.isAlive(), equalTo(false));
+        assertThat(codeManager.hasCode(PLAYER), equalTo(false));
+        assertThat(codeManager.checkCodeDetailed(PLAYER, sentCode.get()),
+            equalTo(VerificationCodeManager.Result.EXPIRED));
     }
 
     private VerificationCodeManager createManagerWithGeneratedCode() {
