@@ -1,6 +1,8 @@
 package fr.xephi.authme.service;
 
 import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.data.auth.PlayerAuth;
+import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.initialization.HasCleanup;
 import fr.xephi.authme.initialization.Reloadable;
@@ -46,6 +48,12 @@ public class PasswordRecoveryService implements Reloadable, HasCleanup {
 
     @Inject
     private RecoveryCodeService recoveryCodeService;
+
+    @Inject
+    private PlayerCache playerCache;
+
+    @Inject
+    private SessionService sessionService;
 
     @Inject
     private Messages messages;
@@ -115,8 +123,28 @@ public class PasswordRecoveryService implements Reloadable, HasCleanup {
             commonService.send(player, MessageKey.ERROR);
             return;
         }
+        applyPasswordChange(name, hashNew);
         commonService.send(player, MessageKey.RECOVERY_EMAIL_SENT_MESSAGE);
         emailCooldown.add(name.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Revokes the stored session and refreshes the cached auth after a password change was persisted.
+     * Call this only after the database write succeeded, so a failed update keeps the old session and
+     * cache intact. Re-reading the cache entry avoids mutating a stale instance a concurrent action
+     * may have replaced, and the methods used here are idempotent.
+     *
+     * @param name the player's name
+     * @param newHash the password hash that was persisted
+     */
+    public void applyPasswordChange(String name, HashedPassword newHash) {
+        String key = name.toLowerCase(Locale.ROOT);
+        PlayerAuth cachedAuth = playerCache.getAuth(key);
+        if (cachedAuth != null) {
+            cachedAuth.setPassword(newHash);
+            playerCache.updatePlayerIfPresent(cachedAuth);
+        }
+        sessionService.revokeSession(key);
     }
 
     /**

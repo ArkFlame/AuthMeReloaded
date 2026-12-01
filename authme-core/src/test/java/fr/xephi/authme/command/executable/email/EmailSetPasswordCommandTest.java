@@ -75,6 +75,7 @@ public class EmailSetPasswordCommandTest {
         // then
         verify(validationService).validatePassword("abc123", "Jerry");
         verify(dataSource).updatePassword("Jerry", hashedPassword);
+        verify(recoveryService).applyPasswordChange("Jerry", hashedPassword);
         verify(recoveryService).removeFromSuccessfulRecovery(player);
         verify(commonService).send(player, MessageKey.PASSWORD_CHANGED_SUCCESS);
     }
