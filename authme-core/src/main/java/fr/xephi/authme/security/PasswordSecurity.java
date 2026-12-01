@@ -49,8 +49,9 @@ public class PasswordSecurity implements Reloadable {
         PasswordEncryptionEvent event = new PasswordEncryptionEvent(method);
         pluginManager.callEvent(event);
         this.encryptionMethod = event.getMethod();
-        this.legacyAlgorithms = settings.getProperty(SecuritySettings.LEGACY_HASHES);
-        this.legacyEncryptionMethods = createLegacyEncryptionMethods(this.legacyAlgorithms);
+        Collection<HashAlgorithm> algorithms = settings.getProperty(SecuritySettings.LEGACY_HASHES);
+        this.legacyAlgorithms = algorithms;
+        this.legacyEncryptionMethods = createLegacyEncryptionMethods(algorithms);
     }
 
     /**
@@ -88,6 +89,9 @@ public class PasswordSecurity implements Reloadable {
      * @return True if the password matches, false otherwise
      */
     public boolean comparePassword(String password, HashedPassword hashedPassword, String playerName) {
+        if (password == null || hashedPassword == null || playerName == null) {
+            return false;
+        }
         String playerLowerCase = playerName.toLowerCase(Locale.ROOT);
         if (methodMatches(encryptionMethod, password, hashedPassword, playerLowerCase)) {
             return true;

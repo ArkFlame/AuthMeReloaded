@@ -119,6 +119,16 @@ class TotpAuthenticatorTest {
     }
 
     @Test
+    void shouldRejectNullInputsWithoutCallingAuthenticator() {
+        assertThat(totpAuthenticator.checkCode("foo", SECRET, null), equalTo(false));
+        assertThat(totpAuthenticator.checkCode("foo", null, Integer.toString(CODE)), equalTo(false));
+        assertThat(totpAuthenticator.checkCode(null, SECRET, Integer.toString(CODE)), equalTo(false));
+        assertThat(totpAuthenticator.isValidCode(SECRET, null), equalTo(false));
+        assertThat(totpAuthenticator.isValidCode(null, Integer.toString(CODE)), equalTo(false));
+        verifyNoInteractions(googleAuthenticator);
+    }
+
+    @Test
     void shouldVerifyCode() {
         String totpKey = "ASLO43KDF2J";
         PlayerAuth auth = PlayerAuth.builder()

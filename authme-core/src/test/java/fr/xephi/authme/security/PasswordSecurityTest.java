@@ -143,6 +143,15 @@ class PasswordSecurityTest {
         verify(method, never()).comparePassword(anyString(), any(HashedPassword.class), anyString());
     }
 
+    @Test
+    void shouldRejectNullPasswordInputs() {
+        HashedPassword password = new HashedPassword("$TEST$10$SOME_HASH");
+        assertThat(passwordSecurity.comparePassword(null, password, "bobby"), equalTo(false));
+        assertThat(passwordSecurity.comparePassword("secret", null, "bobby"), equalTo(false));
+        assertThat(passwordSecurity.comparePassword("secret", password, null), equalTo(false));
+        verify(method, never()).comparePassword(anyString(), any(HashedPassword.class), anyString());
+    }
+
     private void withAlgorithms(HashAlgorithm algorithm, HashAlgorithm... legacy) {
         given(settings.getProperty(SecuritySettings.PASSWORD_HASH)).willReturn(algorithm);
         given(settings.getProperty(SecuritySettings.LEGACY_HASHES)).willReturn(newHashSet(legacy));
