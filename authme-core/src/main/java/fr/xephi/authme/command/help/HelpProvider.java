@@ -18,7 +18,11 @@ import org.bukkit.command.CommandSender;
 import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import static fr.xephi.authme.command.help.HelpSection.DETAILED_DESCRIPTION;
 import static fr.xephi.authme.command.help.HelpSection.SHORT_DESCRIPTION;
@@ -47,6 +51,8 @@ public class HelpProvider implements Reloadable {
 
     /** Shortcut for setting all options. */
     public static final int ALL_OPTIONS = ~0;
+    /** Upper bound for cached help lines, so client-controlled locales cannot grow the cache without bound. */
+    private static final int HELP_CACHE_MAX_ENTRIES = 256;
 
     private final PermissionsManager permissionsManager;
     private final HelpMessagesService helpMessagesService;
@@ -54,6 +60,8 @@ public class HelpProvider implements Reloadable {
     private final BukkitCompatibilityAdapter compatibilityAdapter;
     /** int with bit flags set corresponding to the above constants for enabled sections; -1 if not yet computed. */
     private volatile int enabledSections = -1;
+    /** Immutable help lines for sender-independent output, invalidated only by {@link #reload()}. */
+    private final Map<HelpCacheKey, List<String>> helpLinesCache = new BoundedHelpCache();
 
     @Inject
     HelpProvider(PermissionsManager permissionsManager, HelpMessagesService helpMessagesService, Settings settings,
@@ -79,18 +87,28 @@ public class HelpProvider implements Reloadable {
         }
 
         options = filterDisabledSections(options);
-        List<String> lines = new ArrayList<>();
         if (options == 0) {
-            return lines;
+            return Collections.emptyList();
         }
         String language = PlayerLocaleResolver.resolveLanguage(settings, sender, compatibilityAdapter);
+        CommandDescription command = helpMessagesService.buildLocalizedDescription(matchedCommand, language);
+        List<String> correctLabels = filterCorrectLabels(command, result.getLabels());
+
+        // Permission output depends on the sender; everything else is stable until a reload.
+        boolean cacheable = sender == null || !hasFlag(SHOW_PERMISSIONS, options);
+        HelpCacheKey key = cacheable ? new HelpCacheKey(matchedCommand, correctLabels, options, language) : null;
+        if (key != null) {
+            List<String> cached = getCachedLines(key);
+            if (cached != null) {
+                return cached;
+            }
+        }
+
+        List<String> lines = new ArrayList<>();
         String header = helpMessagesService.getMessage(HelpMessage.HEADER, language);
         if (!header.isEmpty()) {
             lines.add(ChatColor.GOLD + header);
         }
-
-        CommandDescription command = helpMessagesService.buildLocalizedDescription(matchedCommand, language);
-        List<String> correctLabels = filterCorrectLabels(command, result.getLabels());
         if (hasFlag(SHOW_COMMAND, options)) {
             lines.add(ChatColor.GOLD + helpMessagesService.getMessage(HelpSection.COMMAND, language) + ": "
                 + CommandUtils.buildSyntax(command, correctLabels));
@@ -115,7 +133,21 @@ public class HelpProvider implements Reloadable {
         if (hasFlag(SHOW_CHILDREN, options)) {
             addChildrenInfo(command, correctLabels, lines, language);
         }
-        return lines;
+        return key == null ? lines : cacheLines(key, lines);
+    }
+
+    private List<String> getCachedLines(HelpCacheKey key) {
+        synchronized (helpLinesCache) {
+            return helpLinesCache.get(key);
+        }
+    }
+
+    private List<String> cacheLines(HelpCacheKey key, List<String> lines) {
+        List<String> immutableLines = Collections.unmodifiableList(new ArrayList<>(lines));
+        synchronized (helpLinesCache) {
+            helpLinesCache.put(key, immutableLines);
+        }
+        return immutableLines;
     }
 
     /**
@@ -126,14 +158,19 @@ public class HelpProvider implements Reloadable {
      * @param options output options
      */
     public void outputHelp(CommandSender sender, FoundCommandResult result, int options) {
-        buildHelpOutput(sender, result, options).forEach(sender::sendMessage);
+        for (String line : buildHelpOutput(sender, result, options)) {
+            sender.sendMessage(line);
+        }
     }
 
     @Override
     public void reload() {
         // We don't know about the reloading order of the classes, i.e. we cannot assume that HelpMessagesService
-        // has already been reloaded. So reset the enabledSections flags and redefine them first time needed.
+        // has already been reloaded. So reset the enabledSections flags and cached lines; both are rebuilt on demand.
         enabledSections = -1;
+        synchronized (helpLinesCache) {
+            helpLinesCache.clear();
+        }
     }
 
     /**
@@ -316,6 +353,49 @@ public class HelpProvider implements Reloadable {
             }
         }
         return correctLabels;
+    }
+
+    /** Key for help lines that do not depend on the sender's permissions. */
+    private static final class HelpCacheKey {
+        private final CommandDescription command;
+        private final List<String> labels;
+        private final int options;
+        private final String language;
+
+        HelpCacheKey(CommandDescription command, List<String> labels, int options, String language) {
+            this.command = command;
+            this.labels = Collections.unmodifiableList(new ArrayList<>(labels));
+            this.options = options;
+            this.language = language;
+        }
+
+        @Override
+        public boolean equals(Object object) {
+            if (this == object) {
+                return true;
+            }
+            if (!(object instanceof HelpCacheKey)) {
+                return false;
+            }
+            HelpCacheKey other = (HelpCacheKey) object;
+            return options == other.options && command == other.command
+                && Objects.equals(labels, other.labels) && Objects.equals(language, other.language);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(command, labels, options, language);
+        }
+    }
+
+    /** Access-ordered cache that evicts the oldest entry once the configured cap is exceeded. */
+    private static final class BoundedHelpCache extends LinkedHashMap<HelpCacheKey, List<String>> {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<HelpCacheKey, List<String>> eldest) {
+            return size() > HELP_CACHE_MAX_ENTRIES;
+        }
     }
 
 }
