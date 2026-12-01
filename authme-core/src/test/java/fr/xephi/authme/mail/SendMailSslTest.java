@@ -108,5 +108,19 @@ class SendMailSslTest {
         assertThat(mailProperties.getProperty("mail.smtp.auth.mechanisms"), equalTo("XOAUTH2"));
         assertThat(mailProperties.getProperty("mail.smtp.auth.plain.disable"), equalTo("true"));
         assertThat(mailProperties.getProperty(OAuth2SaslClientFactory.OAUTH_TOKEN_PROP), equalTo("oAuth2 token"));
+        assertThat(mailProperties.getProperty("mail.smtp.timeout"),
+            equalTo(String.valueOf(SendMailSsl.MAIL_SOCKET_TIMEOUT_MS)));
+        assertThat(mailProperties.getProperty("mail.smtp.connectiontimeout"),
+            equalTo(String.valueOf(SendMailSsl.MAIL_CONNECTION_TIMEOUT_MS)));
+    }
+
+    @Test
+    void shouldConfigureSmtpTimeouts() throws EmailException {
+        stubEmailSettings(465, "", "Admin", "Recover password", LogLevel.INFO);
+
+        HtmlEmail email = sendMailSsl.initializeMail("recipient@example.com");
+
+        assertThat(email.getSocketTimeout(), equalTo(SendMailSsl.MAIL_SOCKET_TIMEOUT_MS));
+        assertThat(email.getSocketConnectionTimeout(), equalTo(SendMailSsl.MAIL_CONNECTION_TIMEOUT_MS));
     }
 }

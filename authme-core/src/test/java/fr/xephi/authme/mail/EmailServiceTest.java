@@ -190,4 +190,22 @@ class EmailServiceTest {
                 false, false, "Hi John, your code is 1DEF77 for Server? I barely know her!")
         );
     }
+
+    @Test
+    void shouldEscapeHtmlInMailBody() throws EmailException {
+        given(settings.getPasswordEmailMessage()).willReturn("Hi <playername /> on <servername />: <generatedpass />");
+        given(settings.getProperty(EmailSettings.PASSWORD_AS_IMAGE)).willReturn(false);
+        given(settings.getProperty(PluginSettings.SERVER_NAME)).willReturn("A & B <Server>");
+        HtmlEmail email = mock(HtmlEmail.class);
+        given(sendMailSsl.hasAllInformation()).willReturn(true);
+        given(sendMailSsl.initializeMail(anyString())).willReturn(email);
+        given(sendMailSsl.sendEmail(anyString(), eq(email))).willReturn(true);
+
+        emailService.sendPasswordMail("<script>", "user@example.com", "p&<w>\"'");
+
+        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
+        verify(sendMailSsl).sendEmail(messageCaptor.capture(), eq(email));
+        assertThat(messageCaptor.getValue(),
+            equalTo("Hi &lt;script&gt; on A &amp; B &lt;Server&gt;: p&amp;&lt;w&gt;&quot;&#39;"));
+    }
 }
