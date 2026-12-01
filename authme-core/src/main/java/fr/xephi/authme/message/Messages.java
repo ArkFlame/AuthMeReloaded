@@ -81,7 +81,10 @@ public class Messages implements SettingsDependent {
      * @param replacements The replacements to apply for the tags
      */
     public void send(CommandSender sender, MessageKey key, String... replacements) {
-        runOnSenderThread(sender, () -> sendLines(sender, retrieveSingle(sender, key, replacements).split("\n")));
+        runOnSenderThread(sender, () -> {
+            String message = retrieveSingle(sender, key, replacements);
+            sendLines(sender, message.indexOf('\n') < 0 ? new String[]{message} : message.split("\n"));
+        });
     }
 
     /**
@@ -163,11 +166,33 @@ public class Messages implements SettingsDependent {
             : message;
         // All global tags start with '%': one guard avoids three replace passes for plain messages.
         if (message.indexOf('%') >= 0) {
-            formatted = formatted.replace(NEWLINE_TAG, "\n");
-            formatted = formatted.replace(USERNAME_TAG, name);
-            formatted = formatted.replace(DISPLAYNAME_TAG, displayName);
+            formatted = replaceLiteral(formatted, NEWLINE_TAG, "\n");
+            formatted = replaceLiteral(formatted, USERNAME_TAG, name);
+            formatted = replaceLiteral(formatted, DISPLAYNAME_TAG, displayName);
         }
         return formatted;
+    }
+
+    /**
+     * Replaces all literal occurrences of {@code target} with {@code replacement}, treating
+     * {@code replacement} as plain text (so {@code $} and backslashes have no special meaning).
+     * Unlike {@link String#replace(CharSequence, CharSequence)} this does not compile a
+     * {@link java.util.regex.Pattern} and returns the original instance when nothing matches.
+     */
+    private static String replaceLiteral(String text, String target, String replacement) {
+        int index = text.indexOf(target);
+        if (index < 0) {
+            return text;
+        }
+        StringBuilder builder = new StringBuilder(text.length() + replacement.length());
+        int last = 0;
+        while (index >= 0) {
+            builder.append(text, last, index).append(replacement);
+            last = index + target.length();
+            index = text.indexOf(target, last);
+        }
+        builder.append(text, last, text.length());
+        return builder.toString();
     }
 
     /**
@@ -206,7 +231,7 @@ public class Messages implements SettingsDependent {
         }
         if (message.indexOf('%') >= 0) {
             for (int i = 0; i < tags.length; ++i) {
-                message = message.replace(tags[i], replacements[i]);
+                message = replaceLiteral(message, tags[i], replacements[i]);
             }
         }
         return message;

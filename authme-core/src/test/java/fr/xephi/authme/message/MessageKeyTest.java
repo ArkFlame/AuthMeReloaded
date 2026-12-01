@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -30,5 +31,15 @@ class MessageKeyTest {
                     tag, matchesPattern("^%[a-z_]+$"));
             }
         }
+    }
+
+    @Test
+    void shouldReturnDefensiveCopyOfTags() {
+        String[] tags = MessageKey.INVALID_NAME_CHARACTERS.getTags();
+        assertThat(tags.length, equalTo(1));
+        String original = tags[0];
+        tags[0] = "mutated";
+
+        assertThat(MessageKey.INVALID_NAME_CHARACTERS.getTags()[0], equalTo(original));
     }
 }

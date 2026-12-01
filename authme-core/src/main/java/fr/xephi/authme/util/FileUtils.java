@@ -190,6 +190,7 @@ public final class FileUtils {
         String filename = "backup_" + Files.getNameWithoutExtension(file.getName())
             + "_" + createCurrentTimeString()
             + "." + Files.getFileExtension(file.getName());
-        return makePath(file.getParent(), filename);
+        String parent = file.getParent();
+        return parent == null ? filename : makePath(parent, filename);
     }
 }

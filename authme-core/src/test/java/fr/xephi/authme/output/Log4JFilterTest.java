@@ -46,6 +46,12 @@ class Log4JFilterTest {
         assertThat(log4JFilter.filter(null), equalTo(Result.NEUTRAL));
     }
 
+    @Test
+    void shouldFilterParameterizedStringMessage() {
+        assertThat(log4JFilter.filter(null, null, null, "{} issued server command: /login test test", "User"),
+            equalTo(Result.DENY));
+    }
+
     @ParameterizedTest(name = "String: {0}")
     @MethodSource("messagesAndResults")
     void shouldFilterStringMessage(String message, Result expected) {

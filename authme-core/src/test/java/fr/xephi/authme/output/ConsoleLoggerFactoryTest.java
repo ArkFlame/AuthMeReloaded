@@ -49,7 +49,7 @@ class ConsoleLoggerFactoryTest {
 
         assertThat(logger.getName(), equalTo("fr.xephi.authme.AuthMe"));
         assertThat(logger.getLogLevel(), equalTo(LogLevel.INFO));
-        assertThat(getConsoleLoggerMap().keySet(), contains("fr.xephi.authme.AuthMe"));
+        assertThat(getConsoleLoggerMap().keySet(), contains(AuthMe.class));
     }
 
     @Test
@@ -92,7 +92,7 @@ class ConsoleLoggerFactoryTest {
         assertThat(newLogger.getLogLevel(), equalTo(LogLevel.FINE));
     }
 
-    private static Map<String, ConsoleLogger> getConsoleLoggerMap() {
+    private static Map<Class<?>, ConsoleLogger> getConsoleLoggerMap() {
         return ReflectionTestUtils.getFieldValue(ConsoleLoggerFactory.class, null, "consoleLoggers");
     }
 }

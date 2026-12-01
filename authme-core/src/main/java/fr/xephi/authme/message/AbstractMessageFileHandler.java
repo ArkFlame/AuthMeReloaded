@@ -15,6 +15,7 @@ import javax.annotation.PostConstruct;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -229,16 +230,27 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
                     return config;
                 }
                 if (config == null) {
-                    if (unavailableLanguages.size() < MAX_CACHED_UNAVAILABLE) {
-                        unavailableLanguages.add(language);
+                    // Evict one entry when full so every queried locale is recorded and stays
+                    // bounded: a repeated miss must not redo the File.exists + classloader lookup.
+                    if (unavailableLanguages.size() >= MAX_CACHED_UNAVAILABLE) {
+                        Iterator<String> iterator = unavailableLanguages.iterator();
+                        if (iterator.hasNext()) {
+                            iterator.next();
+                            iterator.remove();
+                        }
                     }
+                    unavailableLanguages.add(language);
                     return null;
                 }
-                if (languageCache.size() < MAX_CACHED_LANGUAGES) {
-                    FileConfiguration existing = languageCache.putIfAbsent(language, config);
-                    return existing == null ? config : existing;
+                if (languageCache.size() >= MAX_CACHED_LANGUAGES) {
+                    Iterator<String> iterator = languageCache.keySet().iterator();
+                    if (iterator.hasNext()) {
+                        iterator.next();
+                        iterator.remove();
+                    }
                 }
-                return config;
+                FileConfiguration existing = languageCache.putIfAbsent(language, config);
+                return existing == null ? config : existing;
             }
         }
     }

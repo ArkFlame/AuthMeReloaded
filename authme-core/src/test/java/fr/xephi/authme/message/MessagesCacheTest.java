@@ -11,6 +11,8 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -25,6 +27,29 @@ class MessagesCacheTest {
 
     /** Key without tags, so no per-key replacement loop runs. */
     private static final MessageKey KEY = MessageKey.UNKNOWN_USER;
+
+    @Test
+    void shouldReplaceTagsLiterallyIncludingSpecialCharacters() {
+        Settings settings = settings(false, false);
+        MessagesFileHandler handler = mock(MessagesFileHandler.class);
+        given(handler.getMessage(anyString(), eq(null))).willReturn("%valid_chars|%valid_chars");
+        Messages messages = new Messages(handler, null, settings, null);
+
+        String replacement = "$1\\2%d";
+        assertThat(messages.retrieveSingle("Tester", MessageKey.INVALID_NAME_CHARACTERS, replacement),
+            equalTo(replacement + "|" + replacement));
+    }
+
+    @Test
+    void shouldReplaceRepeatedUsernameTagsLiterally() {
+        Settings settings = settings(false, false);
+        MessagesFileHandler handler = mock(MessagesFileHandler.class);
+        given(handler.getMessage(anyString(), eq(null))).willReturn("%username% said %username%");
+        Messages messages = new Messages(handler, null, settings, null);
+
+        assertThat(messages.retrieveSingle("$a\\b", MessageKey.UNKNOWN_USER),
+            equalTo("$a\\b said $a\\b"));
+    }
 
     @Test
     void shouldReadBothSettingsOnlyOnceForManyMessages() {

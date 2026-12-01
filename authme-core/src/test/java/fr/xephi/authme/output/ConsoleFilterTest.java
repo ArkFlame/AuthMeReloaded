@@ -1,9 +1,11 @@
 package fr.xephi.authme.output;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.stream.Stream;
 
@@ -45,5 +47,15 @@ class ConsoleFilterTest {
         } else {
             verify(record, never()).setMessage(REPLACED_COMMAND);
         }
+    }
+
+    @Test
+    void shouldRedactRecordWithParameters() {
+        LogRecord record = new LogRecord(Level.INFO, "{0} issued server command: /login test test");
+        record.setParameters(new Object[]{"User"});
+
+        filter.isLoggable(record);
+
+        assertThat(record.getMessage(), equalTo("User issued an AuthMe command"));
     }
 }

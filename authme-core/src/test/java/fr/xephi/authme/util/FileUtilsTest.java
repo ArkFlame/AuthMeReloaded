@@ -172,6 +172,13 @@ class FileUtilsTest {
         assertThat(backupFile, matchesPattern(folders + "backup_config_" + BACKUP_TIMESTAMP_PATTERN + "\\.yml"));
     }
 
+    @Test
+    void shouldCreateBackupFileForParentlessFile() {
+        String backupFile = FileUtils.createBackupFilePath(new File("config.yml"));
+
+        assertThat(backupFile, matchesPattern("backup_config_" + BACKUP_TIMESTAMP_PATTERN + "\\.yml"));
+    }
+
     private static void createFiles(File... files) throws IOException {
         for (File file : files) {
             boolean result = file.getParentFile().mkdirs() & file.createNewFile();

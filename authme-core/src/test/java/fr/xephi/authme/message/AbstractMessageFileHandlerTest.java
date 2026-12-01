@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -181,6 +182,31 @@ class AbstractMessageFileHandlerTest {
             assertThat(thread.isAlive(), is(false));
         }
         assertThat(loads.get(), equalTo(1));
+    }
+
+    @Test
+    void shouldReuseBoundedCacheForMissingLocales() {
+        AtomicInteger loads = new AtomicInteger();
+        ReflectionTestUtils.setField(AbstractMessageFileHandler.class, handler, "languageLoader",
+            (Function<String, FileConfiguration>) language -> {
+                loads.incrementAndGet();
+                return null;
+            });
+
+        for (int i = 0; i < 64; ++i) {
+            handler.getMessageIfExists("code", "missing" + i);
+        }
+        assertThat(loads.get(), equalTo(64));
+
+        // The 65th unknown locale must also be cached (one entry is evicted), so a repeat
+        // lookup does not repeat the File.exists + classloader scan.
+        handler.getMessageIfExists("code", "missing64");
+        handler.getMessageIfExists("code", "missing64");
+        assertThat(loads.get(), equalTo(65));
+
+        Set<?> unavailable = ReflectionTestUtils.getFieldValue(
+            AbstractMessageFileHandler.class, handler, "unavailableLanguages");
+        assertThat(unavailable.size(), is(64));
     }
 
     private void writeFile(String language, String content) throws IOException {
