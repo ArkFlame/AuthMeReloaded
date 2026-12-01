@@ -54,12 +54,12 @@ class BungeeProxyBridgeReliabilityTest {
         Map<String, AtomicInteger> autoLogins = state(bridge, "pendingAutoLogins");
         Set<String> premium = state(bridge, "pendingPremiumUsernames");
         Set<String> notified = state(bridge, "notifiedAuthServers");
-        Set<String> retries = state(bridge, "handshakeRetriesPending");
+        Map<String, AtomicInteger> retries = state(bridge, "handshakeRetriesPending");
         for (int i = 0; i < 300; ++i) {
             autoLogins.put("player" + i, new AtomicInteger());
             premium.add("player" + i);
             notified.add("server" + i);
-            retries.add("server" + i);
+            retries.put("server" + i, new AtomicInteger());
         }
 
         bridge.shutdown();
@@ -93,14 +93,14 @@ class BungeeProxyBridgeReliabilityTest {
     void shouldPruneStaleHandshakeStateOnReload() throws Exception {
         BungeeProxyBridge bridge = newBridge();
         Set<String> notified = state(bridge, "notifiedAuthServers");
-        Set<String> retries = state(bridge, "handshakeRetriesPending");
+        Map<String, AtomicInteger> retries = state(bridge, "handshakeRetriesPending");
         notified.add("removed");
-        retries.add("removed");
+        retries.put("removed", new AtomicInteger());
 
         bridge.reload(ProxyTestFixtures.configuration());
 
         assertFalse(notified.contains("removed"));
-        assertFalse(retries.contains("removed"));
+        assertFalse(retries.containsKey("removed"));
         bridge.shutdown();
     }
 

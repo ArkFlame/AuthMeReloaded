@@ -44,6 +44,7 @@ public final class BungeeProxyBridge implements Listener {
 
     private static final String PROXY_IDENTITY = "bungee";
     private static final int MAX_RETRIES = 3;
+    private static final int MAX_HANDSHAKE_RETRIES = 10;
     private static final int MAX_PENDING_AUTO_LOGINS = 256;
     private static final int MAX_TRACKED_AUTH_SERVERS = 256;
     private static final int MAX_PENDING_PREMIUM_USERS = 256;
@@ -59,7 +60,9 @@ public final class BungeeProxyBridge implements Listener {
     private final BungeeAuthenticationStore authenticationStore;
     private final Map<String, AtomicInteger> pendingAutoLogins = new ConcurrentHashMap<>();
     private final Set<String> notifiedAuthServers = ConcurrentHashMap.newKeySet();
-    private final Set<String> handshakeRetriesPending = ConcurrentHashMap.newKeySet();
+    // One owner per auth server: the value is the next background retry number for that owner.
+    private final Map<String, AtomicInteger> handshakeRetriesPending = new ConcurrentHashMap<>();
+    private final AtomicInteger handshakeGeneration = new AtomicInteger();
     private final PremiumNames premiumNames;
     // Players with a pending premium verification (ran /premium but not yet confirmed via reconnect)
     private volatile Set<String> pendingPremiumUsernames = ConcurrentHashMap.newKeySet();
@@ -100,6 +103,7 @@ public final class BungeeProxyBridge implements Listener {
         this.configuration = configuration;
         // Servers removed from the configuration must not keep handshake state alive forever.
         dropStaleHandshakeState();
+        cancelHandshakeRetries();
         premiumVerificationManager.refreshRegistration();
         // Auth servers added by /abreloadproxy need the startup handshake as well.
         broadcastProxyStartedHandshake();
@@ -176,7 +180,13 @@ public final class BungeeProxyBridge implements Listener {
         }
         Set<String> authServerNames = currentConfiguration.authServers();
         notifiedAuthServers.removeIf(name -> !authServerNames.contains(name));
-        handshakeRetriesPending.removeIf(name -> !authServerNames.contains(name));
+        handshakeRetriesPending.keySet().removeIf(name -> !authServerNames.contains(name));
+    }
+
+    /** Invalidates in-flight retries so a reload or shutdown cannot leave a handshaking task behind. */
+    private void cancelHandshakeRetries() {
+        handshakeGeneration.incrementAndGet();
+        handshakeRetriesPending.clear();
     }
 
     void broadcastProxyStartedHandshake() {
@@ -190,6 +200,7 @@ public final class BungeeProxyBridge implements Listener {
                 notified++;
             } else {
                 deferred++;
+                scheduleHandshakeRetry(server, server.getName(), new AtomicInteger(1));
             }
         }
         if (notified > 0 || deferred > 0) {
@@ -307,8 +318,9 @@ public final class BungeeProxyBridge implements Listener {
             return;
         }
         Server currentServer = player.getServer();
-        if (currentServer != null) {
-            sendProxyStartedHandshakeIfPending(currentServer.getInfo());
+        if (currentServer != null && !sendProxyStartedHandshakeIfPending(currentServer.getInfo())) {
+            ServerInfo serverInfo = currentServer.getInfo();
+            scheduleHandshakeRetry(serverInfo, serverInfo.getName(), new AtomicInteger(1));
         }
         BungeeProxyConfiguration currentConfiguration = configuration;
         if (!currentConfiguration.autoLoginEnabled() || currentServer == null) {
@@ -430,7 +442,7 @@ public final class BungeeProxyBridge implements Listener {
         pendingAutoLogins.clear();
         pendingPremiumUsernames.clear();
         notifiedAuthServers.clear();
-        handshakeRetriesPending.clear();
+        cancelHandshakeRetries();
         premiumVerificationManager.shutdown();
         retryScheduler.shutdownNow();
     }
@@ -451,10 +463,10 @@ public final class BungeeProxyBridge implements Listener {
         sendAutoLogin(normalizedName, currentConn.getInfo());
     }
 
-    /** @return true if a handshake was sent, false if it was deferred */
+    /** @return true if the handshake is handled (sent or already sent), false if it must be retried */
     private boolean sendProxyStartedHandshakeIfPending(ServerInfo server) {
         if (!configuration.isAuthServer(server)) {
-            return false;
+            return true;
         }
         String serverName = server.getName();
         if (notifiedAuthServers.size() >= MAX_TRACKED_AUTH_SERVERS && !notifiedAuthServers.contains(serverName)) {
@@ -462,7 +474,7 @@ public final class BungeeProxyBridge implements Listener {
             return false;
         }
         if (!notifiedAuthServers.add(serverName)) {
-            return false;
+            return true;
         }
         if (!server.getPlayers().isEmpty()) {
             server.sendData(AUTHME_CHANNEL, PROXY_STARTED_PAYLOAD, false);
@@ -472,12 +484,12 @@ public final class BungeeProxyBridge implements Listener {
         notifiedAuthServers.remove(serverName);
         logger.info("Deferred proxy.started handshake for '" + serverName
             + "' (no connected players yet); will retry on first player connection");
-        scheduleHandshakeRetry(server, serverName);
         return false;
     }
 
-    private void scheduleHandshakeRetry(ServerInfo server, String serverName) {
-        if (shutDown || !handshakeRetriesPending.add(serverName)) {
+    private void scheduleHandshakeRetry(ServerInfo server, String serverName, AtomicInteger retry) {
+        int generation = handshakeGeneration.get();
+        if (shutDown || handshakeRetriesPending.putIfAbsent(serverName, retry) != null) {
             return;
         }
         if (handshakeRetriesPending.size() > MAX_TRACKED_AUTH_SERVERS) {
@@ -486,13 +498,21 @@ public final class BungeeProxyBridge implements Listener {
             return;
         }
         retryScheduler.schedule(() -> {
-            if (shutDown) {
+            if (shutDown || handshakeGeneration.get() != generation
+                || handshakeRetriesPending.get(serverName) != retry) {
                 return;
             }
             handshakeRetriesPending.remove(serverName);
-            if (!notifiedAuthServers.contains(serverName)) {
-                sendProxyStartedHandshakeIfPending(server);
+            if (notifiedAuthServers.contains(serverName) || sendProxyStartedHandshakeIfPending(server)) {
+                return;
             }
+            int next = retry.get() + 1;
+            if (next > MAX_HANDSHAKE_RETRIES) {
+                logger.warning("Gave up sending proxy.started handshake to auth server '" + serverName
+                    + "' after " + MAX_HANDSHAKE_RETRIES + " retries; check that AuthMe is available there");
+                return;
+            }
+            scheduleHandshakeRetry(server, serverName, new AtomicInteger(next));
         }, 1, TimeUnit.SECONDS);
     }
 
