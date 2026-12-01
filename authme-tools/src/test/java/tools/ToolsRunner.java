@@ -49,18 +49,19 @@ public final class ToolsRunner {
         }
 
         System.out.println("Please enter the task to run:");
-        Scanner scanner = new Scanner(System.in);
-        if (!scanner.hasNextLine()) {
-            System.out.println("Unknown task");
-            return;
-        }
-        String inputTask = scanner.nextLine();
+        try (Scanner scanner = new Scanner(System.in)) {
+            if (!scanner.hasNextLine()) {
+                System.out.println("Unknown task");
+                return;
+            }
+            String inputTask = scanner.nextLine();
 
-        ToolTask task = tasks.get(inputTask);
-        if (task != null) {
-            task.execute(scanner);
-        } else {
-            System.out.println("Unknown task");
+            ToolTask task = tasks.get(inputTask);
+            if (task != null) {
+                task.execute(scanner);
+            } else {
+                System.out.println("Unknown task");
+            }
         }
     }
 
