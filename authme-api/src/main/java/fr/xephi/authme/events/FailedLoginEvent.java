@@ -3,7 +3,6 @@ package fr.xephi.authme.events;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 
-import java.util.Objects;
 
 /**
  * Event fired when a player enters a wrong password.
@@ -19,7 +18,7 @@ public class FailedLoginEvent extends CustomEvent {
      */
     public FailedLoginEvent(Player player, boolean isAsync) {
         super(isAsync);
-        this.player = Objects.requireNonNull(player, "player");
+        this.player = player;
     }
 
     /**
