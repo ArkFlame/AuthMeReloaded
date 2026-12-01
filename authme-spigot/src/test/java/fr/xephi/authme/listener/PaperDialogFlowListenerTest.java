@@ -61,6 +61,7 @@ import fr.xephi.authme.listener.PaperDialogFlowTestSupport.SkipDialogFixture;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.SESSION_ID;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.inlineMock;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.connectionSessions;
+import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.connectionsByUuid;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.invokeBlockingMethod;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.mockConnection;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.pendingResponses;
@@ -641,14 +642,20 @@ public class PaperDialogFlowListenerTest {
         PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
         setField(listener, "preJoinDialogService", preJoinDialogService);
 
+        UUID goneId = UUID.randomUUID();
         PlayerConfigurationConnection gone = mockConnection("Bobby");
+        given(gone.getProfile().getId()).willReturn(goneId);
         given(gone.isConnected()).willReturn(false);
         PlayerConfigurationConnection live = mockConnection("Bobby");
+        UUID liveId = UUID.randomUUID();
+        given(live.getProfile().getId()).willReturn(liveId);
         given(live.isConnected()).willReturn(true);
         CompletableFuture<String> goneFuture = new CompletableFuture<>();
         CompletableFuture<String> liveFuture = new CompletableFuture<>();
         connectionSessions(listener).put(gone, SESSION_ID);
         connectionSessions(listener).put(live, SESSION_ID + 1);
+        connectionsByUuid(listener).put(goneId, gone);
+        connectionsByUuid(listener).put(liveId, live);
         pendingResponses(listener, "pendingLoginResponses").put(SESSION_ID, goneFuture);
         pendingResponses(listener, "pendingLoginResponses").put(SESSION_ID + 1, liveFuture);
 
@@ -656,13 +663,15 @@ public class PaperDialogFlowListenerTest {
 
         try (var bukkit = mockStatic(Bukkit.class, withSettings().mockMaker(MockMakers.INLINE))) {
             listener.onPlayerConnectionClose(new PlayerConnectionCloseEvent(
-                UUID.randomUUID(), "Bobby", new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), 25565), false));
+                goneId, "Bobby", new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), 25565), false));
         }
 
         verify(preJoinDialogService).retireSession(SESSION_ID);
         verify(preJoinDialogService, never()).retireSession(SESSION_ID + 1);
         assertThat(connectionSessions(listener).containsKey(gone), is(false));
         assertThat(connectionSessions(listener).get(live), is(SESSION_ID + 1));
+        assertThat(connectionsByUuid(listener).containsKey(goneId), is(false));
+        assertThat(connectionsByUuid(listener).get(liveId), is(live));
         assertThat(pendingResponses(listener, "pendingLoginResponses").get(SESSION_ID + 1), is(liveFuture));
         assertThat("thread waiting on the closed connection must be released", goneFuture.isDone(), is(true));
         assertThat(liveFuture.isDone(), is(false));
