@@ -445,7 +445,8 @@ public class TeleportationService implements Reloadable {
             return false;
         }
         Boolean cached = preloadedAuthStatus.get(key);
-        return cached != null ? cached : dataSource.isAuthAvailable(playerName);
+        // The pre-login hook preloads the status; a miss must not block the server thread on JDBC.
+        return cached != null ? cached : dataSource.isAuthAvailableCached(playerName);
     }
 
     /**

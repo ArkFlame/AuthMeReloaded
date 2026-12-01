@@ -164,6 +164,12 @@ public class SQLite extends AbstractSqlDataSource {
 
         addUuidColumnsIfAbsent(md, st);
         ensureIndexes(md, st, null, logger);
+        // SQLite looks up emails with `email = ? COLLATE NOCASE`, which cannot use an index created with
+        // the default BINARY collation. Drop the legacy BINARY index and recreate it under a versioned
+        // NOCASE name: CREATE INDEX IF NOT EXISTS would otherwise keep the useless BINARY index.
+        st.executeUpdate("DROP INDEX IF EXISTS idx_" + tableName + "_" + col.EMAIL);
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_" + tableName + "_" + col.EMAIL + "_nocase ON "
+            + tableName + " (" + col.EMAIL + " COLLATE NOCASE)");
 
         // SQLite auth lookups use LOWER(name)=LOWER(?), which cannot use the UNIQUE index on the raw column.
         // CREATE INDEX IF NOT EXISTS keeps this expression index idempotent on every startup.

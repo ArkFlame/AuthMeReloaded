@@ -187,10 +187,33 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     }
 
     @Override
+    public boolean isAuthAvailableCached(String user) {
+        String key = normalize(user);
+        Optional<PlayerAuth> cached = cachedAuths.getIfPresent(key);
+        if (cached != null) {
+            return cached.isPresent();
+        }
+        // Cold cache: join and teleport code runs on the server thread, so answer from what is known
+        // and fill the entry on the reload executor instead of blocking on a JDBC round trip here.
+        prefetchAuth(key);
+        return false;
+    }
+
+    /** Loads the given cache key on the reload executor, if the pool accepts the task. */
+    private void prefetchAuth(String key) {
+        try {
+            executorService.execute(() -> cachedAuths.getUnchecked(key));
+        } catch (RejectedExecutionException e) {
+            // Pool shut down or saturated: the next synchronous lookup loads the entry itself.
+        }
+    }
+
+    @Override
     public HashedPassword getPassword(String user) {
         String key = normalize(user);
         Optional<PlayerAuth> auth = cachedAuths.getIfPresent(key);
-        return auth != null && auth.isPresent() ? auth.get().getPassword() : source.getPassword(key);
+        // A cached Optional.empty() is a known-absent user: do not query the source again.
+        return auth != null ? auth.map(PlayerAuth::getPassword).orElse(null) : source.getPassword(key);
     }
 
     @Override

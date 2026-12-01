@@ -190,7 +190,7 @@ class TeleportationServiceTest extends TeleportationServiceTestFixture {
         given(settings.getProperty(RegistrationSettings.FORCE)).willReturn(false);
         Player player = mock(Player.class);
         given(player.getName()).willReturn("Bobby");
-        given(dataSource.isAuthAvailable("Bobby")).willReturn(false);
+        given(dataSource.isAuthAvailableCached("Bobby")).willReturn(false);
 
         // when
         teleportationService.teleportOnJoin(player);
@@ -207,7 +207,7 @@ class TeleportationServiceTest extends TeleportationServiceTestFixture {
         given(settings.getProperty(RegistrationSettings.FORCE)).willReturn(false);
         Player player = mock(Player.class);
         given(player.getName()).willReturn("Bobby");
-        given(dataSource.isAuthAvailable("Bobby")).willReturn(false);
+        given(dataSource.isAuthAvailableCached("Bobby")).willReturn(false);
 
         // when
         Location result = teleportationService.prepareOnJoinSpawnLocation(player);

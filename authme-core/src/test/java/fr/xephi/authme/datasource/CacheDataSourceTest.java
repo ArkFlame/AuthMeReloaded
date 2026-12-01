@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static fr.xephi.authme.TestHelper.auth;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -18,9 +19,11 @@ import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -106,5 +109,29 @@ class CacheDataSourceTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void shouldNotQuerySourceForKnownAbsentPassword() {
+        when(source.getAuth("missing")).thenReturn(null);
+        assertThat(dataSource.getAuth("missing"), nullValue());
+        verify(source, times(1)).getAuth("missing");
+
+        assertThat(dataSource.getPassword("missing"), nullValue());
+
+        verify(source, times(0)).getPassword("missing");
+    }
+
+    @Test
+    void shouldAnswerCachedStatusWithoutLoadingOnCallerThread() throws Exception {
+        AtomicReference<String> lookupThread = new AtomicReference<>();
+        when(source.getAuth("playerone")).thenAnswer(invocation -> {
+            lookupThread.set(Thread.currentThread().getName());
+            return null;
+        });
+
+        assertThat(dataSource.isAuthAvailableCached("PlayerOne"), equalTo(false));
+        verify(source, timeout(5000)).getAuth("playerone");
+        assertThat(lookupThread.get(), startsWith("AuthMe-CacheLoader-"));
     }
 }
