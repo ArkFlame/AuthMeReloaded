@@ -8,10 +8,13 @@ import org.bukkit.entity.Player;
 public abstract class RegistrationParameters {
 
     private final Player player;
+    /** Single snapshot of the player's name, reused by every step of the registration. */
+    private final String playerName;
 
     /** Constructor. */
     public RegistrationParameters(Player player) {
         this.player = player;
+        this.playerName = player.getName();
     }
 
     public Player getPlayer() {
@@ -19,6 +22,6 @@ public abstract class RegistrationParameters {
     }
 
     public String getPlayerName() {
-        return player.getName();
+        return playerName;
     }
 }

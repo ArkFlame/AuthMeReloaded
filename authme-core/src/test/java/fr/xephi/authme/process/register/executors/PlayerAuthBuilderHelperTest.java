@@ -24,7 +24,8 @@ class PlayerAuthBuilderHelperTest {
         String email = "test@example.org";
 
         long before = System.currentTimeMillis();
-        PlayerAuth auth = PlayerAuthBuilderHelper.createPlayerAuth(player, hashedPassword, email);
+        PlayerAuth auth = PlayerAuthBuilderHelper.createPlayerAuth(
+            PasswordRegisterParams.of(player, "password", email), hashedPassword, email);
         long after = System.currentTimeMillis();
 
         assertThat(auth, hasAuthBasicData("noah", "Noah", email, null));

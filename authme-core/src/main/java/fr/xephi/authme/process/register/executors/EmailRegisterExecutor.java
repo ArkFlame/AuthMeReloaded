@@ -62,21 +62,27 @@ class EmailRegisterExecutor implements RegistrationExecutor<EmailRegisterParams>
         String password = RandomStringUtils.generate(commonService.getProperty(RECOVERY_PASSWORD_LENGTH));
         HashedPassword hashedPassword = passwordSecurity.computeHash(password, params.getPlayerName());
         params.setPassword(password);
-        return createPlayerAuth(params.getPlayer(), hashedPassword, params.getEmail());
+        return createPlayerAuth(params, hashedPassword, params.getEmail());
     }
 
     @Override
     public void executePostPersistAction(EmailRegisterParams params) {
         Player player = params.getPlayer();
-        boolean couldSendMail = emailService.sendPasswordMail(
-            player.getName(), params.getEmail(), params.getPassword());
+        String playerName = params.getPlayerName();
+        boolean couldSendMail;
+        try {
+            couldSendMail = emailService.sendPasswordMail(playerName, params.getEmail(), params.getPassword());
+        } catch (RuntimeException e) {
+            logger.logException("Could not send registration password mail to player '" + playerName + "':", e);
+            couldSendMail = false;
+        }
         if (couldSendMail) {
             syncProcessManager.processSyncEmailRegister(player);
         } else {
             // The account was already saved with a generated password the player never received.
             // Roll it back so a later attempt is not blocked by a name that cannot be used.
-            if (!dataSource.removeAuth(player.getName())) {
-                logger.warning("Could not roll back email registration for player '" + player.getName() + "'");
+            if (!dataSource.removeAuth(playerName)) {
+                logger.warning("Could not roll back email registration for player '" + playerName + "'");
             }
             commonService.send(player, MessageKey.EMAIL_SEND_FAILURE);
         }
