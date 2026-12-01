@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,6 +22,9 @@ import java.util.Locale;
 
 import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -118,10 +122,10 @@ class SetEmailCommandTest {
         String user = "Bobby";
         String email = "new-addr@example.org";
         given(validationService.validateEmail(email)).willReturn(true);
-        PlayerAuth auth = mock(PlayerAuth.class);
+        PlayerAuth auth = PlayerAuth.builder().name(user).email("old-addr@example.org").build();
         given(dataSource.getAuth(user.toLowerCase(Locale.ROOT))).willReturn(auth);
         given(validationService.isEmailFreeForRegistration(email, sender)).willReturn(true);
-        given(dataSource.updateEmail(auth)).willReturn(updateSuccessful);
+        given(dataSource.updateEmail(any(PlayerAuth.class))).willReturn(updateSuccessful);
         setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
 
         // when
@@ -132,9 +136,17 @@ class SetEmailCommandTest {
         verify(dataSource).getAuth(user.toLowerCase(Locale.ROOT));
         verify(validationService).isEmailFreeForRegistration(email, sender);
         verify(commandService).send(sender, expectedMessage);
-        verify(dataSource).updateEmail(auth);
+        ArgumentCaptor<PlayerAuth> updatedAuth = ArgumentCaptor.forClass(PlayerAuth.class);
+        verify(dataSource).updateEmail(updatedAuth.capture());
+        assertThat(updatedAuth.getValue().getNickname(), equalTo(user.toLowerCase(Locale.ROOT)));
+        assertThat(updatedAuth.getValue().getEmail(), equalTo(email));
         if (updateSuccessful) {
+            assertThat(auth.getEmail(), equalTo(email));
             verify(playerCache).updatePlayerIfPresent(auth);
+        } else {
+            // A failed write must not poison the cached auth with an email the database never stored
+            assertThat(auth.getEmail(), equalTo("old-addr@example.org"));
+            verifyNoInteractions(playerCache);
         }
         verifyNoMoreInteractions(dataSource);
     }

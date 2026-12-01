@@ -18,6 +18,7 @@ import fr.xephi.authme.security.totp.TotpAuthenticator.TotpGenerationResult;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
@@ -26,6 +27,7 @@ import java.util.Collections;
 import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -91,9 +93,34 @@ public class ConfirmTotpCommandTest {
         verify(totpAuthenticator).isValidCode(generatedTotpKey, totpCode);
         verify(generateTotpService).removeGenerateTotpKey(player);
         verify(dataSource).setTotpKey(PLAYER_NAME, generatedTotpKey);
-        verify(playerCache).updatePlayerIfPresent(auth);
+        ArgumentCaptor<PlayerAuth> cachedAuth = ArgumentCaptor.forClass(PlayerAuth.class);
+        verify(playerCache).updatePlayerIfPresent(cachedAuth.capture());
         verify(messages).send(player, MessageKey.TWO_FACTOR_ENABLE_SUCCESS);
-        assertThat(auth.getTotpKey(), equalTo(generatedTotpKey));
+        assertThat(cachedAuth.getValue().getTotpKey(), equalTo(generatedTotpKey));
+        assertThat(auth.getTotpKey(), nullValue());
+    }
+
+    @Test
+    public void shouldNotCacheTotpKeyWhenPersistFails() {
+        // given
+        Player player = mockPlayerWithName(PLAYER_NAME);
+        PlayerAuth auth = PlayerAuth.builder().name(PLAYER_NAME).build();
+        given(playerCache.getAuth(PLAYER_NAME)).willReturn(auth);
+        String generatedTotpKey = "totp-key";
+        given(generateTotpService.getGeneratedTotpKey(player))
+            .willReturn(new TotpGenerationResult(generatedTotpKey, "url-not-relevant"));
+        String totpCode = "954321";
+        given(totpAuthenticator.isValidCode(generatedTotpKey, totpCode)).willReturn(true);
+        given(dataSource.setTotpKey(PLAYER_NAME, generatedTotpKey)).willReturn(false);
+
+        // when
+        command.runCommand(player, Collections.singletonList(totpCode));
+
+        // then
+        assertThat(auth.getTotpKey(), nullValue());
+        verify(playerCache, never()).updatePlayerIfPresent(any(PlayerAuth.class));
+        verify(generateTotpService, never()).removeGenerateTotpKey(any(Player.class));
+        verify(messages).send(player, MessageKey.ERROR);
     }
 
     @Test

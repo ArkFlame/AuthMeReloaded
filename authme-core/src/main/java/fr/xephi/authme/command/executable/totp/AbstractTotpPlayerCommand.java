@@ -43,11 +43,37 @@ public abstract class AbstractTotpPlayerCommand extends PlayerCommand {
     protected final void applyTotpKeyUpdate(Player player, PlayerAuth auth, boolean databaseUpdated,
                                             String newTotpKey, MessageKey successMessage) {
         if (databaseUpdated) {
-            auth.setTotpKey(newTotpKey);
-            playerCache.updatePlayerIfPresent(auth);
+            playerCache.updatePlayerIfPresent(withTotpKey(auth, newTotpKey));
             messages.send(player, successMessage);
         } else {
             messages.send(player, MessageKey.ERROR);
         }
+    }
+
+    /**
+     * Returns a detached copy of the auth with the given TOTP key, so the cached instance is only
+     * replaced after the database write, never mutated in place.
+     */
+    private static PlayerAuth withTotpKey(PlayerAuth auth, String totpKey) {
+        return PlayerAuth.builder()
+            .name(auth.getNickname())
+            .realName(auth.getRealName())
+            .password(auth.getPassword())
+            .totpKey(totpKey)
+            .lastIp(auth.getLastIp())
+            .email(auth.getEmail())
+            .groupId(auth.getGroupId())
+            .lastLogin(auth.getLastLogin())
+            .registrationIp(auth.getRegistrationIp())
+            .registrationDate(auth.getRegistrationDate())
+            .locX(auth.getQuitLocX())
+            .locY(auth.getQuitLocY())
+            .locZ(auth.getQuitLocZ())
+            .locWorld(auth.getWorld())
+            .locYaw(auth.getYaw())
+            .locPitch(auth.getPitch())
+            .uuid(auth.getUuid())
+            .premiumUuid(auth.getPremiumUuid())
+            .build();
     }
 }
