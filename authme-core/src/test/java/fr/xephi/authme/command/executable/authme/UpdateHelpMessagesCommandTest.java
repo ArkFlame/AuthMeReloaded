@@ -15,8 +15,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -44,7 +44,7 @@ class UpdateHelpMessagesCommandTest {
         // given
         File updatedFile = new File("some/path/help_xx.yml");
         given(helpTranslationGenerator.updateHelpFile()).willReturn(updatedFile);
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.emptyList());
@@ -58,7 +58,7 @@ class UpdateHelpMessagesCommandTest {
     void shouldCatchAndReportException() throws IOException {
         // given
         given(helpTranslationGenerator.updateHelpFile()).willThrow(new IOException("Couldn't do the thing"));
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.emptyList());

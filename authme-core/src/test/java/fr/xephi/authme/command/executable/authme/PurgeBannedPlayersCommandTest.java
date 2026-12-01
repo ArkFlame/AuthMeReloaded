@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Collections;
 import java.util.Set;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static com.google.common.collect.Sets.newHashSet;
 import static org.hamcrest.Matchers.arrayContainingInAnyOrder;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,7 +43,7 @@ class PurgeBannedPlayersCommandTest {
         OfflinePlayer[] players = offlinePlayersWithNames(
             "bannedPlayer", "other_banned", "evilplayer", "Someone");
         given(bukkitService.getBannedPlayers()).willReturn(newHashSet(players));
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.emptyList());
@@ -62,7 +63,7 @@ class PurgeBannedPlayersCommandTest {
         given(unnamedPlayer.getName()).willReturn(null);
         Set<OfflinePlayer> players = newHashSet(namedPlayer, unnamedPlayer);
         given(bukkitService.getBannedPlayers()).willReturn(players);
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.emptyList());

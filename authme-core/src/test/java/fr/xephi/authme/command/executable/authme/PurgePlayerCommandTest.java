@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Locale;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
@@ -78,7 +79,7 @@ class PurgePlayerCommandTest {
     }
 
     private CommandSender executeCommand(String... args) {
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         setBukkitServiceToRunTaskAsynchronously(bukkitService);
         command.executeCommand(sender, asList(args));
         return sender;

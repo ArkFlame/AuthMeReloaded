@@ -9,12 +9,14 @@ import fr.xephi.authme.service.BukkitService;
 import org.bukkit.command.CommandSender;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 
 import java.util.Collections;
 
-import static org.mockito.Mockito.mock;
+import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.verify;
 
@@ -34,26 +36,18 @@ abstract class AbstractTotpAdminCommandTest {
     }
 
     @BeforeEach
-    void runTasksImmediately() {
-        fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
+    void configureBukkitService() {
+        runTasksImmediately(bukkitService);
     }
 
-    @Test
-    void shouldHandleUnknownUser() {
-        CommandSender sender = mock(CommandSender.class);
-        getCommand().executeCommand(sender, Collections.singletonList("user"));
+    @ParameterizedTest
+    @CsvSource({"user, user", "MiXeD, mixed"})
+    void shouldNormalizeNameForDatabaseLookup(String input, String expectedLookup) {
+        CommandSender sender = mockSender();
+        getCommand().executeCommand(sender, Collections.singletonList(input));
 
         verify(messages).send(sender, MessageKey.UNKNOWN_USER);
-        verify(dataSource, only()).getAuth("user");
-    }
-
-    @Test
-    void shouldNormalizeNameForDatabaseLookup() {
-        CommandSender sender = mock(CommandSender.class);
-        getCommand().executeCommand(sender, Collections.singletonList("MiXeD"));
-
-        verify(messages).send(sender, MessageKey.UNKNOWN_USER);
-        verify(dataSource, only()).getAuth("mixed");
+        verify(dataSource, only()).getAuth(expectedLookup);
     }
 
     /** @return the command under test */

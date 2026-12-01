@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -35,7 +36,7 @@ public class LogoutCommandTest {
     @Test
     public void shouldStopIfSenderIsNotAPlayer() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.emptyList());

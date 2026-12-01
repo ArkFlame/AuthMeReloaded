@@ -19,6 +19,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
+import static fr.xephi.authme.command.CommandTestFixtures.mockSenderWithName;
+import static fr.xephi.authme.command.CommandTestFixtures.stubOfflinePermission;
+import static fr.xephi.authme.command.CommandTestFixtures.stubPermission;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -55,9 +59,8 @@ class ForceLoginCommandTest {
         // given
         Player player = existingPlayer ? mockPlayer(false) : null;
         given(bukkitService.getPlayerExact(playerName)).willReturn(player);
-        given(permissionsManager.hasPermissionOffline(playerName, PlayerPermission.CAN_LOGIN_BE_FORCED))
-            .willReturn(true);
-        CommandSender sender = mock(CommandSender.class);
+        stubOfflinePermission(permissionsManager, playerName, PlayerPermission.CAN_LOGIN_BE_FORCED, true);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.singletonList(playerName));
@@ -74,8 +77,8 @@ class ForceLoginCommandTest {
         String playerName = "testTest";
         Player player = mockPlayer(true);
         given(bukkitService.getPlayerExact(playerName)).willReturn(player);
-        given(permissionsManager.hasPermission(player, PlayerPermission.CAN_LOGIN_BE_FORCED)).willReturn(false);
-        CommandSender sender = mock(CommandSender.class);
+        stubPermission(permissionsManager, player, PlayerPermission.CAN_LOGIN_BE_FORCED, false);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.singletonList(playerName));
@@ -92,8 +95,8 @@ class ForceLoginCommandTest {
         String playerName = "tester23";
         Player player = mockPlayer(true);
         given(bukkitService.getPlayerExact(playerName)).willReturn(player);
-        given(permissionsManager.hasPermission(player, PlayerPermission.CAN_LOGIN_BE_FORCED)).willReturn(true);
-        CommandSender sender = mock(CommandSender.class);
+        stubPermission(permissionsManager, player, PlayerPermission.CAN_LOGIN_BE_FORCED, true);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.singletonList(playerName));
@@ -110,9 +113,8 @@ class ForceLoginCommandTest {
         String senderName = "tester23";
         Player player = mockPlayer(true);
         given(bukkitService.getPlayerExact(senderName)).willReturn(player);
-        given(permissionsManager.hasPermission(player, PlayerPermission.CAN_LOGIN_BE_FORCED)).willReturn(true);
-        CommandSender sender = mock(CommandSender.class);
-        given(sender.getName()).willReturn(senderName);
+        stubPermission(permissionsManager, player, PlayerPermission.CAN_LOGIN_BE_FORCED, true);
+        CommandSender sender = mockSenderWithName(senderName);
 
         // when
         command.executeCommand(sender, Collections.emptyList());
@@ -128,10 +130,9 @@ class ForceLoginCommandTest {
         // given
         String playerName = "Connor";
         given(bukkitService.getPlayerExact(playerName)).willReturn(null);
-        given(permissionsManager.hasPermissionOffline(playerName, PlayerPermission.CAN_LOGIN_BE_FORCED))
-            .willReturn(true);
+        stubOfflinePermission(permissionsManager, playerName, PlayerPermission.CAN_LOGIN_BE_FORCED, true);
         given(preJoinDialogService.approvePreJoinForceLogin("connor")).willReturn(true);
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.singletonList(playerName));
@@ -147,9 +148,8 @@ class ForceLoginCommandTest {
         // given
         String playerName = "Connor";
         given(bukkitService.getPlayerExact(playerName)).willReturn(null);
-        given(permissionsManager.hasPermissionOffline(playerName, PlayerPermission.CAN_LOGIN_BE_FORCED))
-            .willReturn(false);
-        CommandSender sender = mock(CommandSender.class);
+        stubOfflinePermission(permissionsManager, playerName, PlayerPermission.CAN_LOGIN_BE_FORCED, false);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.singletonList(playerName));
@@ -164,10 +164,9 @@ class ForceLoginCommandTest {
         // given
         String playerName = "NotConnecting";
         given(bukkitService.getPlayerExact(playerName)).willReturn(null);
-        given(permissionsManager.hasPermissionOffline(playerName, PlayerPermission.CAN_LOGIN_BE_FORCED))
-            .willReturn(true);
+        stubOfflinePermission(permissionsManager, playerName, PlayerPermission.CAN_LOGIN_BE_FORCED, true);
         given(preJoinDialogService.approvePreJoinForceLogin("notconnecting")).willReturn(false);
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.singletonList(playerName));

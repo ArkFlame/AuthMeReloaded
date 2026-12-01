@@ -14,6 +14,7 @@ import org.mockito.Mock;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -38,7 +39,7 @@ public class EmailBaseCommandTest {
     @Test
     public void shouldDisplayHelp() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         FoundCommandResult result = mock(FoundCommandResult.class);
         given(commandMapper.mapPartsToCommand(eq(sender), anyList())).willReturn(result);
 

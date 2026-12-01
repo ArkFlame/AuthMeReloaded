@@ -14,8 +14,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -60,7 +60,7 @@ class ChangePasswordAdminCommandTest {
 
     private CommandSender executeWithPassword(ValidationResult result) {
         given(validationService.validatePassword(PASS, NAME)).willReturn(result);
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         command.executeCommand(sender, Arrays.asList(NAME, PASS));
         return sender;
     }

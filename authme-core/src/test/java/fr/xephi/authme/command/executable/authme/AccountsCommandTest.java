@@ -19,13 +19,14 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
+import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -47,8 +48,7 @@ class AccountsCommandTest {
     @Test
     void shouldGetAccountsOfCurrentUser() {
         // given
-        CommandSender sender = mock(org.bukkit.entity.Player.class);
-        given(sender.getName()).willReturn("Tester");
+        CommandSender sender = mockPlayerWithName("Tester");
         List<String> arguments = Collections.emptyList();
         given(dataSource.getAuth("tester")).willReturn(authWithIp("123.45.67.89"));
         given(dataSource.getAllAuthsByIp("123.45.67.89")).willReturn(Arrays.asList("Toaster", "Pester"));
@@ -67,7 +67,7 @@ class AccountsCommandTest {
     @Test
     void shouldShowUsageForConsoleWithoutArguments() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.emptyList());
@@ -81,7 +81,7 @@ class AccountsCommandTest {
     @ValueSource(booleans = {true, false})
     void shouldReturnUnknownUserForUnknownAccount(boolean authPresent) {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         List<String> arguments = Collections.singletonList("SomeUser");
         given(dataSource.getAuth("someuser")).willReturn(
             authPresent ? authWithIp("144.56.77.88") : null);
@@ -98,7 +98,7 @@ class AccountsCommandTest {
     @Test
     void shouldReturnSingleAccountMessage() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         List<String> arguments = Collections.singletonList("SomeUser");
         given(dataSource.getAuth("someuser")).willReturn(authWithIp("56.78.90.123"));
         given(dataSource.getAllAuthsByIp("56.78.90.123")).willReturn(Collections.singletonList("SomeUser"));
@@ -118,7 +118,7 @@ class AccountsCommandTest {
     @Test
     void shouldReturnIpUnknown() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         List<String> arguments = Collections.singletonList("123.45.67.89");
         given(dataSource.getAllAuthsByIp("123.45.67.89")).willReturn(Collections.emptyList());
         setBukkitServiceToRunTaskAsynchronously(bukkitService);
@@ -134,7 +134,7 @@ class AccountsCommandTest {
     @Test
     void shouldReturnSingleAccountForIpQuery() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         List<String> arguments = Collections.singletonList("24.24.48.48");
         given(dataSource.getAllAuthsByIp("24.24.48.48")).willReturn(Collections.singletonList("SomeUser"));
         setBukkitServiceToRunTaskAsynchronously(bukkitService);
@@ -150,7 +150,7 @@ class AccountsCommandTest {
     @Test
     void shouldReturnAccountListForIpQuery() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         List<String> arguments = Collections.singletonList("98.76.41.122");
         given(dataSource.getAllAuthsByIp("98.76.41.122")).willReturn(Arrays.asList("Tester", "Lester", "Taster"));
         setBukkitServiceToRunTaskAsynchronously(bukkitService);

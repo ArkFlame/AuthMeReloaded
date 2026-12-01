@@ -10,7 +10,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 
-import static org.mockito.Mockito.mock;
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -27,7 +27,7 @@ class BackupCommandTest {
 
     @Test
     void shouldStartBackup() {
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         command.executeCommand(sender, Collections.emptyList());
 

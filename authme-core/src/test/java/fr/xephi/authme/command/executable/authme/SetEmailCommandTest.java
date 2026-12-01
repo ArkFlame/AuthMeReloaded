@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Arrays;
 import java.util.Locale;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -50,7 +51,7 @@ class SetEmailCommandTest {
     @Mock
     private ValidationService validationService;
 
-    private final CommandSender sender = mock(CommandSender.class);
+    private final CommandSender sender = mockSender();
 
     @Test
     void shouldRejectInvalidMail() {

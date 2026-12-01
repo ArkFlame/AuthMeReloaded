@@ -11,9 +11,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.hamcrest.MockitoHamcrest.argThat;
 
@@ -38,7 +38,7 @@ class TotpViewStatusCommandTest extends AbstractTotpAdminCommandTest {
     }, nullValues = "NULL")
     void shouldInformForUserWithTotpStatus(String totpKey, String expectedMessage) {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         PlayerAuth auth = PlayerAuth.builder()
             .name("billy")
             .totpKey(totpKey)

@@ -18,8 +18,8 @@ import org.mockito.Mock;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -50,8 +50,7 @@ public class ShowEmailCommandTest {
     })
     public void shouldShowEmailMessage(boolean useEmailMasking, String email, String expectedEmail) {
         // given
-        Player sender = mock(Player.class);
-        given(sender.getName()).willReturn(USERNAME);
+        Player sender = mockPlayerWithName(USERNAME);
         given(playerCache.getAuth(USERNAME)).willReturn(newAuthWithEmail(email));
         given(commonService.getProperty(SecuritySettings.USE_EMAIL_MASKING)).willReturn(useEmailMasking);
 
@@ -65,8 +64,7 @@ public class ShowEmailCommandTest {
     @Test
     public void shouldReturnNoEmailMessage() {
         // given
-        Player sender = mock(Player.class);
-        given(sender.getName()).willReturn(USERNAME);
+        Player sender = mockPlayerWithName(USERNAME);
         given(playerCache.getAuth(USERNAME)).willReturn(PlayerAuth.builder().name(USERNAME).build());
 
         // when

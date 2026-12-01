@@ -1,5 +1,6 @@
 package fr.xephi.authme.command.executable.authme;
 
+import org.junit.jupiter.api.BeforeEach;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
@@ -18,6 +19,7 @@ import java.util.Collections;
 import java.util.Locale;
 import java.util.UUID;
 
+import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -31,9 +33,9 @@ class UuidCommandTest {
     @InjectMocks
     private UuidCommand command;
 
-    @org.junit.jupiter.api.BeforeEach
-    void runTasksImmediately() {
-        fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
+    @BeforeEach
+    void configureBukkitService() {
+        runTasksImmediately(bukkitService);
     }
 
     @Mock

@@ -28,6 +28,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -78,7 +79,7 @@ class ReloadCommandTest {
     @Test
     void shouldReload() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         given(settings.getProperty(DatabaseSettings.BACKEND)).willReturn(DataSourceType.MYSQL);
         given(dataSource.getType()).willReturn(DataSourceType.MYSQL);
         List<Reloadable> reloadables = Arrays.asList(
@@ -101,7 +102,7 @@ class ReloadCommandTest {
     @Test
     void shouldHandleReloadError() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         doThrow(IllegalStateException.class).when(reloadableStore).retrieveAllOfType();
         given(settings.getProperty(DatabaseSettings.BACKEND)).willReturn(DataSourceType.MYSQL);
         given(dataSource.getType()).willReturn(DataSourceType.MYSQL);
@@ -119,7 +120,7 @@ class ReloadCommandTest {
     @Test
     void shouldIssueWarningForChangedDataSourceSetting() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         given(settings.getProperty(DatabaseSettings.BACKEND)).willReturn(DataSourceType.MYSQL);
         given(dataSource.getType()).willReturn(DataSourceType.SQLITE);
         given(reloadableStore.retrieveAllOfType()).willReturn(Collections.emptyList());

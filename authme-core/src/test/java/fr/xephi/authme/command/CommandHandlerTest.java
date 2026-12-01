@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static fr.xephi.authme.command.FoundResultStatus.INCORRECT_ARGUMENTS;
 import static fr.xephi.authme.command.FoundResultStatus.SUCCESS;
 import static fr.xephi.authme.command.FoundResultStatus.UNKNOWN_LABEL;
@@ -71,7 +72,7 @@ class CommandHandlerTest {
             ExecutableCommand.class, TestLoginCommand.class, TestRegisterCommand.class, TestUnregisterCommand.class));
         setInjectorToMockExecutableCommandClasses();
 
-        sender = mock(CommandSender.class);
+        sender = mockSender();
         command = mock(CommandDescription.class);
         handler = new CommandHandler(commandFactory, commandMapper, permissionsManager, messages, helpProvider);
     }

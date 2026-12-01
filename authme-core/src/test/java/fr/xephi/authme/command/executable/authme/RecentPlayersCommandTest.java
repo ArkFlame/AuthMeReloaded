@@ -15,12 +15,12 @@ import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalToIgnoringCase;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.hamcrest.MockitoHamcrest.argThat;
 
@@ -54,7 +54,7 @@ class RecentPlayersCommandTest {
         doReturn(ZoneId.of("UTC")).when(command).getZoneId();
         given(dataSource.getRecentlyLoggedInPlayers()).willReturn(Arrays.asList(auth1, auth2));
 
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
 
         // when
@@ -80,7 +80,7 @@ class RecentPlayersCommandTest {
         doReturn(ZoneId.of("UTC")).when(command).getZoneId();
         given(dataSource.getRecentlyLoggedInPlayers()).willReturn(Arrays.asList(auth1, auth2));
 
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
 
         // when

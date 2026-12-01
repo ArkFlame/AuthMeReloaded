@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
@@ -106,7 +107,7 @@ class DataStatisticsTest {
     }
 
     private List<String> executeAndCaptureMessages() {
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         dataStatistics.execute(sender, Collections.emptyList());
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
         verify(sender, atLeastOnce()).sendMessage(captor.capture());
