@@ -132,8 +132,10 @@ public class SessionService implements Reloadable {
 
     @Override
     public void reload() {
-        this.isEnabled = service.getProperty(PluginSettings.SESSIONS_ENABLED);
-        this.sessionsTimeout = service.getProperty(PluginSettings.SESSIONS_TIMEOUT);
+        Boolean enabled = service.getProperty(PluginSettings.SESSIONS_ENABLED);
+        Integer timeout = service.getProperty(PluginSettings.SESSIONS_TIMEOUT);
+        this.isEnabled = enabled != null && enabled;
+        this.sessionsTimeout = timeout != null ? timeout : 0;
     }
 
     /** Possible outcomes of checking a player's stored session against their current login. */
