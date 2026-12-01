@@ -165,6 +165,23 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     }
 
     @Override
+    public boolean updateOnQuit(PlayerAuth auth) {
+        String key = normalize(auth.getNickname());
+        // One read gives the snapshot for the single conditional removal below. getAuth() would load
+        // a missing entry from the source, and a second read could miss a concurrent replacement.
+        Optional<PlayerAuth> cached = cachedAuths.getIfPresent(key);
+        // Sources without a batched implementation inherit the composed default; either way the
+        // delegate is entered once, so no per-column cache updates are layered on top of it.
+        boolean updated = source.updateOnQuit(auth);
+        if (updated) {
+            removeCachedUnlessSameInstance(key, cached, auth);
+        } else {
+            cachedAuths.invalidate(key);
+        }
+        return updated;
+    }
+
+    @Override
     public boolean updateSession(PlayerAuth auth) {
         return updateCacheOnSuccess(source.updateSession(auth), auth.getNickname(),
             key -> dropCachedEntryUnlessSameInstance(key, auth));
@@ -183,11 +200,20 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
      * leaving and the entry is invalidated right afterwards, and would keep serving the old value meanwhile.
      */
     private void dropCachedEntryUnlessSameInstance(String key, PlayerAuth written) {
-        Optional<PlayerAuth> cached = cachedAuths.getIfPresent(key);
-        // Conditional remove is atomic: a concurrent write of another auth cannot be erased by a stale read.
-        // Guava's compute* on a LoadingCache would invoke the loader and can leave a null load result behind.
+        removeCachedUnlessSameInstance(key, cachedAuths.getIfPresent(key), written);
+    }
+
+    /**
+     * Drops the entry only when the earlier snapshot holds a different auth than the one written.
+     * The stale snapshot is never written back, so a concurrent removal cannot be resurrected.
+     */
+    private void removeCachedUnlessSameInstance(String key, Optional<PlayerAuth> cached, PlayerAuth written) {
         if (cached != null && cached.isPresent() && cached.get() != written) {
-            cachedAuths.asMap().remove(key, cached);
+            // invalidate is atomic and never writes a value back: a player removed or replaced while
+            // the write was in flight cannot be resurrected from this stale snapshot. Avoid remove(key,
+            // value) here because PlayerAuth's value-based equals can match a different instance, and
+            // avoid compute* because Guava's loading cache can leave a null load result behind.
+            cachedAuths.invalidate(key);
         }
     }
 
