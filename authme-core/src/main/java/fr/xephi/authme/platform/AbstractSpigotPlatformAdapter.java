@@ -56,7 +56,8 @@ public abstract class AbstractSpigotPlatformAdapter implements PlatformAdapter {
     private static Method findMethod(Class<?> owner, String name) {
         try {
             return owner.getMethod(name);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            ReflectionFailureLogger.logOnce(owner.getName() + "#" + name, e);
             return null;
         }
     }
@@ -74,7 +75,8 @@ public abstract class AbstractSpigotPlatformAdapter implements PlatformAdapter {
             }
             String locale = result instanceof String ? (String) result : null;
             return locale != null && !locale.trim().isEmpty() ? Optional.of(locale) : Optional.empty();
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            ReflectionFailureLogger.logOnce("Player#getLocale / Player#spigot#getLocale", e);
             return Optional.empty();
         }
     }
@@ -84,7 +86,8 @@ public abstract class AbstractSpigotPlatformAdapter implements PlatformAdapter {
         try {
             String value = world.getGameRuleValue("spawnRadius");
             return value == null ? 0 : Math.max(0, Integer.parseInt(value));
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            ReflectionFailureLogger.logOnce("World#getGameRuleValue(spawnRadius)", e);
             return 0;
         }
     }
@@ -94,7 +97,8 @@ public abstract class AbstractSpigotPlatformAdapter implements PlatformAdapter {
         if (BLOCK_IS_PASSABLE_METHOD != null) {
             try {
                 return (Boolean) BLOCK_IS_PASSABLE_METHOD.invoke(block);
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                ReflectionFailureLogger.logOnce("Block#isPassable", e);
             }
         }
         return !block.getType().isSolid();
@@ -239,7 +243,8 @@ public abstract class AbstractSpigotPlatformAdapter implements PlatformAdapter {
         try {
             return Bukkit.getServer().spigot().getConfig()
                 .getBoolean("settings.bungeecord", false);
-        } catch (Exception | LinkageError ignored) {
+        } catch (Exception | LinkageError e) {
+            ReflectionFailureLogger.logOnce("Server#spigot#getConfig(settings.bungeecord)", e);
             return false;
         }
     }
