@@ -55,13 +55,20 @@ public class SQLite extends AbstractSqlDataSource {
         this.col = new Columns(settings);
         initSqlStrings("LOWER(" + col.NAME + ")=LOWER(?)");
 
+        boolean initialized = false;
         try {
             this.connect();
             this.setup();
             this.migrateIfNeeded();
+            initialized = true;
         } catch (Exception ex) {
             logger.logException("Error during SQLite initialization:", ex);
             throw ex;
+        } finally {
+            // A failed setup or migration must not leave the freshly opened connection behind.
+            if (!initialized) {
+                closeConnection();
+            }
         }
     }
 

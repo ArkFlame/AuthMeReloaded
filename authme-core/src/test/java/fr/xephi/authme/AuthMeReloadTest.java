@@ -50,10 +50,12 @@ import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
@@ -199,6 +201,19 @@ class AuthMeReloadTest {
         authMe.onDisable();
         assertFalse(SpawnLocationTracker.isEventCalled());
         assertFalse(ProcessSharedActions.isQuitting("Bobby"));
+    }
+
+    @Test
+    void shouldLogAndFallBackWhenServerVersionIsUnavailable() throws Exception {
+        Logger logger = TestHelper.setupLogger();
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "logger", ConsoleLoggerFactory.get(AuthMe.class));
+        given(server.getName()).willThrow(new IllegalStateException("server gone"));
+
+        String version = ReflectionTestUtils.invokeMethod(
+            ReflectionTestUtils.getMethod(AuthMe.class, "getServerNameVersionSafe"), authMe);
+
+        assertEquals("-", version);
+        verify(logger).warning(startsWith("Could not read server name and version:"));
     }
 
     @Test

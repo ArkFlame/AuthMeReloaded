@@ -362,6 +362,7 @@ public class AuthMe extends JavaPlugin {
                 // e.g. an adapter compiled for a newer Java than this server runs (the provider class is
                 // loaded inside hasNext() on newer JDKs): skip it and try the next registered adapter
                 ++skipped;
+                logRecoverableFailure("Skipping incompatible platform adapter:", e);
                 continue;
             }
             String compatibilityError = adapter.getCompatibilityError();
@@ -605,10 +606,24 @@ public class AuthMe extends JavaPlugin {
         return commandHandler.processCommand(sender, commandLabel, args);
     }
 
+    /**
+     * Logs a recoverable failure with context, using the plugin logger once one exists. The fallback
+     * keeps startup and shutdown paths from failing just because logging is not initialized yet.
+     */
+    private void logRecoverableFailure(String message, Throwable th) {
+        ConsoleLogger currentLogger = logger;
+        if (currentLogger != null) {
+            currentLogger.logException(message, th);
+        } else {
+            ConsoleLoggerFactory.get(AuthMe.class).logException(message, th);
+        }
+    }
+
     private String getServerNameVersionSafe() {
         try {
             return getServer().getName() + " v. " + getServer().getVersion();
-        } catch (Throwable ignore) {
+        } catch (Throwable th) {
+            logRecoverableFailure("Could not read server name and version:", th);
             return "-";
         }
     }
