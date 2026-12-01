@@ -11,7 +11,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static fr.xephi.authme.AuthMeMatchers.stringWithLength;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -66,6 +73,42 @@ class LoginCaptchaManagerTest {
         } else {
             // A failed check generates a new code
             assertThat(manager.getCaptchaCodeOrGenerateNew(name), not(equalTo(captchaCode)));
+        }
+    }
+
+    @Test
+    void shouldAcceptCodeOnlyOnceUnderConcurrentChecks() throws Exception {
+        // given
+        String name = "Miner";
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn(name);
+        LoginCaptchaManager manager = new LoginCaptchaManager(mockSettings(1, 8));
+        String captchaCode = manager.getCaptchaCodeOrGenerateNew(name);
+        int threadCount = 8;
+        CyclicBarrier ready = new CyclicBarrier(threadCount + 1);
+
+        // when
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        List<Future<Boolean>> results = new ArrayList<>(threadCount);
+        try {
+            for (int i = 0; i < threadCount; i++) {
+                results.add(executor.submit(() -> {
+                    ready.await();
+                    return manager.checkCode(player, captchaCode);
+                }));
+            }
+            ready.await();
+
+            // then
+            int accepted = 0;
+            for (Future<Boolean> result : results) {
+                if (result.get(5, TimeUnit.SECONDS)) {
+                    ++accepted;
+                }
+            }
+            assertThat(accepted, equalTo(1));
+        } finally {
+            executor.shutdownNow();
         }
     }
 

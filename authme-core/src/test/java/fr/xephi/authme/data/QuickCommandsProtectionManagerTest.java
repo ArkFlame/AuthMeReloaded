@@ -10,6 +10,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Locale;
+
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -65,5 +67,20 @@ class QuickCommandsProtectionManagerTest {
 
         // then
         assertThat(test, equalTo(false));
+    }
+
+    @Test
+    void shouldDenyCommandRegardlessOfNameCase() {
+        // given
+        String name = "TestName2";
+        Player player = mockPlayerWithName(name);
+        given(settings.getProperty(ProtectionSettings.QUICK_COMMANDS_DENIED_BEFORE_MILLISECONDS)).willReturn(5000);
+        given(permissionsManager.hasPermission(player, PlayerPermission.QUICK_COMMANDS_PROTECTION)).willReturn(true);
+        QuickCommandsProtectionManager qcpm = new QuickCommandsProtectionManager(settings, permissionsManager);
+        qcpm.processJoin(player);
+
+        // when / then
+        assertThat(qcpm.isAllowed(name.toLowerCase(Locale.ROOT)), equalTo(false));
+        assertThat(qcpm.isAllowed(name.toUpperCase(Locale.ROOT)), equalTo(false));
     }
 }
