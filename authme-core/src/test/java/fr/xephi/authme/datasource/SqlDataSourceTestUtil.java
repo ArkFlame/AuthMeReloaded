@@ -18,6 +18,7 @@ import java.util.Locale;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.atLeastOnce;
@@ -93,14 +94,10 @@ public final class SqlDataSourceTestUtil {
         return extensionsFactory;
     }
 
-    /** Closes a test resource without failing the test if it is already closed or closing fails. */
+    /** Closes a test resource, asserting that closing completes without an exception. */
     static void silentClose(AutoCloseable closeable) {
         if (closeable != null) {
-            try {
-                closeable.close();
-            } catch (Exception e) {
-                // silent
-            }
+            assertDoesNotThrow(closeable::close);
         }
     }
 

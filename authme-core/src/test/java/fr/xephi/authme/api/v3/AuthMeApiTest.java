@@ -89,6 +89,15 @@ class AuthMeApiTest {
     }
 
     @Test
+    void shouldReportApiAvailability() {
+        ReflectionTestUtils.setField(AuthMeApi.class, null, "singleton", api);
+        assertThat(AuthMeApi.isAvailable(), equalTo(true));
+
+        ReflectionTestUtils.setField(AuthMeApi.class, null, "singleton", null);
+        assertThat(AuthMeApi.isAvailable(), equalTo(false));
+    }
+
+    @Test
     void shouldClearOnlyTheSingletonOfTheDisabledPlugin() {
         // given
         AuthMe otherPlugin = mock(AuthMe.class);
@@ -434,9 +443,10 @@ class AuthMeApiTest {
             api.forceRegister(player, pass, autoLogin);
         }
 
-        // then
+        // then - build the expected value before recording matchers: its constructor calls a mock
+        ApiPasswordRegisterParams expected = ApiPasswordRegisterParams.of(player, pass, autoLogin);
         verify(management).performRegister(eq(RegistrationMethod.API_REGISTRATION),
-            argThat(hasEqualValuesOnAllFields(ApiPasswordRegisterParams.of(player, pass, autoLogin))));
+            argThat(hasEqualValuesOnAllFields(expected)));
     }
 
     @Test

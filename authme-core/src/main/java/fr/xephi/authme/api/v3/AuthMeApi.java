@@ -63,9 +63,20 @@ public class AuthMeApi {
      * Get the AuthMeApi object for AuthMe.
      *
      * @return The AuthMeApi object, or null if the AuthMe plugin is not enabled or not fully initialized yet
+     * @see #isAvailable()
      */
     public static AuthMeApi getInstance() {
         return singleton;
+    }
+
+    /**
+     * Returns whether the API is available, i.e. a fully initialized {@link AuthMeApi} instance exists.
+     * Plugins that cache {@link #getInstance()} should check this after a reload or shutdown.
+     *
+     * @return true if {@link #getInstance()} currently returns a non-null instance
+     */
+    public static boolean isAvailable() {
+        return singleton != null;
     }
 
     /**

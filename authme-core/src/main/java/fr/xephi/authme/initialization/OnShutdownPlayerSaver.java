@@ -68,7 +68,6 @@ public class OnShutdownPlayerSaver {
                         .name(name)
                         .realName(playerName)
                         .location(spawnLoader.getPlayerLocationOrSpawn(player)).build());
-                    // TODO: send an update when a messaging service will be implemented (QUITLOC)
                 }
             }
         } finally {

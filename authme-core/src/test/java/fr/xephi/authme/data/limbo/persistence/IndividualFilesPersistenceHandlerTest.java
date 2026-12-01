@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -104,7 +105,7 @@ class IndividualFilesPersistenceHandlerTest {
     }
 
     @Test
-    void shouldSavePlayerData() {
+    void shouldSavePlayerData() throws IOException {
         // given
         UUID uuid = UUID.nameUUIDFromBytes("New player".getBytes());
         Player player = mockPlayer(uuid);
@@ -120,7 +121,12 @@ class IndividualFilesPersistenceHandlerTest {
         // then
         File playerFile = new File(dataFolder, FileUtils.makePath("playerdata", uuid.toString(), "data.json"));
         assertThat(playerFile.exists(), equalTo(true));
-        // TODO ljacqu 20160711: Check contents of file
+        String contents = Files.readString(playerFile.toPath());
+        assertThat(contents, containsString("\"world\": \"player-world\""));
+        assertThat(contents, containsString("\"operator\": true"));
+        assertThat(contents, containsString("\"groupName\": \"primary-grp\""));
+        assertThat(contents, containsString("\"walk-speed\": 1.2"));
+        assertThat(contents, containsString("\"fly-speed\": 0.8"));
     }
 
     @Test
