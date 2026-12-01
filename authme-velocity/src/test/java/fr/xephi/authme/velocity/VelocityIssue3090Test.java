@@ -1,7 +1,5 @@
 package fr.xephi.authme.velocity;
 
-import com.google.common.io.ByteArrayDataInput;
-import com.google.common.io.ByteStreams;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.player.GameProfileRequestEvent;
 import com.velocitypowered.api.event.player.configuration.PlayerEnteredConfigurationEvent;
@@ -13,7 +11,6 @@ import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
 import com.velocitypowered.api.util.GameProfile;
 import com.velocitypowered.api.util.UuidUtils;
-import fr.xephi.authme.proxy.ProxyMessageSecurity;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.Logger;
@@ -47,13 +44,7 @@ class VelocityIssue3090Test {
     private static void assertPerformLoginCarriesPremiumUuid(ServerConnection connection) {
         ArgumentCaptor<byte[]> payload = ArgumentCaptor.forClass(byte[].class);
         verify(connection).sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), payload.capture());
-        ByteArrayDataInput input = ByteStreams.newDataInput(payload.getValue());
-        assertEquals("perform.login", input.readUTF());
-        assertEquals("alice", input.readUTF());
-        input.readLong();
-        assertEquals(PREMIUM_UUID.toString(), input.readUTF());
-        assertEquals(ProxyMessageSecurity.computeHmac("test-secret", "alice",
-            ProxyTestFixtures.timestamp(payload.getValue()), PREMIUM_UUID), input.readUTF());
+        ProxyTestFixtures.assertPerformLogin(payload.getValue(), "alice", "test-secret", PREMIUM_UUID);
     }
 
     private static final class Fixture {
