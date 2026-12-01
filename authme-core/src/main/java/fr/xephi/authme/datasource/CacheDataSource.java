@@ -127,6 +127,8 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     @Override
     public void reload() {
         source.reload();
+        // The backing store may have changed wholesale; cached auths must not outlive a reload.
+        cachedAuths.invalidateAll();
     }
 
     @Override
@@ -182,8 +184,10 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
      */
     private void dropCachedEntryUnlessSameInstance(String key, PlayerAuth written) {
         Optional<PlayerAuth> cached = cachedAuths.getIfPresent(key);
-        if (cached == null || !cached.isPresent() || cached.get() != written) {
-            cachedAuths.invalidate(key);
+        // Conditional remove is atomic: a concurrent write of another auth cannot be erased by a stale read.
+        // Guava's compute* on a LoadingCache would invoke the loader and can leave a null load result behind.
+        if (cached != null && cached.isPresent() && cached.get() != written) {
+            cachedAuths.asMap().remove(key, cached);
         }
     }
 

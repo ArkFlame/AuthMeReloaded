@@ -1,0 +1,106 @@
+package fr.xephi.authme.datasource;
+
+import fr.xephi.authme.data.auth.PlayerAuth;
+import fr.xephi.authme.data.auth.PlayerCache;
+import fr.xephi.authme.security.crypts.HashedPassword;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.anyOf;
+import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.sameInstance;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Focused tests for cache lookups and cross-thread visibility in {@link CacheDataSource}.
+ */
+class CacheDataSourceTest {
+
+    private DataSource source;
+    private CacheDataSource dataSource;
+
+    @BeforeEach
+    void setUp() {
+        source = mock(DataSource.class);
+        dataSource = new CacheDataSource(source, mock(PlayerCache.class));
+    }
+
+    @AfterEach
+    void tearDown() {
+        dataSource.closeConnection();
+    }
+
+    @Test
+    void shouldNotRepeatSourceLookupOnCacheHit() {
+        PlayerAuth stored = auth("playerone");
+        when(source.getAuth("playerone")).thenReturn(stored);
+
+        assertThat(dataSource.getAuth("PlayerOne"), sameInstance(stored));
+        assertThat(dataSource.getAuth("PLAYERONE"), sameInstance(stored));
+
+        verify(source, times(1)).getAuth("playerone");
+    }
+
+    @Test
+    void shouldInvalidateCachedAuthsOnReload() {
+        PlayerAuth oldAuth = auth("playerone");
+        PlayerAuth reloadedAuth = auth("playerone");
+        when(source.getAuth("playerone")).thenReturn(oldAuth, reloadedAuth);
+        assertThat(dataSource.getAuth("PlayerOne"), sameInstance(oldAuth));
+
+        dataSource.reload();
+
+        verify(source).reload();
+        assertThat(dataSource.getCachedAuths().getIfPresent("playerone"), nullValue());
+        assertThat(dataSource.getAuth("PLAYERONE"), sameInstance(reloadedAuth));
+    }
+
+    @Test
+    void shouldExposeOneOfTwoConcurrentAuthUpdates() throws Exception {
+        PlayerAuth first = auth("playerone");
+        PlayerAuth second = auth("playerone");
+        when(source.updatePremiumUuid(any(PlayerAuth.class))).thenReturn(true);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> firstUpdate = executor.submit(() -> {
+                start.await();
+                dataSource.updatePremiumUuid(first);
+                return null;
+            });
+            Future<?> secondUpdate = executor.submit(() -> {
+                start.await();
+                dataSource.updatePremiumUuid(second);
+                return null;
+            });
+
+            start.countDown();
+            firstUpdate.get(5, TimeUnit.SECONDS);
+            secondUpdate.get(5, TimeUnit.SECONDS);
+
+            assertThat(dataSource.getAuth("PlayerOne"), anyOf(sameInstance(first), sameInstance(second)));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static PlayerAuth auth(String name) {
+        return PlayerAuth.builder()
+            .name(name)
+            .realName(name)
+            .password(new HashedPassword("hash", "salt"))
+            .build();
+    }
+}
