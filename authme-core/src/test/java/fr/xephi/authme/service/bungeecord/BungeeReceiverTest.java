@@ -3,6 +3,7 @@ package fr.xephi.authme.service.bungeecord;
 import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.data.ProxySessionManager;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.process.Management;
@@ -14,24 +15,32 @@ import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockMakers;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
+import java.util.logging.Logger;
 
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToScheduleSyncTaskFromOptionallyAsyncTask;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 class BungeeReceiverTest extends BungeeTestFixture {
@@ -272,6 +281,73 @@ class BungeeReceiverTest extends BungeeTestFixture {
     }
 
     @Test
+    void shouldRejectReplayThenAllowAfterWindowExpires() {
+        // given
+        givenBungeeReceiverReady();
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        BungeeReceiver receiver = newReceiver(clock::get);
+        // when / then
+        assertThat(receiver.recordAndCheckReplay(PLAYER_NAME, 42L, "hmac"), equalTo(true));
+        assertThat(receiver.recordAndCheckReplay(PLAYER_NAME, 42L, "hmac"), equalTo(false));
+        clock.addAndGet(BungeeReceiver.REPLAY_WINDOW_MILLIS + 1);
+        assertThat(receiver.recordAndCheckReplay(PLAYER_NAME, 42L, "hmac"), equalTo(true));
+    }
+
+    @Test
+    void shouldRejectReplayedPerformLoginMessage() {
+        // given
+        long timestamp = System.currentTimeMillis();
+        String hmac = HashUtils.hmacSha256(SHARED_SECRET, PLAYER_NAME + ":" + timestamp + ":");
+        givenBungeeReceiverReady();
+        given(bukkitService.getPlayerExact(PLAYER_NAME)).willReturn(null);
+        BungeeReceiver receiver = newReceiver();
+        Player carrier = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        byte[] payload = buildPerformLoginPayload(PLAYER_NAME, timestamp, hmac);
+        // when
+        receiver.onPluginMessageReceived("authme:main", carrier, payload);
+        receiver.onPluginMessageReceived("authme:main", carrier, payload);
+        // then
+        verify(proxySessionManager, times(1)).processProxySessionMessage(PLAYER_NAME, null);
+    }
+
+    @Test
+    void shouldBoundReplayCache() {
+        // given
+        givenBungeeReceiverReady();
+        BungeeReceiver receiver = newReceiver();
+        // when
+        for (int i = 0; i < BungeeReceiver.MAX_RECENT_HMAC_KEYS + 50; i++) {
+            receiver.recordAndCheckReplay(PLAYER_NAME, i, "hmac-" + i);
+        }
+        // then
+        assertThat(receiver.recentHmacKeyCount(), equalTo(BungeeReceiver.MAX_RECENT_HMAC_KEYS));
+    }
+
+    @Test
+    void shouldStripControlCharactersFromProxyNameLog() {
+        Logger rawLogger = mock(Logger.class);
+        ConsoleLogger.initialize(rawLogger, null);
+        try {
+            // given
+            Player carrier = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+            BungeeReceiver receiver = receiverForProxyStartedNotification(carrier);
+            // when
+            receiver.onPluginMessageReceived("authme:main", carrier,
+                buildProxyStartedPayload("bad\nname\rWARN\u0007forged"));
+            // then
+            ArgumentCaptor<String> messages = ArgumentCaptor.forClass(String.class);
+            verify(rawLogger, atLeastOnce()).info(messages.capture());
+            for (String message : messages.getAllValues()) {
+                assertThat(message, not(containsString("\n")));
+                assertThat(message, not(containsString("\r")));
+                assertThat(message, not(containsString("\u0007")));
+            }
+        } finally {
+            TestHelper.setupLogger();
+        }
+    }
+
+    @Test
     void shouldRunOnlyOnePremiumListQueryWhileAnotherProxyStartedIsInFlight() {
         // given
         Player carrier = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
@@ -356,6 +432,11 @@ class BungeeReceiverTest extends BungeeTestFixture {
     private BungeeReceiver newReceiver() {
         return new BungeeReceiver(plugin, bukkitService, proxySessionManager, management, bungeeSender, dataSource,
             proxyLoginRequestValidator, settings);
+    }
+
+    private BungeeReceiver newReceiver(LongSupplier clockMillis) {
+        return new BungeeReceiver(plugin, bukkitService, proxySessionManager, management, bungeeSender, dataSource,
+            proxyLoginRequestValidator, settings, clockMillis);
     }
 
     private static byte[] buildProxyStartedPayload(String proxyName) {
