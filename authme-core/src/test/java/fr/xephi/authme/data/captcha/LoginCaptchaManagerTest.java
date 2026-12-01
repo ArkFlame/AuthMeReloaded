@@ -1,6 +1,7 @@
 package fr.xephi.authme.data.captcha;
 
 import fr.xephi.authme.ReflectionTestUtils;
+import fr.xephi.authme.data.ConcurrentTestSupport;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.SecuritySettings;
 import fr.xephi.authme.util.expiring.TimedCounter;
@@ -9,16 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 import static fr.xephi.authme.AuthMeMatchers.stringWithLength;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -84,32 +76,12 @@ class LoginCaptchaManagerTest {
         given(player.getName()).willReturn(name);
         LoginCaptchaManager manager = new LoginCaptchaManager(mockSettings(1, 8));
         String captchaCode = manager.getCaptchaCodeOrGenerateNew(name);
-        int threadCount = 8;
-        CyclicBarrier ready = new CyclicBarrier(threadCount + 1);
 
         // when
-        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        List<Future<Boolean>> results = new ArrayList<>(threadCount);
-        try {
-            for (int i = 0; i < threadCount; i++) {
-                results.add(executor.submit(() -> {
-                    ready.await();
-                    return manager.checkCode(player, captchaCode);
-                }));
-            }
-            ready.await();
+        int accepted = ConcurrentTestSupport.countAccepted(8, () -> manager.checkCode(player, captchaCode));
 
-            // then
-            int accepted = 0;
-            for (Future<Boolean> result : results) {
-                if (result.get(5, TimeUnit.SECONDS)) {
-                    ++accepted;
-                }
-            }
-            assertThat(accepted, equalTo(1));
-        } finally {
-            executor.shutdownNow();
-        }
+        // then
+        assertThat(accepted, equalTo(1));
     }
 
     @Test
@@ -190,17 +162,9 @@ class LoginCaptchaManagerTest {
     @Test
     void shouldKeepReloadedConfigVolatile() throws NoSuchFieldException {
         // reload() writes the config on the main thread; login threads read it while checking captchas
-        assertFieldsAreVolatile(LoginCaptchaManager.class, "isEnabled", "threshold");
-        assertFieldsAreVolatile(RegistrationCaptchaManager.class, "isEnabled");
-        assertFieldsAreVolatile(CaptchaCodeStorage.class, "captchaLength");
-    }
-
-    private static void assertFieldsAreVolatile(Class<?> clazz, String... names) throws NoSuchFieldException {
-        for (String name : names) {
-            Field field = clazz.getDeclaredField(name);
-            assertThat(clazz.getSimpleName() + "." + name + " must be volatile for cross-thread visibility",
-                Modifier.isVolatile(field.getModifiers()), equalTo(true));
-        }
+        ConcurrentTestSupport.assertFieldsAreVolatile(LoginCaptchaManager.class, "isEnabled", "threshold");
+        ConcurrentTestSupport.assertFieldsAreVolatile(RegistrationCaptchaManager.class, "isEnabled");
+        ConcurrentTestSupport.assertFieldsAreVolatile(CaptchaCodeStorage.class, "captchaLength");
     }
 
     private static Settings mockSettings(int maxTries, int captchaLength) {

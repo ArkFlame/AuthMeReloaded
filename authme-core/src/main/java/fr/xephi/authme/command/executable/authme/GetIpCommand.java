@@ -20,7 +20,7 @@ public class GetIpCommand extends AbstractPlayerAuthCommand {
         // Database access: keep it off the server thread
         bukkitService.runTaskOptionallyAsync(() -> {
             Player player = bukkitService.getPlayerExact(playerName);
-            PlayerAuth auth = getDataSource().getAuth(playerName);
+            PlayerAuth auth = getDataSource().getAuth(normalizeName(playerName));
 
             final String displayName = player == null ? playerName : player.getName();
             // getAddress() and its resolved InetAddress may be null for players whose connection is not

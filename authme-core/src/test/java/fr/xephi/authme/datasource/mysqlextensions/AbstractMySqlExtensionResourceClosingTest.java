@@ -1,6 +1,5 @@
 package fr.xephi.authme.datasource.mysqlextensions;
 
-import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.datasource.AbstractResourceClosingTest;
 import fr.xephi.authme.datasource.Columns;
 import fr.xephi.authme.settings.Settings;
@@ -10,7 +9,7 @@ import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
 
-import static org.mockito.Mockito.mock;
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 
 /**
  * Checks that SQL resources are closed properly in {@link MySqlExtension} implementations.
@@ -22,8 +21,7 @@ public abstract class AbstractMySqlExtensionResourceClosingTest extends Abstract
 
     @BeforeAll
     static void initSettings() {
-        settings = mock(Settings.class);
-        TestHelper.returnDefaultsForAllProperties(settings);
+        settings = mockSettings();
         columns = new Columns(settings);
     }
 

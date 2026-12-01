@@ -72,12 +72,15 @@ public class PasswordRecoveryService implements Reloadable, HasCleanup {
             return;
         }
 
-        String recoveryCode = recoveryCodeService.generateCode(player.getName());
-        boolean couldSendMail = emailService.sendRecoveryCode(player.getName(), email, recoveryCode);
+        String name = player.getName();
+        String recoveryCode = recoveryCodeService.generateCode(name);
+        boolean couldSendMail = emailService.sendRecoveryCode(name, email, recoveryCode);
         if (couldSendMail) {
             commonService.send(player, MessageKey.RECOVERY_CODE_SENT);
-            emailCooldown.add(player.getName().toLowerCase(Locale.ROOT));
+            emailCooldown.add(name.toLowerCase(Locale.ROOT));
         } else {
+            // Never keep a code that was not delivered: it remains a valid second factor until it expires.
+            recoveryCodeService.removeCode(name);
             commonService.send(player, MessageKey.EMAIL_SEND_FAILURE);
         }
     }

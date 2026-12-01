@@ -24,12 +24,12 @@ import java.util.stream.Stream;
 import static fr.xephi.authme.AuthMeMatchers.hasAuthBasicData;
 import static fr.xephi.authme.AuthMeMatchers.hasAuthLocation;
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.createSqlite;
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.arrayContaining;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.mockito.Mockito.mock;
 
 /**
  * Integration test for {@link SqLiteMigrater}. Uses a real SQLite database.
@@ -44,8 +44,7 @@ class SqLiteMigraterIntegrationTest {
     static void setup() throws SQLException, IOException {
         TestHelper.setupLogger();
 
-        Settings settings = mock(Settings.class);
-        TestHelper.returnDefaultsForAllProperties(settings);
+        Settings settings = mockSettings();
 
         File sqliteDbFile = TestHelper.getJarFile(TestHelper.PROJECT_ROOT + "datasource/sqlite.april2016.db");
         File tempFile = new File(dataFolder, "authme.db");

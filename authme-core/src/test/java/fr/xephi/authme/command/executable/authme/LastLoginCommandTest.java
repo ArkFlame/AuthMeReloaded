@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
@@ -94,11 +95,11 @@ class LastLoginCommandTest {
         PlayerAuth auth = mock(PlayerAuth.class);
         given(auth.getLastLogin()).willReturn(lastLogin);
         given(auth.getLastIp()).willReturn("123.45.66.77");
-        given(dataSource.getAuth(name)).willReturn(auth);
+        given(dataSource.getAuth(name.toLowerCase(Locale.ROOT))).willReturn(auth);
 
         command.executeCommand(sender, arguments);
 
-        verify(dataSource).getAuth(name);
+        verify(dataSource).getAuth(name.toLowerCase(Locale.ROOT));
         assertLastLoginOutput(sender, name, lastLogin);
     }
 

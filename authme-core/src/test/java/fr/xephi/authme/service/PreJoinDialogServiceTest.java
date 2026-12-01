@@ -6,6 +6,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -144,6 +146,34 @@ class PreJoinDialogServiceTest {
 
         assertThat(service.approvePreJoinForceLogin("charlie"), is(false));
         assertThat(service.consumeSession("charlie"), is(PreJoinDialogService.PendingDialogState.NONE));
+    }
+
+    @Test
+    void shouldDropAbandonedSessionAfterTimeout() {
+        AtomicLong now = new AtomicLong();
+        PreJoinDialogService timed = new PreJoinDialogService(now::get);
+        long oldSession = timed.openSession("bobby");
+        timed.storePendingLoginPassword(oldSession, "s3cr3t");
+        now.set(TimeUnit.MINUTES.toNanos(11));
+
+        timed.openSession("other");
+
+        assertThat(timed.consumeSession("bobby"), is(PreJoinDialogService.PendingDialogState.NONE));
+    }
+
+    @Test
+    void shouldKeepSessionThatStillBlocksAConfigurationThread() {
+        AtomicLong now = new AtomicLong();
+        PreJoinDialogService timed = new PreJoinDialogService(now::get);
+        long sessionId = timed.openSession("bobby");
+        CompletableFuture<String> future = new CompletableFuture<>();
+        timed.registerPreJoinFuture(sessionId, future);
+        now.set(TimeUnit.MINUTES.toNanos(11));
+
+        timed.openSession("other");
+
+        assertThat(timed.approvePreJoinForceLogin("bobby"), is(true));
+        assertThat(timed.consumeSession("bobby").forceLogin(), is(true));
     }
 
     @Test

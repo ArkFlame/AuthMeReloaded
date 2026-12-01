@@ -4,11 +4,11 @@ This page documents the main build, test, and tooling commands used in this repo
 background on the module layout and the single-jar remaster direction, see
 [ARCHITECTURE.md](ARCHITECTURE.md) and [MODULES.md](MODULES.md).
 
-The reactor comprises **eight modules**: four built by default and four added by the
-`java21-modules` profile (listed under Requirements below), producing **five plugin jars** —
-Spigot-1.8, Spigot, Paper, Bungee and Velocity — plus the API jar. The former `authme-spigot-legacy`
-and `authme-spigot-1.21` modules are now one `authme-spigot` module; its two-pass compile is covered
-below.
+The reactor comprises **seven modules**: four built by default and three added by the
+`java21-modules` profile (listed under Requirements below), producing **four plugin jars** —
+Spigot-1.8, Spigot, Bungee and Velocity — plus the API jar. Paper and Folia ship inside the
+`Spigot` jar. The former `authme-spigot-legacy` and `authme-spigot-1.21` modules are now one
+`authme-spigot` module; its two-pass compile is covered below.
 
 ## Requirements
 
@@ -54,9 +54,6 @@ mvn clean package -pl authme-bungee -am
 mvn clean package -pl authme-velocity -am
 mvn clean package -pl authme-spigot -am
 
-# Build the merged Spigot jar (Java 17 baseline + Java 21 dialog adapter)
-mvn clean package -pl authme-spigot -am
-
 # Build without generating Javadoc
 mvn clean package -P skipJavadocGeneration
 ```
@@ -77,10 +74,7 @@ mvn test -pl authme-bungee -am
 # Run tests in authme-velocity
 mvn test -pl authme-velocity -am
 
-# Run tests in the merged Paper/Folia module
-mvn test -am -pl authme-spigot
-
-# Run tests in the merged Spigot module and Paper
+# Run tests in the merged Spigot/Paper/Folia module
 mvn test -am -pl authme-spigot
 
 # Run the full test suite

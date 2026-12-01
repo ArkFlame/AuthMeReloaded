@@ -92,6 +92,21 @@ class PasswordRecoveryServiceTest {
     }
 
     @Test
+    void shouldDiscardRecoveryCodeWhenMailFails() {
+        Player player = mockPlayer();
+        String code = "qwerty";
+        given(codeService.generateCode(NAME)).willReturn(code);
+        given(emailService.sendRecoveryCode(NAME, EMAIL, code)).willReturn(false);
+
+        recoveryService.createAndSendRecoveryCode(player, EMAIL);
+
+        verify(codeService).removeCode(NAME);
+        verify(commonService).send(player, MessageKey.EMAIL_SEND_FAILURE);
+        verify(commonService, never()).send(player, MessageKey.RECOVERY_CODE_SENT);
+        assertThat(recoveryService.isOnEmailCooldown(player), equalTo(false));
+    }
+
+    @Test
     void shouldSendNewPasswordAndThenSaveIt() {
         // given
         HashedPassword hash = new HashedPassword("new-hash");

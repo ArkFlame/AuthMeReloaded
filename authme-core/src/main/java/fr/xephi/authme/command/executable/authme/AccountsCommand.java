@@ -9,7 +9,6 @@ import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Shows all accounts registered by the same IP address for the given player name or IP address.
@@ -34,7 +33,7 @@ public class AccountsCommand extends AbstractPlayerAuthCommand {
                 outputAccountsByIp(sender, playerName, playerName, MessageKey.ACCOUNTS_IP_NOT_FOUND);
                 return;
             }
-            PlayerAuth auth = getAuthOrReportUnknown(sender, playerName.toLowerCase(Locale.ROOT));
+            PlayerAuth auth = getAuthOrReportUnknown(sender, normalizeName(playerName));
             if (auth == null) {
                 return;
             }

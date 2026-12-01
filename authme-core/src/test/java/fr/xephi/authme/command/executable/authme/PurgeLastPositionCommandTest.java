@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Locale;
 
 import static org.hamcrest.Matchers.containsString;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync;
@@ -67,7 +68,7 @@ class PurgeLastPositionCommandTest {
             given(sender.getName()).willReturn(player);
         }
         PlayerAuth auth = mock(PlayerAuth.class);
-        given(dataSource.getAuth(player)).willReturn(auth);
+        given(dataSource.getAuth(player.toLowerCase(Locale.ROOT))).willReturn(auth);
 
         // when
         command.executeCommand(sender, isCommandSender
@@ -75,7 +76,7 @@ class PurgeLastPositionCommandTest {
             : Collections.singletonList(player));
 
         // then
-        verify(dataSource).getAuth(player);
+        verify(dataSource).getAuth(player.toLowerCase(Locale.ROOT));
         verifyPositionWasReset(auth);
         verify(sender).sendMessage(argThat(containsString(expectedMessage)));
     }
@@ -89,7 +90,7 @@ class PurgeLastPositionCommandTest {
         command.executeCommand(sender, Collections.singletonList(name));
 
         // then
-        verify(dataSource).getAuth(name);
+        verify(dataSource).getAuth(name.toLowerCase(Locale.ROOT));
         verify(service).send(sender, MessageKey.UNKNOWN_USER);
     }
 

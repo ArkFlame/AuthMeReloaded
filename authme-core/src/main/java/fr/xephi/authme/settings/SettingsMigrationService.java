@@ -24,6 +24,7 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -62,7 +63,7 @@ public class SettingsMigrationService extends PlainMigrationService {
         "settings.restrictions.keepCollisionsDisabled", "settings.forceCommands", "settings.forceCommandsAsConsole",
         "settings.forceRegisterCommands", "settings.forceRegisterCommandsAsConsole",
         "settings.sessions.sessionExpireOnIpChange", "settings.restrictions.otherAccountsCmd",
-        "settings.restrictions.otherAccountsCmdThreshold, DataSource.mySQLDriverClassName",
+        "settings.restrictions.otherAccountsCmdThreshold", "DataSource.mySQLDriverClassName",
         "settings.restrictions.timeout",
         "settings.registration.useDialogUi", "settings.registration.usePreJoinDialogUi",
         "settings.registration.preJoinDialog.showCancelButton",
@@ -196,6 +197,15 @@ public class SettingsMigrationService extends PlainMigrationService {
 
     public int getOldOtherAccountsCommandThreshold() {
         return oldOtherAccountsCommandThreshold;
+    }
+
+    /**
+     * Clears the old command after it has been migrated to commands.yml so that a later
+     * reload does not add it a second time.
+     */
+    public void clearOldOtherAccountsCommand() {
+        this.oldOtherAccountsCommand = null;
+        this.oldOtherAccountsCommandThreshold = 0;
     }
 
     // --------
@@ -384,7 +394,9 @@ public class SettingsMigrationService extends PlainMigrationService {
             return false;
         }
         configData.setValue(SecuritySettings.PASSWORD_HASH, HashAlgorithm.SHA256);
-        Set<HashAlgorithm> legacyHashes = SecuritySettings.LEGACY_HASHES.determineValue(reader).getValue();
+        // determineValue may return the property's shared default set: copy before modifying it
+        Set<HashAlgorithm> legacyHashes = new LinkedHashSet<>(
+            SecuritySettings.LEGACY_HASHES.determineValue(reader).getValue());
         legacyHashes.add(currentHash);
         configData.setValue(SecuritySettings.LEGACY_HASHES, legacyHashes);
         logger.warning("The hash algorithm '" + currentHash

@@ -12,6 +12,7 @@ import java.io.File;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Verifies a message file's keys to ensure that it is in sync with {@link MessageKey}, i.e. that the file contains
@@ -19,6 +20,8 @@ import java.util.Set;
  */
 public class MessageFileVerifier {
 
+    private static final Set<String> KNOWN_KEYS =
+        Arrays.stream(MessageKey.values()).map(MessageKey::getKey).collect(Collectors.toUnmodifiableSet());
     private final File messagesFile;
     private final Set<String> unknownKeys = new HashSet<>();
     private final Set<MessageKey> missingKeys = new HashSet<>();
@@ -90,7 +93,7 @@ public class MessageFileVerifier {
 
         // Check FileConfiguration for all of its keys to find unknown keys
         for (String key : configuration.getValues(true).keySet()) {
-            if (isNotInnerNode(key, configuration) && !messageKeyExists(key)) {
+            if (isNotInnerNode(key, configuration) && !KNOWN_KEYS.contains(key)) {
                 unknownKeys.add(key);
             }
         }
@@ -108,7 +111,4 @@ public class MessageFileVerifier {
         }
     }
 
-    private static boolean messageKeyExists(String key) {
-        return Arrays.stream(MessageKey.values()).anyMatch(messageKey -> messageKey.getKey().equals(key));
-    }
 }

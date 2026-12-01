@@ -1,6 +1,5 @@
 package fr.xephi.authme.velocity;
 
-import com.google.common.io.ByteStreams;
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.event.EventManager;
 import com.velocitypowered.api.event.command.CommandExecuteEvent;
@@ -20,7 +19,6 @@ import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.ChannelRegistrar;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
-import fr.xephi.authme.proxy.ProxyMessageSecurity;
 import fr.xephi.authme.velocity.events.AuthMeVelocityLoginEvent;
 import fr.xephi.authme.velocity.events.AuthMeVelocityLogoutEvent;
 import net.kyori.adventure.text.Component;
@@ -37,6 +35,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.slf4j.Logger;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -53,6 +52,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -127,6 +127,53 @@ class VelocityProxyBridgeTest {
     }
 
     @Test
+    void shouldUnregisterChannelsOnShutdown() {
+        given(proxyServer.getChannelRegistrar()).willReturn(channelRegistrar);
+
+        VelocityProxyBridge bridge = newBridge();
+        bridge.registerChannels();
+        bridge.shutdown();
+
+        verify(channelRegistrar).unregister(VelocityProxyBridge.AUTHME_CHANNEL,
+            VelocityProxyBridge.AUTHME_LEGACY_CHANNEL);
+    }
+
+    @Test
+    void shouldNotRetryStartupHandshakeAfterShutdown() {
+        given(proxyServer.getChannelRegistrar()).willReturn(channelRegistrar);
+        given(proxyServer.getAllServers()).willReturn(List.of(authServer));
+        stubAuthServer();
+        given(authServer.sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class)))
+            .willReturn(false);
+
+        VelocityProxyBridge bridge = newBridge();
+        bridge.registerChannels();
+        bridge.shutdown();
+
+        // Only the initial send: the scheduled retry must be cancelled by shutdown.
+        verify(authServer, after(1200).times(1))
+            .sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
+    }
+
+    @Test
+    void shouldFallBackToServerConnectionForDeferredHandshake() {
+        given(player.getUsername()).willReturn("Alice");
+        given(player.getCurrentServer()).willReturn(Optional.of(currentServer));
+        given(currentServer.getServer()).willReturn(authServer);
+        stubAuthServer();
+        given(currentServer.sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class)))
+            .willReturn(false);
+        given(authServer.sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class)))
+            .willReturn(true);
+
+        VelocityProxyBridge bridge = newBridge();
+        bridge.onServerConnected(new ServerConnectedEvent(player, authServer, null));
+
+        verify(currentServer).sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
+        verify(authServer).sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
+    }
+
+    @Test
     void shouldTrackAuthenticatedPlayerAndForwardPerformLoginOnServerConnect() {
         stubIncomingPluginMessage();
         given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
@@ -193,6 +240,30 @@ class VelocityProxyBridgeTest {
         bridge.onPluginMessage(pluginMessageEvent);
 
         verify(pluginMessageEvent).setResult(PluginMessageEvent.ForwardResult.handled());
+        verify(proxyServer, never()).getPlayer(anyString());
+    }
+
+    @Test
+    void shouldIgnorePayloadWithInvalidModifiedUtf() {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.invalidUtfPayload());
+
+        VelocityProxyBridge bridge = newBridge();
+        bridge.onPluginMessage(pluginMessageEvent);
+
+        verify(pluginMessageEvent).setResult(PluginMessageEvent.ForwardResult.handled());
+        verify(proxyServer, never()).getPlayer(anyString());
+    }
+
+    @Test
+    void shouldIgnorePluginMessageWithNullIdentifier() {
+        given(pluginMessageEvent.getResult()).willReturn(PluginMessageEvent.ForwardResult.forward());
+
+        VelocityProxyBridge bridge = newBridge();
+        bridge.onPluginMessage(pluginMessageEvent);
+
+        // Not an AuthMe channel: leave forwarding untouched and do no player work.
+        verify(pluginMessageEvent, never()).setResult(any());
         verify(proxyServer, never()).getPlayer(anyString());
     }
 
@@ -291,6 +362,30 @@ class VelocityProxyBridgeTest {
         // not by any retry) — the pending login was cancelled before any retry could fire.
         verify(proxyServer, times(2)).getPlayer("alice");
         verify(eventManager).fireAndForget(any(AuthMeVelocityLoginEvent.class));
+    }
+
+    @Test
+    void shouldStayCancelledAfterDuplicateAcks() {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
+        given(sourceConnection.getServer()).willReturn(authServer);
+        stubPlayerOnAuthServer("Alice");
+        given(currentServer.sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class)))
+            .willReturn(true);
+        given(proxyServer.getPlayer("alice")).willReturn(Optional.of(player));
+        given(proxyServer.getEventManager()).willReturn(eventManager);
+
+        VelocityProxyBridge bridge = newBridge();
+        bridge.onPluginMessage(pluginMessageEvent);
+        bridge.onServerConnected(new ServerConnectedEvent(player, authServer, null));
+
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("perform.login.ack", "Alice"));
+        bridge.onPluginMessage(pluginMessageEvent);
+        bridge.onPluginMessage(pluginMessageEvent);
+
+        // Deferred handshake plus one perform.login; duplicate ACKs must not spawn retries.
+        verify(currentServer, after(1200).times(2))
+            .sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
     }
 
     @Test
@@ -772,13 +867,6 @@ class VelocityProxyBridgeTest {
     }
 
     private static void assertPerformLoginPayload(byte[] payload, String expectedPlayerName, String sharedSecret) {
-        com.google.common.io.ByteArrayDataInput in = ByteStreams.newDataInput(payload);
-        assertEquals("perform.login", in.readUTF());
-        assertEquals(expectedPlayerName, in.readUTF());
-        long timestamp = in.readLong();
-        assertEquals("", in.readUTF());
-        String hmac = in.readUTF();
-        assertTrue(Math.abs(System.currentTimeMillis() - timestamp) < 5000L, "timestamp should be recent");
-        assertEquals(ProxyMessageSecurity.computeHmac(sharedSecret, expectedPlayerName, timestamp, null), hmac);
+        ProxyTestFixtures.assertPerformLogin(payload, expectedPlayerName, sharedSecret, null);
     }
 }

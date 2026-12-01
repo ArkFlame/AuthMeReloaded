@@ -268,6 +268,27 @@ class TeleportationServiceTest {
     }
 
     @Test
+    void shouldBoundRememberedJoinLocations() {
+        // given / when - players who disconnect before the join is finalized must not pile up entries
+        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(false);
+        teleportationService.reload();
+        assertThat(teleportationService.prepareOnJoinSpawnLocation("player0", (World) null), equalTo(null));
+        World world = mock(World.class);
+        for (int i = 0; i < 1040; ++i) {
+            teleportationService.rememberOriginalJoinLocation("player" + i, new Location(world, i, 64, 0));
+        }
+
+        // then
+        int remaining = 0;
+        for (int i = 0; i < 1040; ++i) {
+            if (teleportationService.peekOriginalJoinLocation("player" + i) != null) {
+                ++remaining;
+            }
+        }
+        assertThat(remaining, equalTo(1024));
+    }
+
+    @Test
     void shouldUseModifiedSpawnLocationFromJoinEvent() {
         // given
         given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);

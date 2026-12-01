@@ -13,8 +13,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -24,12 +22,13 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.loadSqlInitialize;
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.silentClose;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
@@ -52,17 +51,15 @@ class SQLiteIntegrationTest extends AbstractDataSourceIntegrationTest {
         // Check that we have an implementation for SQLite
         Class.forName("org.sqlite.JDBC");
 
-        settings = mock(Settings.class);
-        TestHelper.returnDefaultsForAllProperties(settings);
+        settings = mockSettings();
         setProperty(settings, DatabaseSettings.MYSQL_DATABASE, "sqlite-test");
         setProperty(settings, DatabaseSettings.MYSQL_TABLE, "authme");
         setProperty(settings, DatabaseSettings.MYSQL_COL_PLAYER_UUID, "playerUUID");
         TestHelper.setupLogger();
 
-        Path sqlInitFile = TestHelper.getJarPath(TestHelper.PROJECT_ROOT + "datasource/sql-initialize.sql");
         // Note ljacqu 20160221: It appears that we can only run one statement per Statement.execute() so we split
         // the SQL file by ";\n" as to get the individual statements
-        sqlInitialize = new String(Files.readAllBytes(sqlInitFile)).split(";(\\r?)\\n");
+        sqlInitialize = loadSqlInitialize().split(";(\\r?)\\n");
     }
 
     @BeforeEach

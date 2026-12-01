@@ -23,7 +23,7 @@ public final class VelocityPremiumVerificationManager {
     private final Predicate<String> isNameConnected;
     private final Set<String> pendingVerificationAttempted = ConcurrentHashMap.newKeySet();
     private final ProxyPremiumLoginVerifier loginVerifier;
-    private boolean registered;
+    private volatile boolean registered;
 
     public VelocityPremiumVerificationManager(Logger logger,
                                               Predicate<String> requiresVerification,
@@ -107,6 +107,7 @@ public final class VelocityPremiumVerificationManager {
             return;
         }
         registered = false;
+        pendingVerificationAttempted.clear();
         loginVerifier.shutdown();
     }
 }

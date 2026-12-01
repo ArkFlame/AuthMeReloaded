@@ -20,6 +20,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
@@ -35,12 +36,15 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.hamcrest.MockitoHamcrest.argThat;
@@ -112,6 +116,8 @@ class PurgeServiceTest {
         verify(dataSource, never()).purgeRecords(anyCollection());
         verify(sender).sendMessage("No players to purge");
         verifyNoInteractions(permissionsManager);
+        assertThat(Boolean.FALSE, equalTo(
+            ReflectionTestUtils.getFieldValue(PurgeService.class, purgeService, "isPurging")));
     }
 
     @Test
@@ -140,6 +146,44 @@ class PurgeServiceTest {
 
         verify(sender).sendMessage(argThat(containsString("Purge is already in progress")));
         verifyNoInteractions(bukkitService, dataSource, permissionsManager);
+    }
+
+    @Test
+    void shouldRejectConcurrentPurgeRequests() {
+        List<Runnable> scheduled = new ArrayList<>();
+        doAnswer(invocation -> {
+            scheduled.add(invocation.getArgument(0));
+            return null;
+        }).when(bukkitService).runTaskAsynchronously(any(Runnable.class));
+        given(dataSource.getRecordsToPurge(anyLong())).willReturn(Collections.emptySet());
+        CommandSender first = mock(CommandSender.class);
+        CommandSender second = mock(CommandSender.class);
+
+        purgeService.runPurge(first, 123L);
+        purgeService.runPurge(second, 123L);
+
+        verify(bukkitService, times(1)).runTaskAsynchronously(any(Runnable.class));
+        verify(second).sendMessage(argThat(containsString("Purge is already in progress")));
+        verify(dataSource, never()).getRecordsToPurge(anyLong());
+        assertThat(scheduled.size(), equalTo(1));
+
+        scheduled.get(0).run();
+        verify(dataSource).getRecordsToPurge(123L);
+        assertThat(Boolean.FALSE, equalTo(
+            ReflectionTestUtils.getFieldValue(PurgeService.class, purgeService, "isPurging")));
+    }
+
+    @Test
+    void shouldReleasePurgeGuardWhenLookupFails() {
+        CommandSender sender = mock(CommandSender.class);
+        given(dataSource.getRecordsToPurge(anyLong())).willThrow(new IllegalStateException("db down"));
+        setBukkitServiceToRunTaskAsynchronously(bukkitService);
+
+        purgeService.runPurge(sender, 123L);
+
+        verify(sender).sendMessage(argThat(containsString("Purge could not be started")));
+        assertThat(Boolean.FALSE, equalTo(
+            ReflectionTestUtils.getFieldValue(PurgeService.class, purgeService, "isPurging")));
     }
 
     @Test

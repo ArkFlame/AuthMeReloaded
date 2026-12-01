@@ -1,5 +1,7 @@
 package fr.xephi.authme.process.quit;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.ProxySessionManager;
@@ -7,8 +9,11 @@ import fr.xephi.authme.data.VerificationCodeManager;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
+import fr.xephi.authme.process.ProcessSharedActions;
+import fr.xephi.authme.process.SyncProcessManager;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.DialogStateService;
+import fr.xephi.authme.service.SessionService;
 import fr.xephi.authme.service.PremiumLoginVerifier;
 import fr.xephi.authme.service.TeleportationService;
 import fr.xephi.authme.service.ValidationService;
@@ -25,12 +30,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Test for {@link AsynchronousQuit}.
@@ -63,6 +74,10 @@ class AsynchronousQuitTest {
     private ProxySessionManager proxySessionManager;
     @Mock
     private PremiumLoginVerifier premiumLoginVerifier;
+    @Mock
+    private SyncProcessManager syncProcessManager;
+    @Mock
+    private SessionService sessionService;
 
     @BeforeAll
     static void initLogger() {
@@ -122,10 +137,53 @@ class AsynchronousQuitTest {
         verify(playerCache).removePlayer("bobby");
     }
 
+    @Test
+    void shouldMarkQuitInProgressUntilCleanupFinishes() {
+        Player player = mockLoggedInPlayer();
+        given(service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(false);
+        AtomicBoolean markedDuringUpdate = new AtomicBoolean();
+        doAnswer(invocation -> {
+            markedDuringUpdate.set(ProcessSharedActions.isQuitting("Bobby"));
+            return null;
+        }).when(database).updateSession(any(PlayerAuth.class));
+
+        asynchronousQuit.processQuit(player);
+
+        assertTrue(markedDuringUpdate.get());
+        assertFalse(ProcessSharedActions.isQuitting("Bobby"));
+    }
+
+    @Test
+    void shouldInvalidateCacheEvenWhenUnloggedUpdateFails() {
+        Player player = mockLoggedInPlayer();
+        given(service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(false);
+        doThrow(new IllegalStateException("database unavailable")).when(database).setUnlogged("bobby");
+
+        assertThrows(IllegalStateException.class, () -> asynchronousQuit.processQuit(player));
+
+        verify(playerCache).removePlayer("bobby");
+        verify(database).invalidateCache("bobby");
+        verifyNoInteractions(sessionService);
+        assertFalse(ProcessSharedActions.isQuitting("Bobby"));
+    }
+
+    @Test
+    void shouldIgnoreDuplicateQuitForPlayerAlreadyQuitting() {
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("Bobby");
+        ProcessSharedActions.beginQuit("Bobby");
+        try {
+            asynchronousQuit.processQuit(player);
+            verifyNoInteractions(database, playerCache, proxySessionManager);
+        } finally {
+            ProcessSharedActions.endQuit("Bobby");
+        }
+    }
+
     private Player mockLoggedInPlayer() {
         Player player = mockPlayer("Bobby", "203.0.113.5");
         given(playerCache.isAuthenticated("bobby")).willReturn(true);
-        given(service.getProperty(PluginSettings.SESSIONS_ENABLED)).willReturn(true);
+        lenient().when(service.getProperty(PluginSettings.SESSIONS_ENABLED)).thenReturn(true);
         return player;
     }
 }

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.TimeUnit;
 
+import static fr.xephi.authme.util.expiring.DurationAssertions.assertDuration;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
@@ -83,8 +84,8 @@ class ExpiringSetTest {
         Duration expiration = set.getExpiration("my entry");
         Duration unknownExpiration = set.getExpiration("bogus");
 
-        assertIsDuration(expiration, 2, TimeUnit.HOURS);
-        assertIsDuration(unknownExpiration, -1, TimeUnit.SECONDS);
+        assertDuration(expiration, 2, TimeUnit.HOURS);
+        assertDuration(unknownExpiration, -1, TimeUnit.SECONDS);
     }
 
     @Test
@@ -98,9 +99,9 @@ class ExpiringSetTest {
         Duration expiration23 = set.getExpiration(23);
         Duration expectedUnknown = set.getExpiration(-100);
 
-        assertIsDuration(expiration12, 10, TimeUnit.MINUTES);
-        assertIsDuration(expiration23, 2, TimeUnit.DAYS);
-        assertIsDuration(expectedUnknown, -1, TimeUnit.SECONDS);
+        assertDuration(expiration12, 10, TimeUnit.MINUTES);
+        assertDuration(expiration23, 2, TimeUnit.DAYS);
+        assertDuration(expectedUnknown, -1, TimeUnit.SECONDS);
     }
 
     @Test
@@ -110,11 +111,6 @@ class ExpiringSetTest {
 
         Duration expiration = set.getExpiration(23);
 
-        assertIsDuration(expiration, -1, TimeUnit.SECONDS);
-    }
-
-    private static void assertIsDuration(Duration duration, long expectedDuration, TimeUnit expectedUnit) {
-        assertThat(duration.getTimeUnit(), equalTo(expectedUnit));
-        assertThat(duration.getDuration(), equalTo(expectedDuration));
+        assertDuration(expiration, -1, TimeUnit.SECONDS);
     }
 }

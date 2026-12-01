@@ -12,6 +12,8 @@ import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,6 +38,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -169,6 +172,62 @@ class PurgeTaskTest {
 
         verify(taskHandle).cancel();
         verify(expectedSender).sendMessage(argThat(containsString("Database has been purged successfully")));
+    }
+
+    /**
+     * An empty portion does not mean all offline players were seen: a name-only lookup at that
+     * point would skip the bypass check of players in later portions.
+     */
+    @Test
+    void shouldNotSwitchToNameLookupBeforeAllOfflinePlayersWereChecked() {
+        Set<String> names = newHashSet("charlie", "delta");
+        OfflinePlayer[] players = new OfflinePlayer[7];
+        for (int i = 0; i < 5; i++) {
+            players[i] = mockOfflinePlayer("other" + i, false);
+        }
+        players[5] = mockOfflinePlayer("Charlie", false);
+        players[6] = mockOfflinePlayer("Delta", true);
+        PurgeTask task = new PurgeTask(purgeService, permissionsManager, null, names, players);
+
+        task.run();
+
+        verify(purgeService).executePurge(playerCaptor.capture(), namesCaptor.capture());
+        assertThat(playerCaptor.getValue(), empty());
+        assertThat(namesCaptor.getValue(), empty());
+        verify(permissionsManager, never()).hasPermissionOffline(anyString(), eq(BYPASS_NODE));
+
+        reset(purgeService, permissionsManager);
+        setPermissionsBehavior();
+        task.run();
+
+        verify(purgeService).executePurge(playerCaptor.capture(), namesCaptor.capture());
+        assertThat(playerCaptor.getValue(), containsInAnyOrder(players[5]));
+        assertThat(namesCaptor.getValue(), containsInAnyOrder("Charlie"));
+        verify(permissionsManager, never()).hasPermissionOffline(anyString(), eq(BYPASS_NODE));
+    }
+
+    @Test
+    void shouldStopPurgeWhenPluginIsDisabled() {
+        Server server = mock(Server.class);
+        PluginManager pluginManager = mock(PluginManager.class);
+        Plugin plugin = mock(Plugin.class);
+        given(server.getPluginManager()).willReturn(pluginManager);
+        given(pluginManager.getPlugin("AuthMe")).willReturn(plugin);
+        given(plugin.isEnabled()).willReturn(false);
+        ReflectionTestUtils.setField(Bukkit.class, null, "server", server);
+        CancellableTask taskHandle = mock(CancellableTask.class);
+        PurgeTask task = new PurgeTask(purgeService, permissionsManager, null, newHashSet("alpha"),
+            new OfflinePlayer[0]);
+        task.setTaskHandle(taskHandle);
+        try {
+            task.run();
+        } finally {
+            ReflectionTestUtils.setField(Bukkit.class, null, "server", null);
+        }
+
+        verify(purgeService, never()).executePurge(anyCollection(), anyCollection());
+        verify(purgeService).setPurging(false);
+        verify(taskHandle).cancel();
     }
 
     private OfflinePlayer mockOfflinePlayer(String name, boolean hasBypassPermission) {

@@ -43,7 +43,7 @@ class TotpViewStatusCommandTest extends AbstractTotpAdminCommandTest {
             .name("billy")
             .totpKey(totpKey)
             .build();
-        given(dataSource.getAuth("Billy")).willReturn(auth);
+        given(dataSource.getAuth("billy")).willReturn(auth);
 
         // when
         command.executeCommand(sender, Collections.singletonList("Billy"));

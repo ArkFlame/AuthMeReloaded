@@ -333,20 +333,11 @@ class OnJoinVerifierTest {
         verifyNoInteractions(dataSource);
     }
 
-    @Test
-    void shouldAcceptNameThatIsNotOnline() throws FailedVerificationException {
+    @ParameterizedTest(name = "online players: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldAcceptSingleSessionWithoutOnlinePlayers(boolean unavailable) throws FailedVerificationException {
         given(settings.getProperty(RestrictionSettings.FORCE_SINGLE_SESSION)).willReturn(true);
-        given(bukkitService.getOnlinePlayers()).willReturn(Collections.emptyList());
-
-        onJoinVerifier.checkSingleSession("bobby");
-
-        verify(bukkitService).getOnlinePlayers();
-    }
-
-    @Test
-    void shouldAcceptSingleSessionWhenOnlinePlayersAreUnavailable() throws FailedVerificationException {
-        given(settings.getProperty(RestrictionSettings.FORCE_SINGLE_SESSION)).willReturn(true);
-        given(bukkitService.getOnlinePlayers()).willReturn(null);
+        given(bukkitService.getOnlinePlayers()).willReturn(unavailable ? null : Collections.emptyList());
 
         onJoinVerifier.checkSingleSession("bobby");
 

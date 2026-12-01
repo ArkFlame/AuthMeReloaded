@@ -7,6 +7,7 @@ import fr.xephi.authme.data.limbo.LimboService;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.permission.PlayerStatePermission;
 import fr.xephi.authme.platform.DialogAdapter;
+import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.DialogStateService;
@@ -19,6 +20,7 @@ import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -30,9 +32,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Collections;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Test for {@link ProcessSyncPlayerLogin}.
@@ -74,7 +78,9 @@ class ProcessSyncPlayerLoginTest {
     void setUpPlayer() {
         player = mock(Player.class);
         given(player.getName()).willReturn("Bobby");
-        given(commonService.getProperty(RestrictionSettings.PROTECT_INVENTORY_BEFORE_LOGIN)).willReturn(false);
+        lenient().when(player.isOnline()).thenReturn(true);
+        lenient().when(commonService.getProperty(RestrictionSettings.PROTECT_INVENTORY_BEFORE_LOGIN))
+            .thenReturn(false);
     }
 
     @ParameterizedTest(name = "limbo player present={0}")
@@ -130,5 +136,32 @@ class ProcessSyncPlayerLoginTest {
         } else {
             verify(bungeeSender).connectPlayerOnLogin(player);
         }
+    }
+
+    @Test
+    void shouldSkipPostLoginActionsForPlayerWhoQuit() {
+        try {
+            ProcessSharedActions.beginQuit("Bobby");
+            given(limboService.getLimboPlayer(player)).willReturn(mock(LimboPlayer.class));
+
+            processSyncPlayerLogin.processPlayerLogin(player, false, Collections.emptyList());
+
+            // State is still restored, but nothing is announced for a departing player.
+            verify(limboService).restoreData(player);
+            verifyNoInteractions(teleportationService, joinMessageService, commandManager,
+                welcomeMessageConfiguration, bungeeSender);
+        } finally {
+            ProcessSharedActions.endQuit("Bobby");
+        }
+    }
+
+    @Test
+    void shouldSkipPostLoginActionsForOfflinePlayer() {
+        given(player.isOnline()).willReturn(false);
+
+        processSyncPlayerLogin.processPlayerLogin(player, false, Collections.emptyList());
+
+        verifyNoInteractions(teleportationService, joinMessageService, commandManager,
+            welcomeMessageConfiguration, bungeeSender);
     }
 }

@@ -11,6 +11,7 @@ import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.platform.DialogAdapter;
 import fr.xephi.authme.platform.DialogInputSpec;
 import fr.xephi.authme.platform.DialogWindowSpec;
+import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.process.login.AsynchronousLogin;
 import fr.xephi.authme.process.register.AsyncRegister;
 import fr.xephi.authme.process.register.executors.ApiPasswordRegisterParams;
@@ -86,6 +87,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.WARN)
@@ -144,6 +146,30 @@ public class AsynchronousJoinTest {
     @AfterEach
     public void unregisterPreAuthListener() {
         PlayerPreAuthEvent.getHandlerList().unregister(preAuthListener);
+    }
+
+    @Test
+    public void shouldSkipJoinForPlayerWhoQuitBeforeTheTaskRuns() {
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("Bobby");
+        given(player.isOnline()).willReturn(true);
+        ProcessSharedActions.beginQuit("Bobby");
+        try {
+            asynchronousJoin.processJoin(player);
+            verifyNoInteractions(database, validationService, limboService);
+        } finally {
+            ProcessSharedActions.endQuit("Bobby");
+        }
+    }
+
+    @Test
+    public void shouldSkipJoinForPlayerWhoIsAlreadyOffline() {
+        Player player = mock(Player.class);
+        given(player.isOnline()).willReturn(false);
+
+        asynchronousJoin.processJoin(player);
+
+        verifyNoInteractions(database, validationService, limboService);
     }
 
     @Test
@@ -329,7 +355,8 @@ public class AsynchronousJoinTest {
             listenToPreAuth(PlayerPreAuthEvent::forceLogin);
             captureAsyncContinuation(continuation);
         }
-        given(player.isOnline()).willReturn(false);
+        // Online for the join itself, offline by the time the sync continuation runs.
+        given(player.isOnline()).willReturn(true, false);
 
         asynchronousJoin.processJoin(player);
         if (forceLoginRequested) {

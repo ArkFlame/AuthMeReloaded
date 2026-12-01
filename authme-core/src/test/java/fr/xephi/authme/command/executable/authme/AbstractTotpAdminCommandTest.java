@@ -47,6 +47,15 @@ abstract class AbstractTotpAdminCommandTest {
         verify(dataSource, only()).getAuth("user");
     }
 
+    @Test
+    void shouldNormalizeNameForDatabaseLookup() {
+        CommandSender sender = mock(CommandSender.class);
+        getCommand().executeCommand(sender, Collections.singletonList("MiXeD"));
+
+        verify(messages).send(sender, MessageKey.UNKNOWN_USER);
+        verify(dataSource, only()).getAuth("mixed");
+    }
+
     /** @return the command under test */
     protected abstract ExecutableCommand getCommand();
 }

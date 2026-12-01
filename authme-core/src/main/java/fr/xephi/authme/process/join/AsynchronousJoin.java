@@ -179,7 +179,14 @@ public class AsynchronousJoin implements AsynchronousProcess {
      * @param player the player to process
      */
     public void processJoin(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
         String name = player.getName().toLowerCase(Locale.ROOT);
+        // A quit already in progress owns this player; skip the database lookup and all join work.
+        if (ProcessSharedActions.isQuitting(name)) {
+            return;
+        }
         // getAddress() is null if the player disconnected before this async task ran.
         InetSocketAddress address = player.getAddress();
         String ip = address == null ? null : address.getAddress().getHostAddress();

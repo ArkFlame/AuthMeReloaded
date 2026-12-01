@@ -10,6 +10,7 @@ import java.io.File;
 import java.sql.Connection;
 import java.sql.Statement;
 
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -27,8 +28,7 @@ class SqLiteMigraterConnectionTest {
     @Test
     void shouldReReadConnectionAfterReload() throws Exception {
         TestHelper.setupLogger();
-        Settings settings = mock(Settings.class);
-        TestHelper.returnDefaultsForAllProperties(settings);
+        Settings settings = mockSettings();
         new File(dataFolder, "authme.db").createNewFile();
 
         SQLite sqLite = mock(SQLite.class, withSettings().mockMaker(MockMakers.INLINE));

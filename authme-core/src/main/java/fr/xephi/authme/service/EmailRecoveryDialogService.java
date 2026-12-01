@@ -95,7 +95,8 @@ public class EmailRecoveryDialogService {
                 passwordRecoveryService.generateAndSendNewPassword(player, registeredEmail);
             }
             // A cooldown only produces a message; there is no fresh code to enter.
-            if (codeNeeded && !rateLimited && isDialogFlowEnabled()) {
+            // The mail was sent asynchronously, so the player may have quit in the meantime.
+            if (codeNeeded && !rateLimited && player.isOnline() && isDialogFlowEnabled()) {
                 bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player, () -> showCodeDialog(player));
             }
         });

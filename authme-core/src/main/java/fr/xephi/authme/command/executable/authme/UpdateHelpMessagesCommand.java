@@ -29,8 +29,8 @@ public class UpdateHelpMessagesCommand implements ExecutableCommand {
     public void executeCommand(CommandSender sender, List<String> arguments) {
         try {
             File updatedFile = helpTranslationGenerator.updateHelpFile();
-            sender.sendMessage("Successfully updated the help file '" + updatedFile.getName() + "'");
             helpMessagesService.reloadMessagesFile();
+            sender.sendMessage("Successfully updated the help file '" + updatedFile.getName() + "'");
         } catch (IOException e) {
             sender.sendMessage("Could not update help file: " + e.getMessage());
             logger.logException("Could not update help file:", e);

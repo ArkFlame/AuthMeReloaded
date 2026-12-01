@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static com.google.common.collect.Sets.newHashSet;
@@ -27,6 +28,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
+import static org.mockito.BDDMockito.doAnswer;
 import static org.mockito.BDDMockito.given;
 
 /**
@@ -99,6 +101,32 @@ class CommandMigrationServiceTest {
         assertThat(newCommand.getExecutor(), equalTo(Executor.CONSOLE));
         assertThat(newCommand.getIfNumberOfAccountsAtLeast().get(), equalTo(3));
         assertThat(newCommand.getIfNumberOfAccountsLessThan().isPresent(), equalTo(false));
+    }
+
+    @Test
+    void shouldAddMigratedCommandOnlyOnce() {
+        // given: a stateful stub that stops reporting the old command once it has been consumed
+        AtomicBoolean hasOldCommand = new AtomicBoolean(true);
+        given(settingsMigrationService.hasOldOtherAccountsCommand()).willAnswer(i -> hasOldCommand.get());
+        given(settingsMigrationService.getOldOtherAccountsCommand())
+            .willReturn("helpop %playername% has other accounts!");
+        given(settingsMigrationService.getOldOtherAccountsCommandThreshold()).willReturn(3);
+        doAnswer(i -> {
+            hasOldCommand.set(false);
+            return null;
+        }).when(settingsMigrationService).clearOldOtherAccountsCommand();
+        PropertyResource resource = new YamlFileResource(
+            TestHelper.getJarFile(TestHelper.PROJECT_ROOT + "settings/commandconfig/commands.complete.yml"));
+        ConfigurationData configurationData = ConfigurationDataBuilder.createConfiguration(CommandSettingsHolder.class);
+
+        // when
+        boolean firstRun = commandMigrationService.checkAndMigrate(resource.createReader(), configurationData);
+        boolean secondRun = commandMigrationService.checkAndMigrate(resource.createReader(), configurationData);
+
+        // then
+        assertThat(firstRun, equalTo(true));
+        assertThat(secondRun, equalTo(false));
+        assertThat(configurationData.getValue(CommandSettingsHolder.COMMANDS).getOnLogin(), aMapWithSize(6));
     }
 
     private boolean checkAndMigrate(String fileName) {

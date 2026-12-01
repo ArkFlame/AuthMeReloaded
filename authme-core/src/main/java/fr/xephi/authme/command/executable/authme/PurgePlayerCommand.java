@@ -30,12 +30,12 @@ public class PurgePlayerCommand implements ExecutableCommand {
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
         String name = arguments.get(0);
+        String lowerName = name.toLowerCase(Locale.ROOT);
         String option = arguments.size() > 1 ? arguments.get(1) : null;
         bukkitService.runTaskAsynchronously(() -> {
-            if ("force".equals(option) || !dataSource.isAuthAvailable(name)) {
+            if ("force".equals(option) || !dataSource.isAuthAvailable(lowerName)) {
                 OfflinePlayer offlinePlayer = bukkitService.getOfflinePlayer(name);
-                purgeExecutor.executePurge(singletonList(offlinePlayer),
-                    singletonList(name.toLowerCase(Locale.ROOT)));
+                purgeExecutor.executePurge(singletonList(offlinePlayer), singletonList(lowerName));
                 sender.sendMessage("Purged data for player " + name);
             } else {
                 sender.sendMessage("This player is still registered! Are you sure you want to proceed? "

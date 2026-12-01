@@ -25,6 +25,11 @@ public final class TestPlayerUtils {
         return player;
     }
 
+    /** Creates a mock with the inline mock maker, required for final classes and methods. */
+    public static <T> T mockInline(Class<T> clazz) {
+        return mock(clazz, withSettings().mockMaker(MockMakers.INLINE));
+    }
+
     @SuppressWarnings("unchecked")
     public static <T> T inlineSpy(T instance) {
         return mock((Class<T>) instance.getClass(), withSettings().spiedInstance(instance)

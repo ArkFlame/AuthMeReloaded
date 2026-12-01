@@ -16,6 +16,8 @@ import fr.xephi.authme.permission.PlayerStatePermission;
 import fr.xephi.authme.platform.DialogAdapter;
 import fr.xephi.authme.platform.DialogInputSpec;
 import fr.xephi.authme.platform.DialogWindowSpec;
+import fr.xephi.authme.process.ProcessSharedActions;
+import fr.xephi.authme.process.SyncProcessManager;
 import fr.xephi.authme.security.PasswordSecurity;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CancellableTask;
@@ -31,6 +33,7 @@ import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.entity.Player;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -103,10 +106,17 @@ class AsynchronousLoginTest {
     private DialogStateService dialogStateService;
     @Mock
     private DialogWindowService dialogWindowService;
+    @Mock
+    private SyncProcessManager syncProcessManager;
 
     @BeforeAll
     static void initLogger() {
         TestHelper.setupLogger();
+    }
+
+    @AfterEach
+    void clearQuitMarker() {
+        ProcessSharedActions.endQuit("bobby");
     }
 
     @Test
@@ -351,6 +361,64 @@ class AsynchronousLoginTest {
         verify(dataSource).setUnlogged("bobby");
         verify(sessionService).revokeSession("bobby");
         verify(bungeeSender, never()).isEnabled();
+    }
+
+    @Test
+    void shouldNotLogInPlayerWhoIsAlreadyQuitting() {
+        Player player = mockPlayerWithName("bobby");
+        PlayerAuth auth = PlayerAuth.builder().name("bobby").build();
+        ProcessSharedActions.beginQuit("bobby");
+
+        asynchronousLogin.performLogin(player, auth);
+
+        verifyNoInteractions(playerCache, dataSource, sessionService, syncProcessManager);
+        verify(player, never()).isOnline();
+    }
+
+    @Test
+    void shouldRevertLoginWhenQuitStartsDuringDatabaseUpdate() {
+        Player player = mockPlayer("bobby", "203.0.113.5");
+        PlayerAuth auth = PlayerAuth.builder().name("bobby").build();
+        given(player.isOnline()).willReturn(true);
+        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(false);
+        given(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
+        doAnswer(invocation -> {
+            ProcessSharedActions.beginQuit("bobby");
+            return null;
+        }).when(sessionService).grantSession(player);
+
+        asynchronousLogin.performLogin(player, auth);
+
+        verify(playerCache).removePlayer("bobby");
+        verify(dataSource).setUnlogged("bobby");
+        verify(sessionService).revokeSession("bobby");
+        verifyNoInteractions(syncProcessManager);
+    }
+
+    @Test
+    void shouldResolveWrongPasswordKickMessageOnPlayerThread() {
+        String name = "bobby";
+        Player player = mockPlayer(name, "203.0.113.5");
+        PlayerAuth auth = PlayerAuth.builder().name(name).build();
+        given(playerCache.isAuthenticated(name)).willReturn(false);
+        given(dataSource.getAuth(name)).willReturn(auth);
+        given(commonService.getProperty(DatabaseSettings.MYSQL_COL_GROUP)).willReturn("");
+        given(commonService.getProperty(PluginSettings.USE_ASYNC_TASKS)).willReturn(false);
+        given(commonService.getProperty(RestrictionSettings.KICK_ON_WRONG_PASSWORD)).willReturn(true);
+        given(loginCaptchaManager.isCaptchaRequired(name)).willReturn(false);
+        given(passwordSecurity.comparePassword("hunter2", auth.getPassword(), name)).willReturn(false);
+        given(commonService.retrieveSingleMessage(player, MessageKey.WRONG_PASSWORD)).willReturn("wrong password");
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(1).run();
+            return null;
+        }).when(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(player), any(Runnable.class));
+
+        asynchronousLogin.login(player, "hunter2");
+
+        InOrder order = inOrder(bukkitService, commonService);
+        order.verify(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(player), any(Runnable.class));
+        order.verify(commonService).retrieveSingleMessage(player, MessageKey.WRONG_PASSWORD);
+        verify(player).kickPlayer("wrong password");
     }
 
     private void givenExistingPlayerWithValidPassword(PlayerAuth auth) {

@@ -13,6 +13,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.UnknownHostException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.logging.Logger;
@@ -40,8 +41,7 @@ public final class TestHelper {
      * @return The project file
      */
     public static File getJarFile(String path) {
-        URI uri = getUriOrThrow(path);
-        return new File(uri.getPath());
+        return new File(getUriOrThrow(path));
     }
 
     /**
@@ -51,12 +51,7 @@ public final class TestHelper {
      * @return The Path object to the file
      */
     public static Path getJarPath(String path) {
-        String sqlFilePath = getUriOrThrow(path).getPath();
-        // Windows prepends the path with a '/' or '\', which Paths cannot handle
-        String appropriatePath = System.getProperty("os.name").contains("indow")
-            ? sqlFilePath.substring(1)
-            : sqlFilePath;
-        return Paths.get(appropriatePath);
+        return Paths.get(getUriOrThrow(path));
     }
 
     private static URI getUriOrThrow(String path) {
@@ -65,10 +60,26 @@ public final class TestHelper {
             throw new IllegalStateException("File '" + path + "' could not be loaded");
         }
         try {
-            return new URI(url.toString());
+            return url.toURI();
         } catch (URISyntaxException e) {
-            throw new IllegalStateException("File '" + path + "' cannot be converted to a URI");
+            throw new IllegalStateException("File '" + path + "' cannot be converted to a URI", e);
         }
+    }
+
+    /**
+     * Finds the repository root by walking up from the current working directory. Tests can therefore
+     * read repository files regardless of whether Maven runs them from the module or from the root.
+     *
+     * @return the path to the repository root
+     */
+    public static Path findProjectRoot() {
+        Path start = Paths.get("").toAbsolutePath();
+        for (Path dir = start; dir != null; dir = dir.getParent()) {
+            if (Files.isRegularFile(dir.resolve("authme-api/pom.xml"))) {
+                return dir;
+            }
+        }
+        throw new IllegalStateException("Could not find project root from " + start);
     }
 
     /**

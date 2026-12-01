@@ -49,7 +49,8 @@ public class SessionService implements Reloadable {
      * @param player the player to check
      * @return true if there is a current session, false otherwise
      */
-    public boolean canResumeSession(Player player) {
+    // Two concurrent join handlers must not both observe hasSession() before the session is revoked
+    public synchronized boolean canResumeSession(Player player) {
         final String name = player.getName();
         if (pendingPremiumCache != null && pendingPremiumCache.isPending(name)) {
             return false;

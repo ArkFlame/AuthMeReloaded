@@ -2,8 +2,10 @@ package fr.xephi.authme.service;
 
 import ch.jalu.injector.annotations.NoFieldScan;
 import com.earth2me.essentials.Essentials;
+import com.earth2me.essentials.User;
 import com.onarandombox.MultiverseCore.MultiverseCore;
 import com.onarandombox.MultiverseCore.api.MVWorldManager;
+import com.onarandombox.MultiverseCore.api.MultiverseWorld;
 import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import org.bukkit.Location;
@@ -50,7 +52,10 @@ public class PluginHookService {
     public void setEssentialsSocialSpyStatus(Player player, boolean socialSpyStatus) {
         Essentials hook = essentials;
         if (hook != null) {
-            hook.getUser(player).setSocialSpyEnabled(socialSpyStatus);
+            User user = hook.getUser(player);
+            if (user != null) {
+                user.setSocialSpyEnabled(socialSpyStatus);
+            }
         }
     }
 
@@ -82,7 +87,11 @@ public class PluginHookService {
             return null;
         }
         MVWorldManager manager = hook.getMVWorldManager();
-        return manager.isMVWorld(world) ? manager.getMVWorld(world).getSpawnLocation() : null;
+        if (world == null || manager == null || !manager.isMVWorld(world)) {
+            return null;
+        }
+        MultiverseWorld mvWorld = manager.getMVWorld(world);
+        return mvWorld == null ? null : mvWorld.getSpawnLocation();
     }
 
     public boolean isEssentialsAvailable() {
@@ -128,8 +137,8 @@ public class PluginHookService {
                 logger.info("Hooked successfully into " + name);
                 return plugin;
             }
-        } catch (Exception | LinkageError ignored) {
-            // Plugin is not available
+        } catch (Exception | LinkageError e) {
+            logger.debug("Could not hook into " + name + ": " + e);
         }
         return null;
     }

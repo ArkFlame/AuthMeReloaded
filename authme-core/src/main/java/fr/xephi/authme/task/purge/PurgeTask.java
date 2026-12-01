@@ -4,14 +4,18 @@ import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.permission.PlayerStatePermission;
+import fr.xephi.authme.service.CancellableTask;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import fr.xephi.authme.service.CancellableTask;
+import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.PluginManager;
 
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +37,7 @@ class PurgeTask implements Runnable {
     private final Set<OfflinePlayer> playerPortion = new HashSet<>(INTERVAL_CHECK);
     private final Set<String> namePortion = new HashSet<>(INTERVAL_CHECK);
     private int nextPlayerIndex;
+    private boolean nameLookupStarted;
     private CancellableTask taskHandle;
     private boolean cancellationRequested;
 
@@ -60,6 +65,12 @@ class PurgeTask implements Runnable {
     @Override
     public void run() {
         try {
+            if (isPluginDisabled()) {
+                logger.info("Purge aborted: AuthMe is disabled");
+                cancelTask();
+                purgeService.setPurging(false);
+                return;
+            }
             if (toPurge.isEmpty()) { // everything was removed
                 finish();
                 return;
@@ -67,33 +78,12 @@ class PurgeTask implements Runnable {
 
             playerPortion.clear();
             namePortion.clear();
-            for (int i = 0; i < INTERVAL_CHECK && nextPlayerIndex + i < offlinePlayers.length; i++) {
-                OfflinePlayer offlinePlayer = offlinePlayers[nextPlayerIndex + i];
-                String name = offlinePlayer.getName();
-                if (name != null && toPurge.remove(name.toLowerCase(Locale.ROOT))) {
-                    if (!permissionsManager.loadUserData(offlinePlayer)) {
-                        logger.warning("Unable to check if the user " + name + " can be purged!");
-                    } else if (!permissionsManager.hasPermissionOffline(
-                            offlinePlayer, PlayerStatePermission.BYPASS_PURGE)) {
-                        playerPortion.add(offlinePlayer);
-                        namePortion.add(name);
-                    }
-                }
+            if (nextPlayerIndex >= offlinePlayers.length) {
+                purgeRemainingNames();
+            } else {
+                purgeOfflinePlayerPortion();
             }
 
-            if (!toPurge.isEmpty() && playerPortion.isEmpty()) {
-                logger.info("Finished lookup of offlinePlayers. Begin looking purging player names only");
-
-                //we went through all offlineplayers but there are still names remaining
-                for (String name : toPurge) {
-                    if (!permissionsManager.hasPermissionOffline(name, PlayerStatePermission.BYPASS_PURGE)) {
-                        namePortion.add(name);
-                    }
-                }
-                toPurge.clear();
-            }
-
-            nextPlayerIndex += INTERVAL_CHECK;
             purgeService.executePurge(playerPortion, namePortion);
             if ((nextPlayerIndex / INTERVAL_CHECK) % 20 == 0) {
                 sendMessage("[AuthMe] Purge progress " + (totalPurgeCount - toPurge.size()) + '/' + totalPurgeCount);
@@ -105,6 +95,52 @@ class PurgeTask implements Runnable {
             cancelTask();
             purgeService.setPurging(false);
         }
+    }
+
+    private void purgeOfflinePlayerPortion() {
+        for (int i = 0; i < INTERVAL_CHECK && nextPlayerIndex + i < offlinePlayers.length; i++) {
+            OfflinePlayer offlinePlayer = offlinePlayers[nextPlayerIndex + i];
+            String name = offlinePlayer.getName();
+            if (name != null && toPurge.remove(name.toLowerCase(Locale.ROOT))) {
+                if (!permissionsManager.loadUserData(offlinePlayer)) {
+                    logger.warning("Unable to check if the user " + name + " can be purged!");
+                } else if (!permissionsManager.hasPermissionOffline(
+                        offlinePlayer, PlayerStatePermission.BYPASS_PURGE)) {
+                    playerPortion.add(offlinePlayer);
+                    namePortion.add(name);
+                }
+            }
+        }
+        nextPlayerIndex += INTERVAL_CHECK;
+    }
+
+    /** Purges names with no matching OfflinePlayer, at most one portion per tick. */
+    private void purgeRemainingNames() {
+        if (!nameLookupStarted) {
+            logger.info("Finished lookup of offlinePlayers. Begin looking purging player names only");
+            nameLookupStarted = true;
+        }
+        Iterator<String> names = toPurge.iterator();
+        for (int i = 0; i < INTERVAL_CHECK && names.hasNext(); i++) {
+            String name = names.next();
+            names.remove();
+            if (!permissionsManager.hasPermissionOffline(name, PlayerStatePermission.BYPASS_PURGE)) {
+                namePortion.add(name);
+            }
+        }
+    }
+
+    private boolean isPluginDisabled() {
+        Server server = Bukkit.getServer();
+        if (server == null) {
+            return false;
+        }
+        PluginManager pluginManager = server.getPluginManager();
+        if (pluginManager == null) {
+            return false;
+        }
+        Plugin plugin = pluginManager.getPlugin("AuthMe");
+        return plugin != null && !plugin.isEnabled();
     }
 
     private void finish() {

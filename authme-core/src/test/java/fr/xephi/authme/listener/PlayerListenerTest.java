@@ -1,23 +1,8 @@
 package fr.xephi.authme.listener;
 
-import fr.xephi.authme.data.QuickCommandsProtectionManager;
 import fr.xephi.authme.data.auth.PlayerAuth;
-import fr.xephi.authme.data.auth.PlayerCache;
-import fr.xephi.authme.data.limbo.LimboService;
-import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
-import fr.xephi.authme.message.Messages;
-import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.permission.PlayerStatePermission;
-import fr.xephi.authme.platform.ChatAdapter;
-import fr.xephi.authme.platform.TeleportAdapter;
-import fr.xephi.authme.process.Management;
-import fr.xephi.authme.service.BukkitService;
-import fr.xephi.authme.service.JoinMessageService;
-import fr.xephi.authme.service.TeleportationService;
-import fr.xephi.authme.service.ValidationService;
-import fr.xephi.authme.settings.Settings;
-import fr.xephi.authme.settings.SpawnLoader;
 import fr.xephi.authme.settings.properties.HooksSettings;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
@@ -62,9 +47,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.MockMakers;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
@@ -83,6 +65,7 @@ import java.util.stream.Stream;
 import static com.google.common.collect.Sets.newHashSet;
 import static fr.xephi.authme.listener.EventCancelVerifier.withServiceMock;
 import static fr.xephi.authme.listener.TestPlayerUtils.createInetAddress;
+import static fr.xephi.authme.listener.TestPlayerUtils.mockInline;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToScheduleSyncDelayedTaskWithEntityAndDelay;
 import static fr.xephi.authme.listener.TestPlayerUtils.inlineSpy;
@@ -101,7 +84,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.withSettings;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.times;
@@ -113,48 +95,10 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
  * Test for {@link PlayerListener}.
  */
 @ExtendWith(MockitoExtension.class)
-class PlayerListenerTest {
+class PlayerListenerTest extends PlayerListenerMocks {
 
     private static final String TEST_PLAYER_NAME = "someone";
     private static final UUID TEST_PLAYER_UUID = UUID.fromString("753493c9-33ba-4a4a-bf61-1bce9d3c9a71");
-
-    @InjectMocks
-    private PlayerListener listener;
-
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Settings settings;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Messages messages;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private DataSource dataSource;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Management management;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private BukkitService bukkitService;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private SpawnLoader spawnLoader;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private OnJoinVerifier onJoinVerifier;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private ListenerService listenerService;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private TeleportationService teleportationService;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private ValidationService validationService;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private JoinMessageService joinMessageService;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private QuickCommandsProtectionManager quickCommandsProtectionManager;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private PermissionsManager permissionsManager;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private LimboService limboService;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private ChatAdapter chatAdapter;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private TeleportAdapter teleportAdapter;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private PlayerCache playerCache;
 
     @AfterEach
     void resetSpawnLocationTracker() throws ReflectiveOperationException {
@@ -176,7 +120,7 @@ class PlayerListenerTest {
             given(chatAdapter.getKickReason(any()))
                 .willAnswer(inv -> inv.getArgument(0, PlayerKickEvent.class).getReason());
         }
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         PlayerKickEvent event = new PlayerKickEvent(player, reason, "");
 
         listener.onPlayerKick(event);
@@ -211,7 +155,7 @@ class PlayerListenerTest {
 
     @Test
     void shouldCancelEnderPearlTeleportOfUnauthenticatedPlayer() {
-        PlayerTeleportEvent event = mock(PlayerTeleportEvent.class, withSettings().mockMaker(MockMakers.INLINE));
+        PlayerTeleportEvent event = mockInline(PlayerTeleportEvent.class);
         given(event.getCause()).willReturn(PlayerTeleportEvent.TeleportCause.ENDER_PEARL);
         given(listenerService.shouldCancelEvent(event)).willReturn(true);
 
@@ -222,7 +166,7 @@ class PlayerListenerTest {
 
     @Test
     void shouldNotCancelPluginTeleport() {
-        PlayerTeleportEvent event = mock(PlayerTeleportEvent.class, withSettings().mockMaker(MockMakers.INLINE));
+        PlayerTeleportEvent event = mockInline(PlayerTeleportEvent.class);
         given(event.getCause()).willReturn(PlayerTeleportEvent.TeleportCause.PLUGIN);
 
         listener.onPlayerTeleport(event);
@@ -306,7 +250,7 @@ class PlayerListenerTest {
     @Test
     void shouldAllowChat() {
         given(settings.getProperty(RestrictionSettings.ALLOW_CHAT)).willReturn(true);
-        AsyncPlayerChatEvent event = mock(AsyncPlayerChatEvent.class, withSettings().mockMaker(MockMakers.INLINE));
+        AsyncPlayerChatEvent event = mockInline(AsyncPlayerChatEvent.class);
 
         listener.onPlayerChat(event);
 
@@ -398,8 +342,8 @@ class PlayerListenerTest {
     void shouldAllowUnlimitedMovement() {
         given(settings.getProperty(RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT)).willReturn(true);
         given(settings.getProperty(RestrictionSettings.ALLOWED_MOVEMENT_RADIUS)).willReturn(0);
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        Location location = mock(Location.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
+        Location location = mockInline(Location.class);
         PlayerMoveEvent event = inlineSpy(new PlayerMoveEvent(player, location, location));
 
         listener.onPlayerMove(event);
@@ -410,7 +354,7 @@ class PlayerListenerTest {
     @Test
     void shouldAllowFalling() {
         given(settings.getProperty(RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT)).willReturn(false);
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         Location from = new Location(null, 100, 90, 200);
         Location to = new Location(null, 100, 88, 200);
         PlayerMoveEvent event = inlineSpy(new PlayerMoveEvent(player, from, to));
@@ -423,7 +367,7 @@ class PlayerListenerTest {
     @Test
     void shouldAllowMovementForAuthedPlayer() {
         given(settings.getProperty(RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT)).willReturn(false);
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         Location from = new Location(null, 100, 90, 200);
         Location to = new Location(null, 99, 90, 200);
         PlayerMoveEvent event = inlineSpy(new PlayerMoveEvent(player, from, to));
@@ -438,8 +382,8 @@ class PlayerListenerTest {
     @Test
     void shouldCancelEventForDisabledUnauthedMovement() {
         given(settings.getProperty(RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT)).willReturn(false);
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        World world = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
+        World world = mockInline(World.class);
         Location from = new Location(world, 200, 70, 200);
         Location to = new Location(world, 199, 70, 199);
         PlayerMoveEvent event = inlineSpy(new PlayerMoveEvent(player, from, to));
@@ -455,15 +399,15 @@ class PlayerListenerTest {
     void shouldTeleportPlayerInDifferentWorldToSpawn() {
         given(settings.getProperty(RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT)).willReturn(true);
         given(settings.getProperty(RestrictionSettings.ALLOWED_MOVEMENT_RADIUS)).willReturn(20);
-        World playerWorld = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        World playerWorld = mockInline(World.class);
+        Player player = mockInline(Player.class);
         given(player.getWorld()).willReturn(playerWorld);
         Location from = new Location(null, 200, 70, 200);
         Location to = new Location(null, 199, 70, 199);
         PlayerMoveEvent event = inlineSpy(new PlayerMoveEvent(player, from, to));
         given(listenerService.shouldCancelEvent(player)).willReturn(true);
         given(settings.getProperty(RestrictionSettings.NO_TELEPORT)).willReturn(false);
-        World world = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
+        World world = mockInline(World.class);
         Location spawn = new Location(world, 0, 90, 0);
         given(spawnLoader.getSpawnLocation(player)).willReturn(spawn);
 
@@ -480,8 +424,8 @@ class PlayerListenerTest {
     void shouldEnforceMovementRadius(String description, boolean withinRadius) {
         given(settings.getProperty(RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT)).willReturn(true);
         given(settings.getProperty(RestrictionSettings.ALLOWED_MOVEMENT_RADIUS)).willReturn(12);
-        World world = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        World world = mockInline(World.class);
+        Player player = mockInline(Player.class);
         given(player.getWorld()).willReturn(world);
         Location from = new Location(world, 200, 70, 200);
         Location to = new Location(world, 199, 69, 201);
@@ -513,8 +457,8 @@ class PlayerListenerTest {
 
     @Test
     void shouldIgnorePlayerRespawnForAuthenticatedPlayer() {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        Location respawnLocation = mock(Location.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
+        Location respawnLocation = mockInline(Location.class);
         PlayerRespawnEvent event = inlineSpy(new PlayerRespawnEvent(player, respawnLocation, false));
         given(listenerService.shouldCancelEvent(event)).willReturn(false);
 
@@ -526,8 +470,8 @@ class PlayerListenerTest {
 
     @Test
     void shouldSkipTeleportOnRespawnWithNoTeleportButStillScheduleRestrictions() {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        Location respawnLocation = mock(Location.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
+        Location respawnLocation = mockInline(Location.class);
         PlayerRespawnEvent event = inlineSpy(new PlayerRespawnEvent(player, respawnLocation, false));
         given(listenerService.shouldCancelEvent(event)).willReturn(true);
         given(settings.getProperty(RestrictionSettings.NO_TELEPORT)).willReturn(true);
@@ -542,8 +486,8 @@ class PlayerListenerTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("respawnLocations")
     void shouldApplyRespawnLocation(String description, Location respawnLocation, boolean expectLocationChange) {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        Location originalLocation = mock(Location.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
+        Location originalLocation = mockInline(Location.class);
         PlayerRespawnEvent event = inlineSpy(new PlayerRespawnEvent(player, originalLocation, false));
         given(settings.getProperty(RestrictionSettings.NO_TELEPORT)).willReturn(false);
         given(listenerService.shouldCancelEvent(event)).willReturn(true);
@@ -561,7 +505,7 @@ class PlayerListenerTest {
     }
 
     /** Location only weakly references its world, so keep a strong reference for the test's lifetime. */
-    private static final World LOADED_WORLD = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
+    private static final World LOADED_WORLD = mockInline(World.class);
 
     private static Stream<Arguments> respawnLocations() {
         return Stream.of(
@@ -572,7 +516,7 @@ class PlayerListenerTest {
 
     @Test
     void shouldHandlePlayerJoining() {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         PlayerJoinEvent event = new PlayerJoinEvent(player, "join message");
 
         listener.onPlayerJoin(event);
@@ -583,7 +527,7 @@ class PlayerListenerTest {
 
     @Test
     void shouldDiscardCachedAuthenticationOnJoin() {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         given(player.getName()).willReturn("Bobby");
         PlayerJoinEvent event = new PlayerJoinEvent(player, "join message");
 
@@ -621,19 +565,27 @@ class PlayerListenerTest {
         verifyNoModifyingCalls(preLoginEvent);
     }
 
-    @Test
-    void shouldKickPreLoginLowestUnresolvedHostname() {
+    @ParameterizedTest(name = "highest priority: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldKickPreLoginWithUnresolvedHostname(boolean highest) {
         String name = TEST_PLAYER_NAME;
-        UUID uniqueId = TEST_PLAYER_UUID;
-    
+
         @SuppressWarnings("ConstantConditions")
-        AsyncPlayerPreLoginEvent preLoginEvent = inlineSpy(new AsyncPlayerPreLoginEvent(name, null, uniqueId));
+        AsyncPlayerPreLoginEvent preLoginEvent = inlineSpy(new AsyncPlayerPreLoginEvent(name, null, TEST_PLAYER_UUID));
         given(messages.retrieveSingle(name, MessageKey.KICK_UNRESOLVED_HOSTNAME)).willReturn("Unresolved hostname");
 
-        listener.onAsyncPlayerPreLoginEventLowest(preLoginEvent);
+        if (highest) {
+            listener.onAsyncPlayerPreLoginEventHighest(preLoginEvent);
+        } else {
+            listener.onAsyncPlayerPreLoginEventLowest(preLoginEvent);
+        }
 
         verify(preLoginEvent).disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, "Unresolved hostname");
-        verifyNoMoreInteractions(onJoinVerifier);
+        if (highest) {
+            verifyNoInteractions(onJoinVerifier, dataSource, validationService);
+        } else {
+            verifyNoMoreInteractions(onJoinVerifier);
+        }
     }
 
     @Test
@@ -659,7 +611,7 @@ class PlayerListenerTest {
     void shouldKeepCachedLoginOnPreLoginWhenPlayerWithNameIsOnline() {
         AsyncPlayerPreLoginEvent preLoginEvent = newPreLoginEvent("12.34.56.78");
         given(validationService.isUnrestricted(TEST_PLAYER_NAME)).willReturn(false);
-        given(bukkitService.getPlayerExact(TEST_PLAYER_NAME)).willReturn(mock(Player.class, withSettings().mockMaker(MockMakers.INLINE)));
+        given(bukkitService.getPlayerExact(TEST_PLAYER_NAME)).willReturn(mockInline(Player.class));
 
         listener.onAsyncPlayerPreLoginEventHighest(preLoginEvent);
 
@@ -719,7 +671,7 @@ class PlayerListenerTest {
             given(settings.getProperty(RegistrationSettings.REMOVE_UNLOGGED_LEAVE_MESSAGE))
                 .willReturn(removeUnloggedLeaveMessage);
         }
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         PlayerQuitEvent event = new PlayerQuitEvent(player, "quit message");
         given(listenerService.shouldCancelEvent(player)).willReturn(true); // player not authenticated
         if (!removeLeaveMessage && removeUnloggedLeaveMessage) {
@@ -746,7 +698,7 @@ class PlayerListenerTest {
     @ParameterizedTest(name = "has limbo player: {0}")
     @ValueSource(booleans = {true, false})
     void shouldRestoreStateOnQuit(boolean hasLimboPlayer) {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         mockLeaveMessagesDisabled();
         given(listenerService.shouldCancelEvent(player)).willReturn(true);
         given(limboService.hasLimboPlayer(player)).willReturn(hasLimboPlayer);
@@ -767,7 +719,7 @@ class PlayerListenerTest {
 
     @Test
     void shouldRunQuitProcessEvenIfSavingQuitStateFails() {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         mockLeaveMessagesDisabled();
         given(listenerService.shouldCancelEvent(player)).willReturn(false);
         given(player.getServer()).willThrow(new UnsupportedOperationException("cross-region access"));
@@ -782,10 +734,10 @@ class PlayerListenerTest {
     @ValueSource(booleans = {true, false})
     @SuppressWarnings("unchecked")
     void shouldSaveOnlyEnderPearlsOwnedByCurrentRegion(boolean ownedByCurrentThread) {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        Server server = mock(Server.class, withSettings().mockMaker(MockMakers.INLINE));
-        World world = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
-        EnderPearl pearl = mock(EnderPearl.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
+        Server server = mockInline(Server.class);
+        World world = mockInline(World.class);
+        EnderPearl pearl = mockInline(EnderPearl.class);
 
         mockLeaveMessagesDisabled();
         given(listenerService.shouldCancelEvent(player)).willReturn(false);
@@ -797,7 +749,7 @@ class PlayerListenerTest {
         PlayerQuitEvent event = new PlayerQuitEvent(player, "quit");
 
         if (ownedByCurrentThread) {
-            World pearlWorld = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
+            World pearlWorld = mockInline(World.class);
             Location pearlLocation = new Location(pearlWorld, 10.0, 65.0, -1.0);
             org.bukkit.util.Vector pearlVelocity = new org.bukkit.util.Vector(0.1, 0.2, 0.3);
             given(pearl.getShooter()).willReturn(player);
@@ -835,8 +787,8 @@ class PlayerListenerTest {
     @ParameterizedTest(name = "sign change, shouldCancel={0}")
     @ValueSource(booleans = {true, false})
     void shouldHandleSignChange(boolean shouldCancel) {
-        SignChangeEvent event = mock(SignChangeEvent.class, withSettings().mockMaker(MockMakers.INLINE));
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        SignChangeEvent event = mockInline(SignChangeEvent.class);
+        Player player = mockInline(Player.class);
         given(event.getPlayer()).willReturn(player);
         given(listenerService.shouldCancelEvent(player)).willReturn(shouldCancel);
 
@@ -859,14 +811,14 @@ class PlayerListenerTest {
                                                                      Consumer<T> handler,
                                                                      Consumer<T> verifyAllowedEvent) {
         T event = mock(eventClass);
-        HumanEntity unauthenticated = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        HumanEntity unauthenticated = mockInline(Player.class);
         given(playerGetter.apply(event)).willReturn(unauthenticated);
         given(listenerService.shouldCancelEvent(unauthenticated)).willReturn(true);
         handler.accept(event);
         verify(event).setCancelled(true);
 
         T allowedEvent = mock(eventClass);
-        HumanEntity authenticated = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        HumanEntity authenticated = mockInline(Player.class);
         given(playerGetter.apply(allowedEvent)).willReturn(authenticated);
         given(listenerService.shouldCancelEvent(authenticated)).willReturn(false);
         handler.accept(allowedEvent);
@@ -876,8 +828,8 @@ class PlayerListenerTest {
     @ParameterizedTest(name = "shouldCancel={0}")
     @ValueSource(booleans = {false, true})
     void shouldHandleInventoryOpen(boolean shouldCancel) {
-        HumanEntity player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        InventoryView transaction = mock(InventoryView.class, withSettings().mockMaker(MockMakers.INLINE));
+        HumanEntity player = mockInline(Player.class);
+        InventoryView transaction = mockInline(InventoryView.class);
         InventoryOpenEvent event = new InventoryOpenEvent(transaction);
         given(event.getPlayer()).willReturn(player);
         given(listenerService.shouldCancelEvent(player)).willReturn(shouldCancel);
@@ -897,23 +849,9 @@ class PlayerListenerTest {
     }
 
     @Test
-    void shouldKickPreLoginHighestUnresolvedHostname() {
-        @SuppressWarnings("ConstantConditions")
-        AsyncPlayerPreLoginEvent event = inlineSpy(
-            new AsyncPlayerPreLoginEvent(TEST_PLAYER_NAME, null, TEST_PLAYER_UUID));
-        given(messages.retrieveSingle(TEST_PLAYER_NAME, MessageKey.KICK_UNRESOLVED_HOSTNAME))
-            .willReturn("Unresolved hostname");
-
-        listener.onAsyncPlayerPreLoginEventHighest(event);
-
-        verify(event).disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, "Unresolved hostname");
-        verifyNoInteractions(onJoinVerifier, dataSource, validationService);
-    }
-
-    @Test
     void shouldCloseNonPlayerHumanEntityOnUnauthorizedInventoryOpen() {
-        HumanEntity nonPlayer = mock(HumanEntity.class, withSettings().mockMaker(MockMakers.INLINE));
-        InventoryView view = mock(InventoryView.class, withSettings().mockMaker(MockMakers.INLINE));
+        HumanEntity nonPlayer = mockInline(HumanEntity.class);
+        InventoryView view = mockInline(InventoryView.class);
         InventoryOpenEvent event = new InventoryOpenEvent(view);
         given(event.getPlayer()).willReturn(nonPlayer);
         given(listenerService.shouldCancelEvent(nonPlayer)).willReturn(true);
@@ -931,7 +869,7 @@ class PlayerListenerTest {
     void shouldHandleJoinMessage(String description, boolean removeMessage, String customMessage,
                                  boolean delayMessage, String playerName, String displayName,
                                  String expectedJoinMessage, String expectedPutMessage) {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         if (playerName != null) {
             given(player.getName()).willReturn(playerName);
             given(player.getDisplayName()).willReturn(displayName);
@@ -979,9 +917,9 @@ class PlayerListenerTest {
      * @return Player mock
      */
     private static Player playerWithMockedServer() {
-        Server server = mock(Server.class, withSettings().mockMaker(MockMakers.INLINE));
+        Server server = mockInline(Server.class);
         given(server.getOnlinePlayers()).willReturn(Collections.emptyList());
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player player = mockInline(Player.class);
         given(player.getServer()).willReturn(server);
         return player;
     }
@@ -991,14 +929,14 @@ class PlayerListenerTest {
     }
 
     private static PlayerCommandPreprocessEvent mockCommandEvent(String message) {
-        PlayerCommandPreprocessEvent commandEvent = mock(PlayerCommandPreprocessEvent.class, withSettings().mockMaker(MockMakers.INLINE));
+        PlayerCommandPreprocessEvent commandEvent = mockInline(PlayerCommandPreprocessEvent.class);
         given(commandEvent.getMessage()).willReturn(message);
         return commandEvent;
     }
 
     private static AsyncPlayerChatEvent newAsyncChatEvent() {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        List<Player> recipients = Arrays.asList(mock(Player.class, withSettings().mockMaker(MockMakers.INLINE)), mock(Player.class, withSettings().mockMaker(MockMakers.INLINE)), mock(Player.class, withSettings().mockMaker(MockMakers.INLINE)));
+        Player player = mockInline(Player.class);
+        List<Player> recipients = Arrays.asList(mockInline(Player.class), mockInline(Player.class), mockInline(Player.class));
         return inlineSpy(new AsyncPlayerChatEvent(true, player, "Test message", new HashSet<>(recipients)));
     }
 

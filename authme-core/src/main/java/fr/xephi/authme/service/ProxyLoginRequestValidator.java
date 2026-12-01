@@ -62,6 +62,16 @@ public class ProxyLoginRequestValidator {
         }
 
         String playerName = player.getName();
+        if (playerName == null) {
+            logger.warning("Rejected proxy premium login: player has no name");
+            return false;
+        }
+        if (verifiedPremiumUuid.version() != 4) {
+            // A Mojang-issued UUID is always v4; anything else was invented by the client or proxy.
+            logger.warning("Rejected proxy premium login for " + playerName + ": UUID is not Mojang-issued");
+            bungeeSender.sendPremiumUnset(playerName);
+            return false;
+        }
         if (!settings.getProperty(PremiumSettings.ENABLE_PREMIUM)) {
             // The proxy still holds this name in its premium cache; tell it to drop the entry so the
             // player is not forced through Mojang verification again while the feature is disabled.

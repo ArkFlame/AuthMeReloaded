@@ -1,14 +1,9 @@
 package fr.xephi.authme.data.captcha;
 
+import fr.xephi.authme.data.ConcurrentTestSupport;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -23,28 +18,14 @@ class CaptchaCodeStorageTest {
     void shouldGenerateOnlyOneCodeForConcurrentRequests() throws Exception {
         // given
         CaptchaCodeStorage storage = new CaptchaCodeStorage(30, 12);
-        int threadCount = 8;
-        CyclicBarrier ready = new CyclicBarrier(threadCount + 1);
 
         // when
-        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        List<Future<String>> results = new ArrayList<>(threadCount);
-        try {
-            for (int i = 0; i < threadCount; i++) {
-                results.add(executor.submit(() -> {
-                    ready.await();
-                    return storage.getCodeOrGenerateNew("Bobby");
-                }));
-            }
-            ready.await();
+        List<String> codes = ConcurrentTestSupport.runConcurrently(8, () -> storage.getCodeOrGenerateNew("Bobby"));
 
-            // then
-            String expected = results.get(0).get(5, TimeUnit.SECONDS);
-            for (Future<String> result : results) {
-                assertThat(result.get(5, TimeUnit.SECONDS), equalTo(expected));
-            }
-        } finally {
-            executor.shutdownNow();
+        // then
+        String expected = codes.get(0);
+        for (String code : codes) {
+            assertThat(code, equalTo(expected));
         }
     }
 

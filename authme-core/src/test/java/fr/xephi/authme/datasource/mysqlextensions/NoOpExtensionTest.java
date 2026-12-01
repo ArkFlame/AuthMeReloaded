@@ -1,6 +1,5 @@
 package fr.xephi.authme.datasource.mysqlextensions;
 
-import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.datasource.Columns;
 import fr.xephi.authme.security.crypts.HashedPassword;
@@ -13,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.sql.Connection;
 import java.sql.SQLException;
 
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -26,8 +26,7 @@ class NoOpExtensionTest {
 
     @BeforeEach
     void createExtension() {
-        Settings settings = mock(Settings.class);
-        TestHelper.returnDefaultsForAllProperties(settings);
+        Settings settings = mockSettings();
         extension = new NoOpExtension(settings, new Columns(settings));
     }
 

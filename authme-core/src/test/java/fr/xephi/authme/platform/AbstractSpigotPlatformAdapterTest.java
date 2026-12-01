@@ -47,6 +47,7 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AbstractSpigotPlatformAdapterTest {
@@ -96,6 +97,8 @@ class AbstractSpigotPlatformAdapterTest {
     @Test
     void shouldCreatePacketInterceptionAdapterOnlyOnceUnderConcurrentRegistration() throws Exception {
         AtomicInteger createCalls = new AtomicInteger();
+        CountDownLatch firstCreateEntered = new CountDownLatch(1);
+        CountDownLatch releaseFirstCreate = new CountDownLatch(1);
         PacketInterceptionAdapter noOpAdapter = mock(PacketInterceptionAdapter.class);
         AbstractSpigotPlatformAdapter adapter = new AbstractSpigotPlatformAdapter() {
             @Override
@@ -105,42 +108,40 @@ class AbstractSpigotPlatformAdapterTest {
 
             @Override
             protected PacketInterceptionAdapter createPacketInterceptionAdapter() {
-                createCalls.incrementAndGet();
-                try {
-                    Thread.sleep(10); // widen the window so the unguarded version creates several adapters
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
+                if (createCalls.incrementAndGet() == 1) {
+                    firstCreateEntered.countDown();
+                    try {
+                        releaseFirstCreate.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
                 return noOpAdapter;
             }
         };
         PlayerCache playerCache = mock(PlayerCache.class);
         DataSource dataSource = mock(DataSource.class);
+        CountDownLatch secondFinished = new CountDownLatch(1);
 
-        int workers = 8;
-        CountDownLatch start = new CountDownLatch(1);
-        CountDownLatch done = new CountDownLatch(workers);
-        List<Thread> threads = new ArrayList<>(workers);
-        for (int i = 0; i < workers; i++) {
-            Thread thread = new Thread(() -> {
-                try {
-                    start.await();
-                    adapter.registerInventoryProtection(playerCache, dataSource);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } finally {
-                    done.countDown();
-                }
-            });
-            threads.add(thread);
-            thread.start();
-        }
-        start.countDown();
+        Thread first = new Thread(() -> adapter.registerInventoryProtection(playerCache, dataSource));
+        Thread second = new Thread(() -> {
+            adapter.registerInventoryProtection(playerCache, dataSource);
+            secondFinished.countDown();
+        });
+        first.start();
+        try {
+            assertTrue(firstCreateEntered.await(5, TimeUnit.SECONDS), "first creation never started");
+            second.start();
 
-        assertTrue(done.await(5, TimeUnit.SECONDS), "workers did not finish");
-        for (Thread thread : threads) {
-            thread.join();
+            // The second registration must wait for the in-progress creation instead of building its own adapter.
+            assertFalse(secondFinished.await(500, TimeUnit.MILLISECONDS),
+                "second registration did not wait for the ongoing creation");
+            assertThat(createCalls.get(), is(1));
+        } finally {
+            releaseFirstCreate.countDown();
         }
+        first.join(5000);
+        second.join(5000);
         assertThat(createCalls.get(), is(1));
     }
 

@@ -7,6 +7,7 @@ import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.security.totp.GenerateTotpService;
+import fr.xephi.authme.security.totp.TotpAuthenticator;
 import fr.xephi.authme.security.totp.TotpAuthenticator.TotpGenerationResult;
 import org.bukkit.entity.Player;
 
@@ -29,27 +30,31 @@ public class ConfirmTotpCommand extends AbstractTotpPlayerCommand {
     @Inject
     private BukkitService bukkitService;
 
+    @Inject
+    private TotpAuthenticator totpAuthenticator;
+
     @Override
     protected void handlePlayer(Player player, PlayerAuth auth, List<String> arguments) {
         if (auth.getTotpKey() != null) {
             messages.send(player, MessageKey.TWO_FACTOR_ALREADY_ENABLED);
-        } else {
-            verifyTotpCodeConfirmation(player, auth, arguments.get(0));
+            return;
         }
+        verifyTotpCodeConfirmation(player, auth, arguments.get(0));
     }
 
     private void verifyTotpCodeConfirmation(Player player, PlayerAuth auth, String inputTotpCode) {
-        final TotpGenerationResult totpDetails = generateTotpService.getGeneratedTotpKey(player);
+        // Look the pending key up once; reusing it for validation avoids a second expiring-map read
+        TotpGenerationResult totpDetails = generateTotpService.getGeneratedTotpKey(player);
         if (totpDetails == null) {
             messages.send(player, MessageKey.TWO_FACTOR_ENABLE_ERROR_NO_CODE);
-        } else {
-            if (generateTotpService.isTotpCodeCorrectForGeneratedTotpKey(player, inputTotpCode)) {
-                // The key insert hits the database: keep it off the server thread
-                bukkitService.runTaskOptionallyAsync(() -> insertTotpKeyIntoDatabase(player, auth, totpDetails));
-            } else {
-                messages.send(player, MessageKey.TWO_FACTOR_ENABLE_ERROR_WRONG_CODE);
-            }
+            return;
         }
+        if (!totpAuthenticator.isValidCode(totpDetails.getTotpKey(), inputTotpCode)) {
+            messages.send(player, MessageKey.TWO_FACTOR_ENABLE_ERROR_WRONG_CODE);
+            return;
+        }
+        // The key insert hits the database: keep it off the server thread
+        bukkitService.runTaskOptionallyAsync(() -> insertTotpKeyIntoDatabase(player, auth, totpDetails));
     }
 
     private void insertTotpKeyIntoDatabase(Player player, PlayerAuth auth, TotpGenerationResult totpDetails) {
