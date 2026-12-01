@@ -148,6 +148,21 @@ class CacheDataSourceConsistencyTest {
         assertThat(dataSource.getAuth("PlayerOne"), sameInstance(changed));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDropCachedEntryAfterEmailOrRealNameUpdate(boolean updateEmail) {
+        seedCache();
+        if (updateEmail) {
+            when(source.updateEmail(any(PlayerAuth.class))).thenReturn(true);
+            assertThat(dataSource.updateEmail(auth("playerone")), is(true));
+        } else {
+            when(source.updateRealName(any(String.class), any(String.class))).thenReturn(true);
+            assertThat(dataSource.updateRealName("PlayerOne", "PlayerOne"), is(true));
+        }
+        // A background refresh would keep serving the old value until it finishes
+        assertCacheInvalidated();
+    }
+
     private final boolean[] firstLookupDone = new boolean[1];
 
     /**

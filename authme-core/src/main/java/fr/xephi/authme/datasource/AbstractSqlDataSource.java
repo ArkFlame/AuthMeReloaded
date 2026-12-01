@@ -238,15 +238,38 @@ public abstract class AbstractSqlDataSource implements DataSource {
         return readStringColumn(con, sql, true, until, new HashSet<String>());
     }
 
-    /** Deletes all records whose names are in the given collection; the caller keeps ownership of the connection. */
+    /**
+     * Deletes all records whose names are in the given collection; the caller keeps ownership of the connection.
+     * The batch is atomic: a failed delete must not leave only part of the records purged.
+     */
     protected void deleteRecords(Connection con, String sql, Collection<String> names) throws SQLException {
         if (names.isEmpty()) return;
+        boolean manageTransaction = con.getAutoCommit();
+        if (manageTransaction) {
+            con.setAutoCommit(false);
+        }
         try (PreparedStatement pst = con.prepareStatement(sql)) {
             for (String name : names) {
                 pst.setString(1, name.toLowerCase(Locale.ROOT));
                 pst.addBatch();
             }
             pst.executeBatch();
+            if (manageTransaction) {
+                con.commit();
+            }
+        } catch (SQLException e) {
+            if (manageTransaction) {
+                try {
+                    con.rollback();
+                } catch (SQLException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                }
+            }
+            throw e;
+        } finally {
+            if (manageTransaction) {
+                con.setAutoCommit(true);
+            }
         }
     }
 

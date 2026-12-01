@@ -46,6 +46,25 @@ class AbstractSqlDataSourceDeleteRecordsTest {
         verify(statement).executeBatch();
     }
 
+    @Test
+    void shouldRollBackAndRestoreAutoCommitWhenBatchFails() throws SQLException {
+        PreparedStatement statement = mock(PreparedStatement.class);
+        given(connection.getAutoCommit()).willReturn(true);
+        given(connection.prepareStatement(SQL)).willReturn(statement);
+        given(statement.executeBatch()).willThrow(new SQLException("batch failed"));
+
+        try {
+            dataSource.deleteRecords(connection, SQL, Arrays.asList("Alice", "BOB"));
+            throw new AssertionError("Expected the batch failure to propagate");
+        } catch (SQLException expected) {
+            // expected
+        }
+
+        verify(connection).setAutoCommit(false);
+        verify(connection).rollback();
+        verify(connection).setAutoCommit(true);
+    }
+
     private PreparedStatement delete(List<String> names) throws SQLException {
         PreparedStatement statement = mock(PreparedStatement.class);
         given(connection.prepareStatement(SQL)).willReturn(statement);
