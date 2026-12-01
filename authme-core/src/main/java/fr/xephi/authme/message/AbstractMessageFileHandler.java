@@ -13,6 +13,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import javax.annotation.PostConstruct;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -34,6 +36,8 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
 
     private volatile String filename;
     private volatile FileConfiguration configuration;
+    /** Server language, refreshed on reload so lookups don't hit the settings on every message. */
+    private volatile String currentLanguage;
     private final String defaultFile;
     private final ConcurrentHashMap<String, FileConfiguration> languageCache = new ConcurrentHashMap<>();
     private final Function<String, FileConfiguration> languageLoader = language -> {
@@ -50,7 +54,8 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
     @Override
     @PostConstruct
     public void reload() {
-        filename = createFilePath(getLanguage());
+        currentLanguage = getLanguage();
+        filename = createFilePath(currentLanguage);
         File messagesFile = initializeFile(filename);
         // An empty configuration keeps lookups on the normal missing-key path if no file could be resolved.
         configuration = messagesFile == null ? new YamlConfiguration() : YamlConfiguration.loadConfiguration(messagesFile);
@@ -137,7 +142,7 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
      * @return the message in the requested language, or null if not available
      */
     private String getLocalizedMessage(String key, String language) {
-        if (language == null || language.equals(getLanguage())) {
+        if (language == null || language.equals(currentLanguage)) {
             return null;
         }
         FileConfiguration config = languageCache.get(language);
@@ -159,12 +164,17 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
     private File getMessageFile(String filePath) {
         File file = new File(dataFolder, filePath);
         if (!file.exists()) {
-            try (java.io.InputStream resource = FileUtils.getResourceFromJar(filePath)) {
+            // Copy from the stream we already opened instead of opening the same resource a second time.
+            try (InputStream resource = FileUtils.getResourceFromJar(filePath)) {
                 if (resource != null) {
-                    FileUtils.copyFileFromResource(file, filePath);
+                    if (FileUtils.createDirectory(file.getParentFile())) {
+                        java.nio.file.Files.copy(resource, file.toPath());
+                    } else {
+                        logger.warning("Cannot create parent directories for '" + file + "'");
+                    }
                 }
-            } catch (java.io.IOException ignored) {
-                // closing the probe stream failed: nothing to recover
+            } catch (IOException e) {
+                logger.logException("Could not copy message file '" + filePath + "' from JAR", e);
             }
         }
         return file;
