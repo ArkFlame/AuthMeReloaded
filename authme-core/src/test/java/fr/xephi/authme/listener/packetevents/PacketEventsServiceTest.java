@@ -30,6 +30,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.withSettings;
@@ -81,6 +82,22 @@ class PacketEventsServiceTest {
 
             verify(packetInterceptionAdapter, times(1)).unregisterInventoryProtection();
             verify(packetInterceptionAdapter, times(1)).unregisterTabCompleteBlock();
+        }
+    }
+
+    @Test
+    void shouldDisableSafelyWhenNoListenersWereRegistered() {
+        stubSettings(false, false);
+        try (MockedStatic<Bukkit> bukkit = mockBukkit()) {
+            PacketEventsService service = newService();
+            // No packet feature is enabled, so the constructor's setup registered nothing.
+
+            service.disable();
+            service.disable();
+
+            verify(packetInterceptionAdapter, never()).unregisterInventoryProtection();
+            verify(packetInterceptionAdapter, never()).unregisterTabCompleteBlock();
+            verify(packetInterceptionAdapter, never()).unregisterPremiumVerification();
         }
     }
 

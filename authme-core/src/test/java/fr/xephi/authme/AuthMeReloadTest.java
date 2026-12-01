@@ -11,6 +11,7 @@ import fr.xephi.authme.listener.BlockListener;
 import fr.xephi.authme.listener.EntityListener;
 import fr.xephi.authme.listener.PlayerListener;
 import fr.xephi.authme.listener.SpawnLocationTracker;
+import fr.xephi.authme.listener.packetevents.PacketEventsService;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.EventRegistrationAdapter;
 import fr.xephi.authme.process.ProcessSharedActions;
@@ -53,6 +54,7 @@ import java.util.logging.Logger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -60,6 +62,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -142,6 +145,30 @@ class AuthMeReloadTest {
         InOrder order = inOrder(limbo, dataSource);
         order.verify(limbo).shutdown();
         order.verify(dataSource).closeConnection();
+    }
+
+    @Test
+    void shouldUnregisterPacketListenersAndClearFactoryEvenWhenShutdownStepFails() {
+        given(server.getScheduler()).willReturn(scheduler);
+        DataSource dataSource = mock(DataSource.class);
+        OnShutdownPlayerSaver saver = mock(OnShutdownPlayerSaver.class);
+        doThrow(new IllegalStateException("save failed")).when(saver).saveAllPlayers();
+        Injector injector = mock(Injector.class);
+        PacketEventsService packetService = mock(PacketEventsService.class);
+        given(injector.getIfAvailable(LimboPersistence.class)).willReturn(null);
+        given(injector.getIfAvailable(PacketEventsService.class)).willReturn(packetService);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "injector", injector);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "database", dataSource);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "shutdownPlayerSaver", saver);
+        ConsoleLoggerFactory.get(String.class);
+        assertTrue(ConsoleLoggerFactory.getTotalLoggers() > 0);
+
+        assertThrows(IllegalStateException.class, authMe::onDisable);
+        authMe.onDisable(); // second call is a no-op and must not unregister twice
+
+        verify(packetService, times(1)).disable();
+        verify(dataSource, times(1)).closeConnection();
+        assertEquals(0, ConsoleLoggerFactory.getTotalLoggers());
     }
 
     @Test

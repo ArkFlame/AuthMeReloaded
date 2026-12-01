@@ -17,6 +17,7 @@ import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.initialization.SettingsProvider;
 import fr.xephi.authme.initialization.TaskCloser;
 import fr.xephi.authme.listener.SpawnLocationTracker;
+import fr.xephi.authme.listener.packetevents.PacketEventsService;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.SchedulingAdapter;
 import fr.xephi.authme.process.ProcessSharedActions;
@@ -505,6 +506,10 @@ public class AuthMe extends JavaPlugin {
         // Only an instance created earlier has a writer thread, hook and queued writes to release.
         LimboPersistence limboPersistence = currentInjector == null ? null
             : currentInjector.getIfAvailable(LimboPersistence.class);
+        // Global PacketEvents listeners retain PlayerCache/DataSource; capture the service before
+        // the injector is nulled so cleanup can run even if an earlier disable step throws.
+        PacketEventsService packetEventsService = currentInjector == null ? null
+            : currentInjector.getIfAvailable(PacketEventsService.class);
         injector = null;
         settings = null;
         database = null;
@@ -559,8 +564,23 @@ public class AuthMe extends JavaPlugin {
             }
         } finally {
             AuthMeApi.clearInstance(this);
-            // Keep after the final log line above: PluginDisableEvent runs first, and clearing the
-            // shared logger/writer earlier would discard that line.
+            // Unregister global packet listeners even when saving, backup or data source close failed.
+            // The service's disable() is idempotent and a no-op if PacketEvents never initialized.
+            if (packetEventsService != null) {
+                try {
+                    packetEventsService.disable();
+                } catch (RuntimeException e) {
+                    String message = "Could not unregister PacketEvents listeners on shutdown";
+                    if (currentLogger != null) {
+                        currentLogger.logException(message, e);
+                    } else {
+                        getLogger().log(Level.WARNING, message, e);
+                    }
+                }
+            }
+            // Keep the shared logger/writer open until the final log line above was emitted:
+            // PluginDisableEvent runs first, and closing them earlier would discard that line.
+            ConsoleLoggerFactory.clear();
             ConsoleLogger.clearReferences();
         }
     }
