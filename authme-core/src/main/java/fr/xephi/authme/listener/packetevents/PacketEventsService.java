@@ -15,6 +15,7 @@ import fr.xephi.authme.settings.properties.HooksSettings;
 import fr.xephi.authme.settings.properties.PremiumSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.Bukkit;
+import org.bukkit.Server;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
@@ -60,9 +61,14 @@ public class PacketEventsService implements SettingsDependent {
      * Sets up the PacketEvents packet listeners.
      */
     public void setup() {
+        Server server = Bukkit.getServer();
+        // setup() can be triggered while the server is shutting down; do not probe a null server.
+        if (server == null) {
+            return;
+        }
         boolean isProxyMode = bungeecordEnabled || packetInterceptionAdapter.isProxyForwardingEnabled();
         boolean needsPremiumPacketVerification = enablePremium
-            && !Bukkit.getServer().getOnlineMode()
+            && !server.getOnlineMode()
             && !isProxyMode;
 
         boolean packetEventsAvailable = Bukkit.getPluginManager().isPluginEnabled("packetevents");

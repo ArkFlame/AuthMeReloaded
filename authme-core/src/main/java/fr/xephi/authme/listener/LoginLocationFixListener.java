@@ -81,8 +81,10 @@ public class LoginLocationFixListener implements Listener {
             return;
         }
 
-        int maxHeight = player.getWorld().getMaxHeight();
-        for (int y = MIN_HEIGHT_AVAILABLE ? player.getWorld().getMinHeight() : 0; y <= maxHeight; y++) {
+        World world = player.getWorld();
+        int minHeight = MIN_HEIGHT_AVAILABLE ? world.getMinHeight() : 0;
+        int maxHeight = world.getMaxHeight();
+        for (int y = minHeight; y <= maxHeight; y++) {
             joinLocation.setY(y);
             Block block = joinLocation.getBlock();
             Material belowType = block.getRelative(BlockFace.DOWN).getType();

@@ -24,6 +24,7 @@ import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
@@ -540,8 +541,9 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
         }
 
         Location spawn = spawnLoader.getSpawnLocation(player);
-        if (spawn != null && spawn.getWorld() != null) {
-            if (!player.getWorld().equals(spawn.getWorld())) {
+        World spawnWorld = spawn == null ? null : spawn.getWorld();
+        if (spawnWorld != null) {
+            if (!player.getWorld().equals(spawnWorld)) {
                 teleportAdapter.teleportPlayer(player, spawn);
                 return;
             }

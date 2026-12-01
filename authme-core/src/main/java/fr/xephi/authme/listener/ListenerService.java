@@ -83,9 +83,13 @@ public class ListenerService implements SettingsDependent {
         if (playerCache.isAuthenticated(name)) {
             return false;
         }
+        // The metadata check is local and cheap: skip the unrestricted check and the database
+        // lookup entirely for NPCs, which are the bulk of non-player entity traffic.
+        if (PlayerUtils.isNpc(player)) {
+            return false;
+        }
         return !validationService.isUnrestricted(name)
-            && (isRegistrationForced || dataSource.isAuthAvailable(name))
-            && !PlayerUtils.isNpc(player);
+            && (isRegistrationForced || dataSource.isAuthAvailable(name));
     }
 
     @Override
