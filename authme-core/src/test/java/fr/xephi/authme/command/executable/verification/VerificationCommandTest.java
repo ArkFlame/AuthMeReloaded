@@ -24,6 +24,7 @@ import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -58,6 +59,21 @@ public class VerificationCommandTest {
         command.executeCommand(player, Collections.singletonList("code"));
 
         // then
+        verify(commonService).send(player, MessageKey.INCOMPLETE_EMAIL_SETTINGS);
+    }
+
+    @Test
+    public void shouldNotResolvePlayerNameWhenMailIsUnavailable() {
+        // given
+        String name = "NoMail";
+        Player player = mockPlayerWithName(name);
+        given(codeManager.canSendMail()).willReturn(false);
+
+        // when
+        command.executeCommand(player, Collections.singletonList("code"));
+
+        // then
+        verify(player, never()).getName();
         verify(commonService).send(player, MessageKey.INCOMPLETE_EMAIL_SETTINGS);
     }
 

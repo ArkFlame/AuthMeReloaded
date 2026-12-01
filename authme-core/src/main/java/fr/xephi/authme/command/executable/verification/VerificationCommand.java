@@ -26,14 +26,13 @@ public class VerificationCommand extends PlayerCommand {
 
     @Override
     public void runCommand(Player player, List<String> arguments) {
-        final String playerName = player.getName();
-
         if (!codeManager.canSendMail()) {
             logger.warning("Mail API is not set");
             commonService.send(player, MessageKey.INCOMPLETE_EMAIL_SETTINGS);
             return;
         }
 
+        final String playerName = player.getName();
         if (codeManager.isVerificationRequired(player)) {
             if (!codeManager.isCodeRequired(playerName)) {
                 commonService.send(player, MessageKey.VERIFICATION_CODE_EXPIRED);
