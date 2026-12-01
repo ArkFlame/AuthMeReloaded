@@ -17,6 +17,16 @@ public enum ProxyMessageType {
     PREMIUM_LIST_CHUNK("premium.list.chunk"),
     PREMIUM_PENDING_SET("premium.pending.set");
 
+    /**
+     * Plugin-messaging channel shared by the backend and the proxy side of the bridge.
+     */
+    public static final String CHANNEL = "authme:main";
+
+    /**
+     * Standard BungeeCord plugin-messaging channel used to send players between servers.
+     */
+    public static final String BUNGEE_CHANNEL = "BungeeCord";
+
     private static final ProxyMessageType[] VALUES = values();
 
     private final String id;
@@ -26,6 +36,10 @@ public enum ProxyMessageType {
     }
 
     public String id() {
+        return id;
+    }
+
+    public String getId() {
         return id;
     }
 

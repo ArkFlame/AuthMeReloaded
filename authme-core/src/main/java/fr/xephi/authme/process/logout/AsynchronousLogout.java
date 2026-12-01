@@ -7,10 +7,10 @@ import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.process.AsynchronousProcess;
 import fr.xephi.authme.process.SyncProcessManager;
+import fr.xephi.authme.proxy.ProxyMessageType;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.SessionService;
 import fr.xephi.authme.service.bungeecord.BungeeSender;
-import fr.xephi.authme.service.bungeecord.MessageType;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -76,7 +76,7 @@ public class AsynchronousLogout implements AsynchronousProcess {
                 codeManager.unverify(name);
                 database.setUnlogged(name);
                 sessionService.revokeSession(name);
-                bungeeSender.sendAuthMeBungeecordMessage(player, MessageType.LOGOUT);
+                bungeeSender.sendAuthMeBungeecordMessage(player, ProxyMessageType.LOGOUT);
                 syncProcessManager.processSyncPlayerLogout(player);
             }
         }

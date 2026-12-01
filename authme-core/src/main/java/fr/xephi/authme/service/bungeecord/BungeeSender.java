@@ -6,6 +6,7 @@ import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
+import fr.xephi.authme.proxy.ProxyMessageType;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.HooksSettings;
@@ -43,8 +44,8 @@ public class BungeeSender implements SettingsDependent {
         if (messenger == null) {
             return;
         }
-        setOutgoingChannel(messenger, MessageType.BUNGEE_CHANNEL, isEnabled);
-        setOutgoingChannel(messenger, MessageType.CHANNEL, isEnabled);
+        setOutgoingChannel(messenger, ProxyMessageType.BUNGEE_CHANNEL, isEnabled);
+        setOutgoingChannel(messenger, ProxyMessageType.CHANNEL, isEnabled);
     }
 
     /** Registers or unregisters an outgoing channel so that its state matches the given flag. */
@@ -84,9 +85,9 @@ public class BungeeSender implements SettingsDependent {
      * Sends a message to the AuthMe plugin messaging channel, if enabled.
      *
      * @param player the player related to the message
-     * @param type the message type, see {@link MessageType}
+     * @param type the message type, see {@link ProxyMessageType}
      */
-    public void sendAuthMeBungeecordMessage(Player player, MessageType type) {
+    public void sendAuthMeBungeecordMessage(Player player, ProxyMessageType type) {
         if (!isEnabled) {
             return;
         }
@@ -104,7 +105,7 @@ public class BungeeSender implements SettingsDependent {
      * @param username the player name (will be lowercased)
      */
     public void sendPremiumSet(String username) {
-        sendPremiumNotification(MessageType.PREMIUM_SET, username);
+        sendPremiumNotification(ProxyMessageType.PREMIUM_SET, username);
     }
 
     /**
@@ -116,7 +117,7 @@ public class BungeeSender implements SettingsDependent {
      * @param username the player name (will be lowercased)
      */
     public void sendPremiumPendingSet(String username) {
-        sendPremiumNotification(MessageType.PREMIUM_PENDING_SET, username);
+        sendPremiumNotification(ProxyMessageType.PREMIUM_PENDING_SET, username);
     }
 
     /**
@@ -125,7 +126,7 @@ public class BungeeSender implements SettingsDependent {
      * @param username the player name (will be lowercased)
      */
     public void sendPremiumUnset(String username) {
-        sendPremiumNotification(MessageType.PREMIUM_UNSET, username);
+        sendPremiumNotification(ProxyMessageType.PREMIUM_UNSET, username);
     }
 
     /**
@@ -149,20 +150,20 @@ public class BungeeSender implements SettingsDependent {
                 .map(name -> name.toLowerCase(Locale.ROOT))
                 .collect(Collectors.joining(","));
             ByteArrayDataOutput out = ByteStreams.newDataOutput();
-            out.writeUTF(MessageType.PREMIUM_LIST_CHUNK.getId());
+            out.writeUTF(ProxyMessageType.PREMIUM_LIST_CHUNK.getId());
             out.writeUTF(i + ":" + (i == numChunks - 1 ? "1" : "0") + ":" + csv);
             bukkitService.sendAuthMePluginMessage(carrier, out.toByteArray());
         }
     }
 
-    private static byte[] buildMessage(MessageType type, String name) {
+    private static byte[] buildMessage(ProxyMessageType type, String name) {
         ByteArrayDataOutput out = ByteStreams.newDataOutput();
         out.writeUTF(type.getId());
         out.writeUTF(name.toLowerCase(Locale.ROOT));
         return out.toByteArray();
     }
 
-    private void sendPremiumNotification(MessageType type, String username) {
+    private void sendPremiumNotification(ProxyMessageType type, String username) {
         if (!isEnabled || !plugin.isEnabled()) {
             return;
         }

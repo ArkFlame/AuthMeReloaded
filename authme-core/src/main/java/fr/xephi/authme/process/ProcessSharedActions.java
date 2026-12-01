@@ -1,10 +1,10 @@
 package fr.xephi.authme.process;
 
 import fr.xephi.authme.permission.PlayerStatePermission;
+import fr.xephi.authme.proxy.ProxyMessageType;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.bungeecord.BungeeSender;
-import fr.xephi.authme.service.bungeecord.MessageType;
 import fr.xephi.authme.util.InternetProtocolUtils;
 import org.bukkit.entity.Player;
 import java.util.Locale;
@@ -51,7 +51,7 @@ public final class ProcessSharedActions {
             // "You can't send plugin messages directly after a player joins" -- see
             // https://www.spigotmc.org/wiki/bukkit-bungee-plugin-messaging-channel/
             bukkitService.scheduleSyncDelayedTask(player, () ->
-                bungeeSender.sendAuthMeBungeecordMessage(player, MessageType.LOGIN), 5L);
+                bungeeSender.sendAuthMeBungeecordMessage(player, ProxyMessageType.LOGIN), 5L);
         }
     }
 

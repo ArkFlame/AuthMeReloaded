@@ -7,6 +7,7 @@ import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.data.ProxySessionManager;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.process.Management;
+import fr.xephi.authme.proxy.ProxyMessageType;
 import fr.xephi.authme.security.HashUtils;
 import fr.xephi.authme.service.ProxyLoginRequestValidator;
 import fr.xephi.authme.settings.properties.HooksSettings;
@@ -122,7 +123,7 @@ class BungeeReceiverTest extends BungeeTestFixture {
         verify(proxySessionManager).processProxySessionMessage(PLAYER_NAME, null);
         verify(proxySessionManager).removeLoginRequest(PLAYER_NAME);
         verify(management).forceLoginFromProxy(player);
-        verify(bungeeSender).sendAuthMeBungeecordMessage(player, MessageType.PERFORM_LOGIN_ACK);
+        verify(bungeeSender).sendAuthMeBungeecordMessage(player, ProxyMessageType.PERFORM_LOGIN_ACK);
     }
 
     @Test
@@ -172,7 +173,7 @@ class BungeeReceiverTest extends BungeeTestFixture {
         // then
         verify(proxySessionManager).processProxySessionMessage(PLAYER_NAME, verifiedUuid);
         verify(management).forceLoginFromProxy(player);
-        verify(bungeeSender).sendAuthMeBungeecordMessage(player, MessageType.PERFORM_LOGIN_ACK);
+        verify(bungeeSender).sendAuthMeBungeecordMessage(player, ProxyMessageType.PERFORM_LOGIN_ACK);
     }
 
     @Test
@@ -441,7 +442,7 @@ class BungeeReceiverTest extends BungeeTestFixture {
 
     private static byte[] buildProxyStartedPayload(String proxyName) {
         ByteArrayDataOutput out = ByteStreams.newDataOutput();
-        out.writeUTF(MessageType.PROXY_STARTED.getId());
+        out.writeUTF(ProxyMessageType.PROXY_STARTED.getId());
         out.writeUTF(proxyName);
         return out.toByteArray();
     }
@@ -452,7 +453,7 @@ class BungeeReceiverTest extends BungeeTestFixture {
 
     private static byte[] buildPerformLoginPayload(String playerName, long timestamp, String uuid, String hmac) {
         ByteArrayDataOutput out = ByteStreams.newDataOutput();
-        out.writeUTF(MessageType.PERFORM_LOGIN.getId());
+        out.writeUTF(ProxyMessageType.PERFORM_LOGIN.getId());
         out.writeUTF(playerName);
         out.writeLong(timestamp);
         out.writeUTF(uuid);
