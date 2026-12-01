@@ -1,6 +1,7 @@
 package fr.xephi.authme.initialization;
 
 import fr.xephi.authme.AuthMe;
+import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.message.Messages;
@@ -12,6 +13,7 @@ import fr.xephi.authme.service.CancellableTask;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
 import fr.xephi.authme.settings.properties.PluginSettings;
+import fr.xephi.authme.task.PeriodicTaskRegistry;
 import org.apache.logging.log4j.LogManager;
 import org.bstats.bukkit.Metrics;
 import org.bstats.charts.SimplePie;
@@ -33,6 +35,9 @@ import static fr.xephi.authme.settings.properties.EmailSettings.RECALL_PLAYERS;
 public class OnStartupTasks {
 
     private static final AtomicBoolean CONSOLE_FILTER_SET = new AtomicBoolean();
+    private static final String RECALL_TASK_KEY = "email-recall";
+
+    private final ConsoleLogger logger = ConsoleLoggerFactory.get(OnStartupTasks.class);
 
     @Inject
     private DataSource dataSource;
@@ -43,8 +48,7 @@ public class OnStartupTasks {
     @Inject
     private Messages messages;
 
-    private final TaskTracker taskTracker = new TaskTracker();
-    private CancellableTask recallEmailTask;
+    private PeriodicTaskRegistry taskRegistry;
 
     /**
      * Sends bstats metrics.
@@ -97,36 +101,51 @@ public class OnStartupTasks {
      * @return the task handle, or null if the task was not scheduled
      */
     public synchronized CancellableTask scheduleRecallEmailTask() {
-        if (taskTracker.isClosed()) {
+        if (taskRegistry != null && taskRegistry.isClosed()) {
             return null;
-        }
-        if (recallEmailTask != null) {
-            return recallEmailTask;
         }
         if (!settings.getProperty(RECALL_PLAYERS)) {
             return null;
         }
-        recallEmailTask = bukkitService.runTaskTimerAsynchronously(this::sendRecallEmailReminders,
-            1, (long) TICKS_PER_MINUTE * settings.getProperty(DELAY_RECALL));
-        taskTracker.track(recallEmailTask);
-        return recallEmailTask;
+        if (taskRegistry == null) {
+            taskRegistry = new PeriodicTaskRegistry(bukkitService);
+        }
+        return taskRegistry.registerAsync(RECALL_TASK_KEY, this::sendRecallEmailReminders, 1,
+            () -> (long) TICKS_PER_MINUTE * settings.getProperty(DELAY_RECALL));
     }
 
     /** Cancels the tasks started by this instance. Safe to call repeatedly. */
     public void close() {
-        taskTracker.close();
+        if (taskRegistry != null) {
+            taskRegistry.close();
+        }
     }
 
     /** Reminds all logged players who still have no email address set. */
     private void sendRecallEmailReminders() {
-        List<String> loggedPlayersWithEmptyMail = dataSource.getLoggedPlayersWithEmptyMail();
-        bukkitService.runOnGlobalRegion(() -> {
-            for (String playerWithoutMail : loggedPlayersWithEmptyMail) {
-                Player player = bukkitService.getPlayerExact(playerWithoutMail);
-                if (player != null) {
-                    messages.send(player, MessageKey.ADD_EMAIL_MESSAGE);
+        List<String> loggedPlayersWithEmptyMail;
+        try {
+            loggedPlayersWithEmptyMail = dataSource.getLoggedPlayersWithEmptyMail();
+        } catch (RuntimeException e) {
+            logger.logException("Could not retrieve players without an email for the recall task:", e);
+            return;
+        }
+        try {
+            bukkitService.runOnGlobalRegion(() -> {
+                for (String playerWithoutMail : loggedPlayersWithEmptyMail) {
+                    try {
+                        Player player = bukkitService.getPlayerExact(playerWithoutMail);
+                        if (player != null) {
+                            messages.send(player, MessageKey.ADD_EMAIL_MESSAGE);
+                        }
+                    } catch (RuntimeException e) {
+                        logger.logException("Could not send the email recall reminder to '"
+                            + playerWithoutMail + "':", e);
+                    }
                 }
-            }
-        });
+            });
+        } catch (RuntimeException e) {
+            logger.logException("Could not schedule email recall reminders on the global region:", e);
+        }
     }
 }
