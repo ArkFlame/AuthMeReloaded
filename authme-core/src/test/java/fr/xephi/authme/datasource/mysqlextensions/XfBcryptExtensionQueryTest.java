@@ -1,10 +1,12 @@
 package fr.xephi.authme.datasource.mysqlextensions;
 
 import fr.xephi.authme.datasource.Columns;
+import fr.xephi.authme.security.crypts.HashedPassword;
 import fr.xephi.authme.settings.Settings;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.sql.Blob;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -14,11 +16,13 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The xf_user_authenticate table is keyed by user_id, whatever the id column of the main table is called.
+ * Queries issued by the xf_user_authenticate extension. The table is keyed by user_id,
+ * whatever the id column of the main table is called.
  */
 class XfBcryptExtensionQueryTest {
 
@@ -39,5 +43,29 @@ class XfBcryptExtensionQueryTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(con).prepareStatement(sql.capture());
         assertThat(sql.getValue(), containsString("user_authenticate WHERE user_id=?"));
+    }
+
+    @Test
+    void shouldUpdatePasswordAndSchemeWithOneStatement() throws Exception {
+        // given
+        Settings settings = mockSettings();
+        XfBcryptExtension extension = new XfBcryptExtension(settings, new Columns(settings));
+        Connection con = mock(Connection.class);
+        PreparedStatement pst = mock(PreparedStatement.class);
+        ResultSet rs = mock(ResultSet.class);
+        when(con.prepareStatement(anyString())).thenReturn(pst);
+        when(con.createBlob()).thenReturn(mock(Blob.class));
+        when(pst.executeQuery()).thenReturn(rs);
+        when(rs.next()).thenReturn(true);
+        when(rs.getInt(anyString())).thenReturn(5);
+
+        // when
+        extension.changePassword("bobby", new HashedPassword("hash", "salt"), con);
+
+        // then: one SELECT for the id and one UPDATE for both columns
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(con, times(2)).prepareStatement(sql.capture());
+        assertThat(sql.getAllValues().get(1), containsString("SET data=?, scheme_class=? WHERE user_id=?"));
+        verify(pst, times(1)).executeUpdate();
     }
 }

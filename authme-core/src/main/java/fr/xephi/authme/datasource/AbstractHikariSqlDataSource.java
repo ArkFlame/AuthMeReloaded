@@ -5,6 +5,7 @@ import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.datasource.columnshandler.AuthMeColumnsHandler;
 import fr.xephi.authme.datasource.mysqlextensions.MySqlExtensionsFactory;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.security.crypts.HashedPassword;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
@@ -29,6 +30,8 @@ import static fr.xephi.authme.datasource.SqlDataSourceUtils.logSqlException;
  * pool configuration and of creating/updating the database-specific table schema.
  */
 public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource implements SqlConnectionSource {
+
+    private static final ConsoleLogger LOGGER = ConsoleLoggerFactory.get(AbstractHikariSqlDataSource.class);
 
     private String updateOtherUsernamesSql;
 
@@ -140,11 +143,14 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
                 if (rs.next()) {
                     int id = rs.getInt(col.ID);
                     PlayerAuth auth = SqlDataSourceUtils.buildAuthFromResultSet(rs, col, true);
-                    // A failed extension lookup must not turn an existing account into a missing one
+                    // A failed extension lookup leaves a stale password from the main table; using it could
+                    // accept the wrong credentials, so reject the lookup instead of returning partial data.
                     try {
                         sqlExtension.extendAuth(auth, id, con);
                     } catch (SQLException e) {
-                        logSqlException(e);
+                        LOGGER.logException("Could not load forum extension data for '" + user
+                            + "', rejecting the lookup to avoid using stale credentials:", e);
+                        return null;
                     }
                     return auth;
                 }
@@ -240,7 +246,9 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
                     try {
                         sqlExtension.extendAuth(auth, rs.getInt(col.ID), con);
                     } catch (SQLException e) {
-                        logSqlException(e);
+                        LOGGER.logException("Could not load forum extension data for '"
+                            + auth.getNickname() + "', skipping the account to avoid using stale credentials:", e);
+                        continue;
                     }
                     auths.add(auth);
                 }

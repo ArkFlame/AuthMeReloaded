@@ -8,53 +8,59 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
-import java.util.Collections;
 import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Collections;
 import java.util.List;
+import java.util.logging.Logger;
 
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
- * A failing extension lookup must not hide an account that exists in the main table.
+ * A failing extension lookup must not expose an auth with a stale password from the main table.
  */
 class HikariExtensionFailureTest {
 
+    private static Logger logger;
+
     @BeforeAll
     static void setupLogger() {
-        TestHelper.setupLogger();
+        logger = TestHelper.setupLogger();
     }
 
     @Test
-    void shouldStillReturnAuthWhenExtensionLookupFails() throws SQLException {
+    void shouldRejectAuthWhenExtensionLookupFails() throws SQLException {
         Fixture fixture = new Fixture();
 
         PlayerAuth auth = fixture.dataSource.getAuth("Bobby");
 
-        assertThat(auth, notNullValue());
-        assertThat(auth.getNickname(), is("bobby"));
+        assertThat(auth, nullValue());
+        verify(logger, atLeastOnce()).warning(argThat((String message) -> message.contains("bobby")));
     }
 
     @Test
-    void shouldStillListAuthsWhenExtensionLookupFails() throws SQLException {
+    void shouldNotListPartialAuthWhenExtensionLookupFails() throws SQLException {
         Fixture fixture = new Fixture();
 
         List<PlayerAuth> auths = fixture.dataSource.getAllAuths();
 
-        assertThat(auths, hasSize(1));
-        assertThat(auths.get(0).getNickname(), is("bobby"));
+        assertThat(auths, is(empty()));
+        verify(logger, atLeastOnce()).warning(argThat((String message) -> message.contains("bobby")));
     }
 
     private static final class Fixture {
