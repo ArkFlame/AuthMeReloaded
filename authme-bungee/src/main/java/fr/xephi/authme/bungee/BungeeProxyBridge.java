@@ -23,6 +23,7 @@ import net.md_5.bungee.api.event.PluginMessageEvent;
 import net.md_5.bungee.api.event.ServerConnectEvent;
 import net.md_5.bungee.api.event.ServerSwitchEvent;
 import net.md_5.bungee.api.plugin.Listener;
+import net.md_5.bungee.api.plugin.Plugin;
 import net.md_5.bungee.event.EventHandler;
 import net.md_5.bungee.event.EventPriority;
 
@@ -46,6 +47,7 @@ public final class BungeeProxyBridge implements Listener {
     private static final ParsedPluginMessage INVALID_MESSAGE = new ParsedPluginMessage(null, null);
 
     private final ProxyServer proxyServer;
+    private final Plugin plugin;
     private final Logger logger;
     // Replaced by /abreloadproxy on the main thread and read by plugin-message and retry threads.
     private volatile BungeeProxyConfiguration configuration;
@@ -58,6 +60,7 @@ public final class BungeeProxyBridge implements Listener {
     private volatile Set<String> pendingPremiumUsernames = ConcurrentHashMap.newKeySet();
     private final BungeePremiumOnlineModeHandler premiumOnlineModeHandler;
     private final PremiumVerificationManager premiumVerificationManager;
+    private volatile boolean shutDown;
     private final ScheduledExecutorService retryScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "authme-bungee-retry");
         t.setDaemon(true);
@@ -66,7 +69,13 @@ public final class BungeeProxyBridge implements Listener {
 
     BungeeProxyBridge(ProxyServer proxyServer, Logger logger, BungeeProxyConfiguration configuration,
                       BungeeAuthenticationStore authenticationStore, Path dataDirectory) {
+        this(proxyServer, logger, configuration, authenticationStore, dataDirectory, null);
+    }
+
+    BungeeProxyBridge(ProxyServer proxyServer, Logger logger, BungeeProxyConfiguration configuration,
+                      BungeeAuthenticationStore authenticationStore, Path dataDirectory, Plugin plugin) {
         this.proxyServer = proxyServer;
+        this.plugin = plugin;
         this.logger = logger;
         this.configuration = configuration;
         this.authenticationStore = authenticationStore;
@@ -80,8 +89,13 @@ public final class BungeeProxyBridge implements Listener {
     }
 
     void reload(BungeeProxyConfiguration configuration) {
+        if (shutDown) {
+            return;
+        }
         this.configuration = configuration;
         premiumVerificationManager.refreshRegistration();
+        // Auth servers added by /abreloadproxy need the startup handshake as well.
+        broadcastProxyStartedHandshake();
         logger.info("Configuration reloaded");
     }
 
@@ -117,6 +131,9 @@ public final class BungeeProxyBridge implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPreLogin(PreLoginEvent event) {
+        if (shutDown) {
+            return;
+        }
         if (!configuration.keepOfflineUuidCompatibility()) {
             // PlayerHandshakeEvent runs before LOGIN_START, so the connection name is still null there.
             // PreLoginEvent runs after LOGIN_START and before Bungee chooses the encryption path.
@@ -146,23 +163,16 @@ public final class BungeeProxyBridge implements Listener {
     }
 
     void broadcastProxyStartedHandshake() {
-        byte[] payload = ProxyMessages.proxyStarted(PROXY_IDENTITY);
         int notified = 0;
         int deferred = 0;
         for (ServerInfo server : proxyServer.getServers().values()) {
-            if (!configuration.isAuthServer(server)) {
+            if (!configuration.isAuthServer(server) || notifiedAuthServers.contains(server.getName())) {
                 continue;
             }
-            String serverName = server.getName();
-            if (!server.getPlayers().isEmpty()) {
-                server.sendData(AUTHME_CHANNEL, payload, false);
-                notifiedAuthServers.add(serverName);
+            if (sendProxyStartedHandshakeIfPending(server)) {
                 notified++;
-                logger.info("Sent proxy.started handshake to auth server '" + serverName + "'");
             } else {
                 deferred++;
-                logger.info("Deferred proxy.started handshake for '" + serverName + "' (no connected players yet);"
-                    + " will retry on first player connection");
             }
         }
         if (notified > 0 || deferred > 0) {
@@ -173,7 +183,7 @@ public final class BungeeProxyBridge implements Listener {
 
     @EventHandler
     public void onPluginMessage(PluginMessageEvent event) {
-        if (event.isCancelled() || !AUTHME_CHANNEL.equals(event.getTag())) {
+        if (shutDown || event.isCancelled() || !AUTHME_CHANNEL.equals(event.getTag())) {
             return;
         }
         Object sender = event.getSender();
@@ -228,7 +238,8 @@ public final class BungeeProxyBridge implements Listener {
     }
 
     private void handleLoginMessage(Server server, String playerName) {
-        if (configuration.isAuthServer(server.getInfo())) {
+        BungeeProxyConfiguration currentConfiguration = configuration;
+        if (currentConfiguration.isAuthServer(server.getInfo())) {
             logger.info("Player " + playerName + " authenticated on auth server '"
                 + server.getInfo().getName() + "'");
 
@@ -240,8 +251,8 @@ public final class BungeeProxyBridge implements Listener {
 
             authenticationStore.markAuthenticated(playerName);
 
-            sendAutoLoginIfAlreadySwitched(playerName, server.getInfo());
-            redirectPlayer(playerName, configuration.loginServer(), "authentication", false);
+            sendAutoLoginIfAlreadySwitched(playerName, player, server.getInfo(), currentConfiguration);
+            redirectPlayer(playerName, player, currentConfiguration.loginServer(), "authentication", false);
         } else if (pendingAutoLogins.containsKey(playerName)) {
             // Implicit ACK: login from non-auth server confirms perform.login was processed
             logger.info("Auto-login confirmed for " + playerName
@@ -252,7 +263,7 @@ public final class BungeeProxyBridge implements Listener {
 
     private void handleLogoutMessage(String playerName) {
         // A retry still in flight must not log the player back in after the logout
-        pendingAutoLogins.remove(BungeeAuthenticationStore.normalizeName(playerName));
+        pendingAutoLogins.remove(playerName);
         authenticationStore.markLoggedOut(playerName);
         ProxiedPlayer player = proxyServer.getPlayer(playerName);
         if (player != null) {
@@ -260,29 +271,38 @@ public final class BungeeProxyBridge implements Listener {
         }
 
         if (configuration.sendOnLogoutEnabled()) {
-            redirectPlayer(playerName, configuration.sendOnLogoutTarget(), "logout", true);
+            redirectPlayer(playerName, player, configuration.sendOnLogoutTarget(), "logout", true);
         }
     }
 
     @EventHandler
     public void onServerSwitch(ServerSwitchEvent event) {
+        if (shutDown) {
+            return;
+        }
         ProxiedPlayer player = event.getPlayer();
+        if (player == null) {
+            return;
+        }
         Server currentServer = player.getServer();
         if (currentServer != null) {
             sendProxyStartedHandshakeIfPending(currentServer.getInfo());
         }
-        if (!configuration.autoLoginEnabled() || currentServer == null) {
+        BungeeProxyConfiguration currentConfiguration = configuration;
+        if (!currentConfiguration.autoLoginEnabled() || currentServer == null) {
             return;
         }
 
-        boolean connectingToAuthServer = configuration.isAuthServer(currentServer.getInfo());
-        boolean leavingAuthServer = event.getFrom() != null && configuration.isAuthServer(event.getFrom());
+        boolean connectingToAuthServer = currentConfiguration.isAuthServer(currentServer.getInfo());
+        boolean leavingAuthServer = event.getFrom() != null && currentConfiguration.isAuthServer(event.getFrom());
         if (!connectingToAuthServer && !leavingAuthServer) {
             return;
         }
 
         String normalizedName = BungeeAuthenticationStore.normalizeName(player.getName());
-        UUID verifiedPremiumUuid = consumeVerifiedPremium(normalizedName);
+        // Peek only: sendAutoLogin consumes the UUID once it actually sends the packet, so a skipped
+        // duplicate request cannot discard the premium verification result.
+        UUID verifiedPremiumUuid = premiumVerificationManager.getVerifiedPremiumUuid(normalizedName);
         boolean isPremiumJoin = connectingToAuthServer && verifiedPremiumUuid != null;
         if (!authenticationStore.isAuthenticated(player) && !isPremiumJoin) {
             return;
@@ -293,13 +313,12 @@ public final class BungeeProxyBridge implements Listener {
         }
         String serverName = currentServer.getInfo().getName();
         logger.info("Sending auto-login request to server '" + serverName + "' for player " + normalizedName);
-        sendPerformLogin(normalizedName, currentServer.getInfo(), verifiedPremiumUuid);
-        initiatePendingLogin(normalizedName);
+        sendAutoLogin(normalizedName, currentServer.getInfo());
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCommand(ChatEvent event) {
-        if (event.isCancelled() || !event.isCommand() || !configuration.commandsRequireAuth()) {
+        if (shutDown || event.isCancelled() || !event.isCommand() || !configuration.commandsRequireAuth()) {
             return;
         }
         if (!(event.getSender() instanceof ProxiedPlayer player)) {
@@ -312,7 +331,7 @@ public final class BungeeProxyBridge implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerChat(ChatEvent event) {
-        if (event.isCancelled() || event.isCommand() || !configuration.chatRequiresAuth()) {
+        if (shutDown || event.isCancelled() || event.isCommand() || !configuration.chatRequiresAuth()) {
             return;
         }
         if (!(event.getSender() instanceof ProxiedPlayer player)) {
@@ -334,7 +353,7 @@ public final class BungeeProxyBridge implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerConnectingToServer(ServerConnectEvent event) {
-        if (event.isCancelled() || !configuration.serverSwitchRequiresAuth()) {
+        if (shutDown || event.isCancelled() || !configuration.serverSwitchRequiresAuth()) {
             return;
         }
 
@@ -355,70 +374,88 @@ public final class BungeeProxyBridge implements Listener {
 
     @EventHandler
     public void onPlayerDisconnect(PlayerDisconnectEvent event) {
-        String normalizedName = BungeeAuthenticationStore.normalizeName(event.getPlayer().getName());
+        if (shutDown) {
+            return;
+        }
+        ProxiedPlayer disconnectedPlayer = event.getPlayer();
+        if (disconnectedPlayer == null) {
+            return;
+        }
+        String normalizedName = BungeeAuthenticationStore.normalizeName(disconnectedPlayer.getName());
+        ProxiedPlayer remainingPlayer = proxyServer.getPlayer(normalizedName);
+        if (remainingPlayer != null && remainingPlayer != disconnectedPlayer) {
+            logger.fine("Keeping auth state for " + normalizedName + ": a duplicate connection was closed");
+            return;
+        }
         if (pendingAutoLogins.containsKey(normalizedName)) {
             logger.fine("Cancelling pending auto-login for " + normalizedName + " (player disconnected)");
         }
         pendingAutoLogins.remove(normalizedName);
-        authenticationStore.markLoggedOut(event.getPlayer().getName());
+        authenticationStore.markLoggedOut(disconnectedPlayer.getName());
         premiumVerificationManager.clearVerifiedPremium(normalizedName);
         pendingPremiumUsernames.remove(normalizedName);
     }
 
     void shutdown() {
+        if (shutDown) {
+            return;
+        }
+        shutDown = true;
         proxyServer.unregisterChannel(AUTHME_CHANNEL);
+        if (plugin != null) {
+            proxyServer.getPluginManager().unregisterListeners(plugin);
+        }
+        pendingAutoLogins.clear();
+        pendingPremiumUsernames.clear();
         premiumVerificationManager.shutdown();
         retryScheduler.shutdownNow();
     }
 
-    private void sendAutoLoginIfAlreadySwitched(String normalizedName, ServerInfo authServer) {
-        if (!configuration.autoLoginEnabled()) {
-            return;
-        }
-        ProxiedPlayer player = proxyServer.getPlayer(normalizedName);
-        if (player == null) {
+    private void sendAutoLoginIfAlreadySwitched(String normalizedName, ProxiedPlayer player,
+                                                ServerInfo authServer, BungeeProxyConfiguration currentConfiguration) {
+        if (!currentConfiguration.autoLoginEnabled() || player == null) {
             return;
         }
         Server currentConn = player.getServer();
-        if (currentConn == null) {
-            return;
-        }
-        if (currentConn.getInfo().equals(authServer)) {
+        if (currentConn == null || currentConn.getInfo().equals(authServer)) {
             // Still on auth server — normal flow, ServerSwitchEvent will handle it on switch
             return;
         }
 
-        String currentServerName = currentConn.getInfo().getName();
-        logger.info("Player " + normalizedName + " already on server '" + currentServerName
+        logger.info("Player " + normalizedName + " already on server '" + currentConn.getInfo().getName()
             + "' when login message arrived — sending auto-login immediately");
-        UUID verifiedPremiumUuid = consumeVerifiedPremium(normalizedName);
-        sendPerformLogin(normalizedName, currentConn.getInfo(), verifiedPremiumUuid);
-        initiatePendingLogin(normalizedName);
+        sendAutoLogin(normalizedName, currentConn.getInfo());
     }
 
-    private void sendProxyStartedHandshakeIfPending(ServerInfo server) {
+    /** @return true if a handshake was sent, false if it was deferred */
+    private boolean sendProxyStartedHandshakeIfPending(ServerInfo server) {
         if (!configuration.isAuthServer(server)) {
-            return;
+            return false;
         }
         String serverName = server.getName();
         if (!notifiedAuthServers.add(serverName)) {
-            return;
+            return false;
         }
         if (!server.getPlayers().isEmpty()) {
             server.sendData(AUTHME_CHANNEL, ProxyMessages.proxyStarted(PROXY_IDENTITY), false);
-            logger.info("Sent deferred proxy.started handshake to auth server '" + serverName + "'");
-        } else {
-            notifiedAuthServers.remove(serverName);
-            logger.info("Failed to send deferred proxy.started handshake to '" + serverName + "'; scheduling retry");
-            scheduleHandshakeRetry(server, serverName);
+            logger.info("Sent proxy.started handshake to auth server '" + serverName + "'");
+            return true;
         }
+        notifiedAuthServers.remove(serverName);
+        logger.info("Deferred proxy.started handshake for '" + serverName
+            + "' (no connected players yet); will retry on first player connection");
+        scheduleHandshakeRetry(server, serverName);
+        return false;
     }
 
     private void scheduleHandshakeRetry(ServerInfo server, String serverName) {
-        if (!handshakeRetriesPending.add(serverName)) {
+        if (shutDown || !handshakeRetriesPending.add(serverName)) {
             return;
         }
         retryScheduler.schedule(() -> {
+            if (shutDown) {
+                return;
+            }
             handshakeRetriesPending.remove(serverName);
             if (!notifiedAuthServers.contains(serverName)) {
                 sendProxyStartedHandshakeIfPending(server);
@@ -426,34 +463,43 @@ public final class BungeeProxyBridge implements Listener {
         }, 1, TimeUnit.SECONDS);
     }
 
-    private void initiatePendingLogin(String normalizedName) {
-        AtomicInteger attempts = new AtomicInteger(0);
-        pendingAutoLogins.put(normalizedName, attempts);
+    /** Starts a single pending auto-login; repeated login messages must not send duplicate packets. */
+    private void sendAutoLogin(String normalizedName, ServerInfo serverInfo) {
+        AtomicInteger attempts = new AtomicInteger();
+        if (shutDown || pendingAutoLogins.putIfAbsent(normalizedName, attempts) != null) {
+            logger.fine("Skipping duplicate auto-login request for " + normalizedName);
+            return;
+        }
+        UUID verifiedPremiumUuid = consumeVerifiedPremium(normalizedName);
+        sendPerformLogin(normalizedName, serverInfo, verifiedPremiumUuid);
         scheduleRetry(normalizedName, attempts);
     }
 
     private void scheduleRetry(String normalizedName, AtomicInteger attempts) {
+        if (shutDown) {
+            return;
+        }
         retryScheduler.schedule(() -> {
             // A retry from an older pending login must not consume the counter of a newer one.
-            if (pendingAutoLogins.get(normalizedName) != attempts) {
+            if (shutDown || pendingAutoLogins.get(normalizedName) != attempts) {
                 return;
             }
             int current = attempts.getAndIncrement();
             if (current >= MAX_RETRIES) {
-                pendingAutoLogins.remove(normalizedName);
+                pendingAutoLogins.remove(normalizedName, attempts);
                 logger.warning("No auto-login ACK received for " + normalizedName
                     + " after " + MAX_RETRIES + " retries; giving up");
                 return;
             }
             ProxiedPlayer player = proxyServer.getPlayer(normalizedName);
             if (player == null) {
-                pendingAutoLogins.remove(normalizedName);
+                pendingAutoLogins.remove(normalizedName, attempts);
                 logger.fine("Auto-login retry cancelled for " + normalizedName + " (player no longer online)");
                 return;
             }
             Server server = player.getServer();
             if (server == null) {
-                pendingAutoLogins.remove(normalizedName);
+                pendingAutoLogins.remove(normalizedName, attempts);
                 logger.fine("Auto-login retry cancelled for " + normalizedName + " (player has no active server)");
                 return;
             }
@@ -477,7 +523,7 @@ public final class BungeeProxyBridge implements Listener {
     }
 
     private ParsedPluginMessage parsePluginMessage(byte[] data) {
-        if (data == null) {
+        if (data == null || data.length == 0) {
             logger.warning("Received AuthMe plugin message without a payload on the authme:main channel");
             return INVALID_MESSAGE;
         }
@@ -507,7 +553,8 @@ public final class BungeeProxyBridge implements Listener {
     }
 
     /** Shared redirect path for the post-login and post-logout server transfers. */
-    private void redirectPlayer(String normalizedPlayerName, String target, String reason, boolean warnIfNoTarget) {
+    private void redirectPlayer(String normalizedPlayerName, ProxiedPlayer player, String target,
+                                String reason, boolean warnIfNoTarget) {
         if (target.isEmpty()) {
             if (warnIfNoTarget) {
                 logger.warning("Received logout for " + normalizedPlayerName
@@ -515,7 +562,9 @@ public final class BungeeProxyBridge implements Listener {
             }
             return;
         }
-        ProxiedPlayer player = proxyServer.getPlayer(normalizedPlayerName);
+        if (player == null) {
+            player = proxyServer.getPlayer(normalizedPlayerName);
+        }
         if (player == null) {
             logger.fine("Cannot redirect " + normalizedPlayerName + " to " + reason
                 + ": player no longer on proxy");

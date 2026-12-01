@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -80,6 +81,9 @@ class BungeeProxyBridgeTest {
     private ServerInfo nonAuthServerInfo;
 
     @Mock
+    private ServerInfo hubServerInfo;
+
+    @Mock
     private ServerSwitchEvent serverSwitchEvent;
 
     @Mock
@@ -105,6 +109,9 @@ class BungeeProxyBridgeTest {
 
     @Mock
     private Plugin packetEventsPlugin;
+
+    @Mock
+    private Plugin owningPlugin;
 
     @Captor
     private ArgumentCaptor<byte[]> payloadCaptor;
@@ -273,8 +280,8 @@ class BungeeProxyBridgeTest {
         given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("perform.login.ack", "Alice"));
         bridge.onPluginMessage(pluginMessageEvent);
 
-        // getPlayer called twice: once by login event lookup, once by sendAutoLoginIfAlreadySwitched — not by any retry
-        verify(proxyServer, org.mockito.Mockito.times(2)).getPlayer("alice");
+        // One lookup per login message; the resolved player is reused by auto-login and redirect
+        verify(proxyServer, org.mockito.Mockito.times(1)).getPlayer("alice");
     }
 
     @Test
@@ -300,8 +307,8 @@ class BungeeProxyBridgeTest {
         given(sourceServer.getInfo()).willReturn(nonAuthServerInfo);
         bridge.onPluginMessage(pluginMessageEvent);
 
-        // getPlayer called twice: once by login event lookup, once by sendAutoLoginIfAlreadySwitched — not by retries
-        verify(proxyServer, org.mockito.Mockito.times(2)).getPlayer("alice");
+        // One lookup per login message; the resolved player is reused by auto-login and redirect
+        verify(proxyServer, org.mockito.Mockito.times(1)).getPlayer("alice");
     }
 
     @Test
@@ -615,6 +622,111 @@ class BungeeProxyBridgeTest {
         restarted.shutdown();
 
         verify(pendingConnection).setOnlineMode(true);
+    }
+
+    @Test
+    void shouldSendPerformLoginOnlyOnceForRepeatedLoginMessages() {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
+        given(sourceServer.getInfo()).willReturn(authServerInfo);
+        given(authServerInfo.getName()).willReturn("lobby");
+        given(proxyServer.getPlayer("alice")).willReturn(player);
+        given(player.getServer()).willReturn(currentServer);
+        given(currentServer.getInfo()).willReturn(nonAuthServerInfo);
+        given(nonAuthServerInfo.getName()).willReturn("survival");
+        stubEventsAllowed();
+
+        BungeeProxyBridge bridge = newBridge();
+        bridge.onPluginMessage(pluginMessageEvent);
+        bridge.onPluginMessage(pluginMessageEvent);
+
+        verify(nonAuthServerInfo, times(1))
+            .sendData(eq(BungeeProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture(), eq(false));
+        assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
+        verify(proxyServer, times(2)).getPlayer("alice");
+    }
+
+    @Test
+    void shouldNotifyAuthServersAddedByReload() {
+        given(proxyServer.getServers()).willReturn(Map.of("lobby", authServerInfo, "hub", hubServerInfo));
+        given(authServerInfo.getName()).willReturn("lobby");
+        given(hubServerInfo.getName()).willReturn("hub");
+        given(authServerInfo.getPlayers()).willReturn(List.of(player));
+        given(hubServerInfo.getPlayers()).willReturn(List.of(player));
+
+        BungeeProxyBridge bridge = newBridge();
+        bridge.broadcastProxyStartedHandshake();
+        bridge.reload(new BungeeProxyConfiguration(Set.of("lobby", "hub"), false, true, Set.of("/login"),
+            true, true, "Authentication required.", true, false, "", "", "test-secret", false));
+
+        verify(authServerInfo, times(1)).sendData(eq(BungeeProxyBridge.AUTHME_CHANNEL), any(byte[].class), eq(false));
+        verify(hubServerInfo, times(1)).sendData(eq(BungeeProxyBridge.AUTHME_CHANNEL), any(byte[].class), eq(false));
+    }
+
+    @Test
+    void shouldStopWorkAfterShutdown() {
+        BungeeProxyBridge bridge = new BungeeProxyBridge(proxyServer, logger, ProxyTestFixtures.configuration(),
+            new BungeeAuthenticationStore(), null, owningPlugin);
+        bridge.shutdown();
+        bridge.shutdown();
+
+        verify(proxyServer, times(1)).unregisterChannel(BungeeProxyBridge.AUTHME_CHANNEL);
+        verify(pluginManager, times(1)).unregisterListeners(owningPlugin);
+
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
+        given(sourceServer.getInfo()).willReturn(authServerInfo);
+        given(serverSwitchEvent.getPlayer()).willReturn(player);
+        given(player.getName()).willReturn("Alice");
+        given(player.getServer()).willReturn(currentServer);
+        given(currentServer.getInfo()).willReturn(authServerInfo);
+        given(authServerInfo.getName()).willReturn("lobby");
+        given(preLoginEvent.getConnection()).willReturn(pendingConnection);
+        given(pendingConnection.getName()).willReturn("Alice");
+
+        bridge.onPluginMessage(pluginMessageEvent);
+        bridge.onServerSwitch(serverSwitchEvent);
+        bridge.onPreLogin(preLoginEvent);
+
+        verify(authServerInfo, never()).sendData(any(String.class), any(byte[].class), eq(false));
+        verify(pendingConnection, never()).setOnlineMode(true);
+    }
+
+    @Test
+    void shouldKeepAuthStateWhenDuplicateConnectionDisconnects() {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
+        given(sourceServer.getInfo()).willReturn(authServerInfo);
+        given(authServerInfo.getName()).willReturn("lobby");
+        given(proxyServer.getPlayer("alice")).willReturn(mock(ProxiedPlayer.class));
+        given(playerDisconnectEvent.getPlayer()).willReturn(player);
+        given(player.getName()).willReturn("Alice");
+
+        BungeeAuthenticationStore store = new BungeeAuthenticationStore();
+        BungeeProxyBridge bridge = new BungeeProxyBridge(proxyServer, logger, ProxyTestFixtures.configuration(), store, null);
+        bridge.onPluginMessage(pluginMessageEvent);
+        bridge.onPlayerDisconnect(playerDisconnectEvent);
+
+        assertTrue(store.isAuthenticated("alice"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedPayloads")
+    void shouldIgnoreMalformedPluginMessages(byte[] payload) {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(payload);
+
+        BungeeAuthenticationStore store = new BungeeAuthenticationStore();
+        BungeeProxyBridge bridge = new BungeeProxyBridge(proxyServer, logger, ProxyTestFixtures.configuration(), store, null);
+        assertDoesNotThrow(() -> bridge.onPluginMessage(pluginMessageEvent));
+
+        verify(pluginMessageEvent).setCancelled(true);
+        assertFalse(store.isAuthenticated("alice"));
+    }
+
+    private static Stream<byte[]> malformedPayloads() {
+        byte[] truncated = java.util.Arrays.copyOf(ProxyTestFixtures.message("login", "Alice"), 6);
+        return Stream.of(new byte[0], truncated);
     }
 
     private static Stream<byte[]> premiumOnlineModePayloads() {
