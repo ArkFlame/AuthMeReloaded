@@ -1,5 +1,6 @@
 package fr.xephi.authme.task.purge;
 
+import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.permission.PermissionsManager;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -23,11 +25,16 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.logging.Logger;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -180,5 +187,39 @@ class PurgeExecutorTest {
         executor.executePurge(Collections.singletonList(player), Collections.singletonList("alpha"));
 
         verify(permissionsManager).removeAllGroups(player);
+    }
+
+    @Test
+    void shouldLogRequestedAndSkippedAccountsInsteadOfDeletedCount() {
+        Logger logger = TestHelper.setupLogger();
+        given(dataSource.isAuthAvailable("alpha")).willReturn(true);
+        given(dataSource.isAuthAvailable("missing")).willReturn(false);
+
+        executor.purgeFromAuthMe(Arrays.asList("alpha", "missing"));
+
+        verify(dataSource).purgeRecords(Arrays.asList("alpha", "missing"));
+        ArgumentCaptor<String> infos = ArgumentCaptor.forClass(String.class);
+        verify(logger, atLeastOnce()).info(infos.capture());
+        String messages = String.join(" | ", infos.getAllValues());
+        assertThat(messages, containsString("Requested purge of 2 user account(s)"));
+        assertThat(messages, containsString("1 had an account and were submitted for deletion"));
+        assertThat(messages, containsString("1 skipped (no account found)"));
+        assertThat(messages, not(containsString("Deleted 2 user accounts")));
+    }
+
+    @Test
+    void shouldReportFailedAccountsWhenDeletionThrows() {
+        Logger logger = TestHelper.setupLogger();
+        given(dataSource.isAuthAvailable("alpha")).willReturn(true);
+        doThrow(new IllegalStateException("database unavailable"))
+            .when(dataSource).purgeRecords(anyCollection());
+
+        assertThrows(IllegalStateException.class,
+            () -> executor.purgeFromAuthMe(Collections.singletonList("alpha")));
+
+        ArgumentCaptor<String> warnings = ArgumentCaptor.forClass(String.class);
+        verify(logger).warning(warnings.capture());
+        assertThat(warnings.getValue(), containsString("Requested purge of 1 user account(s)"));
+        assertThat(warnings.getValue(), containsString("deletion failed"));
     }
 }
