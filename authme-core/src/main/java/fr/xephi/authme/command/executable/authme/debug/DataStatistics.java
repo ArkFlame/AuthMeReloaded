@@ -56,7 +56,7 @@ class DataStatistics implements DebugSection {
         sender.sendMessage("Total players in DB: " + dataSource.getAccountsRegistered());
         CacheDataSource cacheDataSource = castToTypeOrNull(dataSource, CacheDataSource.class);
         if (cacheDataSource != null) {
-            sender.sendMessage("Cached PlayerAuth objects: " + cacheDataSource.getCachedAuths().size());
+            sender.sendMessage("Cached PlayerAuth objects: " + cacheDataSource.cachedAuthSize());
         }
         sender.sendMessage("Singleton Java classes: " + singletonStore.retrieveAllOfType().size());
         sender.sendMessage(String.format(Locale.ROOT, "(Reloadable: %d / SettingsDependent: %d / HasCleanup: %d)",

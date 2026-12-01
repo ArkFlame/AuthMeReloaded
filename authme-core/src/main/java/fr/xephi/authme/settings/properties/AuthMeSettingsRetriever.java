@@ -42,6 +42,8 @@ public final class AuthMeSettingsRetriever {
         {"DataSource", "DATABASE: connection, pool and column mapping settings."},
         {"settings.security", "SECURITY: password hashing, captcha, tempban and recovery settings."},
         {"settings.restrictions", "SECURITY: restrictions applied before a player logs in."},
+        {"settings.GameMode", "SECURITY: game mode enforcement for unauthenticated players."},
+        {"settings.unrestrictions", "SECURITY: exemptions from login-time restrictions."},
         {"Security", "SECURITY: server, privacy and email recovery protection."},
         {"3rdPartyFeature", "SECURITY: fixes for third-party plugins."},
         {"settings.registration", "REGISTRATION: registration flow, messages and dialogs."},

@@ -1,9 +1,7 @@
 package fr.xephi.authme.command.executable.authme.debug;
 
 import ch.jalu.injector.factory.SingletonStore;
-import com.google.common.cache.LoadingCache;
 import fr.xephi.authme.ReflectionTestUtils;
-import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.data.limbo.LimboPlayer;
 import fr.xephi.authme.data.limbo.LimboService;
@@ -28,7 +26,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -98,9 +95,7 @@ class DataStatisticsTest {
 
         // Cached data source reports the number of cached PlayerAuth objects
         CacheDataSource cacheDataSource = mock(CacheDataSource.class);
-        LoadingCache<String, Optional<PlayerAuth>> cache = mock(LoadingCache.class);
-        given(cache.size()).willReturn(11L);
-        given(cacheDataSource.getCachedAuths()).willReturn(cache);
+        given(cacheDataSource.cachedAuthSize()).willReturn(11L);
         ReflectionTestUtils.setField(DataStatistics.class, dataStatistics, "dataSource", cacheDataSource);
 
         assertThat(executeAndCaptureMessages(), hasItem("Cached PlayerAuth objects: 11"));

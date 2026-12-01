@@ -22,8 +22,9 @@ public class InventoryPacketListener extends PacketListenerAbstract {
     private static final int PLAYER_INVENTORY = 0;
     // Crafting (5) + Armor (4) + Main inventory (27) + Hotbar (9)
     private static final int INVENTORY_SIZE = 45;
-    // Built on first use: ItemStack.EMPTY needs the PacketEvents API to be initialized.
-    private static volatile List<ItemStack> blankItems;
+    // Built on first use: ItemStack.EMPTY needs the PacketEvents API to be initialized. Instance
+    // state so that the list and its ItemStack references are released when the listener is disabled.
+    private volatile List<ItemStack> blankItems;
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(InventoryPacketListener.class);
     private final PlayerCache playerCache;
