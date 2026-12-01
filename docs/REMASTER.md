@@ -9,6 +9,17 @@ permissions, plugin id/name and package names are part of that contract.
 - Build and tooling commands: [build.md](build.md) (the canonical command reference).
 - User-facing configuration: [config.md](config.md) (generated from `authme-core`).
 
+## Architecture
+
+`authme-core` holds the platform-independent authentication logic and compiles to Java 8 bytecode,
+so one copy is shaded into every server jar. Platform differences live behind the small
+`fr.xephi.authme.platform.PlatformAdapter` contracts, discovered with `ServiceLoader` and selected at
+startup by `AuthMe.loadPlatformAdapter()` through capability detection. `authme-api` publishes the
+public events surface; `authme-tools` is build-time tooling with no server jar. Spigot 1.8 keeps its
+own shaded Java 8 jar, Spigot/Paper/Folia share one two-pass `-Spigot.jar`, and the BungeeCord and
+Velocity proxies stay separate because they target different APIs. See
+[ARCHITECTURE.md](ARCHITECTURE.md) for the adapter and scheduler design.
+
 ## Goal
 
 The remaster works toward a single Java 8 server jar that selects platform behavior through runtime
@@ -63,10 +74,17 @@ hash benchmarks in worker runs.
 | Proxy modules | `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -pl authme-bungee,authme-spigot,authme-velocity -am` |
 | One core test class | `mvn -o test -pl authme-core -Dtest=ClassName -DfailIfNoTests=false` |
 
-Default modules build with Java 17, `authme-bungee` and `authme-spigot` with Java 21, and
-`authme-velocity` with Java 25 (set `JAVA_HOME` to the JDK 25 install). A worker's passing tests are
-evidence for its scope only; after merging, the orchestrator runs module tests and then the full
+The default reactor runs on Java 17; `authme-api`, `authme-core` and `authme-spigot-1.8` emit Java 8
+bytecode, `authme-tools` uses Java 17, `authme-bungee` and `authme-spigot` use Java 21 (the Spigot
+jar also has a Java 17 pass), and `authme-velocity` needs Java 25. Set
+`JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64` for the full reactor. A worker's passing tests are evidence
+for its scope only; after merging, the orchestrator runs module tests and then the full
 `mvn -o test` with JDK 25. Only a green reactor counts as PASS.
+
+Merge rules: the orchestrator merges workstream branches into `master` in dependency order, using
+each worker's single commit as the unit of integration. Every worker commits its own branch with a
+focused message, writes `.agents/reports/<workstream>.md` (max 40 lines) and never pushes. Never run
+two Maven processes against the same `authme-core/target`.
 
 ## Shared state and reports
 
@@ -74,8 +92,28 @@ evidence for its scope only; after merging, the orchestrator runs module tests a
 - `.agents/integration.md` — merge order, verification log and cross-cutting decisions.
 - `.agents/reports/<workstream>.md` — one report per workstream, committed with its branch.
 - `.agents/prompts/` — coder and reviewer brief templates; `.agents/skills/` — Java and test rules.
+- `.agents/sessions.md` — worktree/session assignments and the 20-worker pool ceiling.
+- [.agents/README.md](../.agents/README.md) — workflow summary and directory layout.
+- [AGENTS.md](../AGENTS.md) — the binding build, test and quality contract for every worker.
 
 A worker writes only its own report under `.agents/reports/`.
+
+## Lean changelog (highlights)
+
+- **Settings**: migration no longer re-adds deprecated keys or pollutes shared defaults; reload
+  snapshots (email messages, command replacers) publish atomically; enum and spawn lookups are parsed
+  once per reload (ws-02).
+- **Data caches**: captcha and verification codes are single-use and serialized; tempban counting is
+  one atomic map operation; limbo snapshots are frozen against caller mutation; expiring caches stay
+  bounded and swept (ws-04, ws-32).
+- **Backup and console**: backups run off the server thread and the MySQL backup uses the configured
+  host and port; the console log writer and help flags publish safely across threads (ws-44).
+- **Limbo I/O**: segment writes are serialized and atomic, migrated files survive a failed write, and
+  disabled tasks are cancelled so concurrent setters cannot leak a running task (ws-05, ws-46).
+- **TOTP**: replay codes are bounded and claimed atomically, failed-attempt counting is atomic, and
+  key changes and admin database work run off the server thread (ws-09, ws-47).
+- **API compatibility**: 13 event constructors accept null again instead of throwing, restoring
+  pre-validation behavior without changing any signature (ws-01, ws-53).
 
 ## Current status
 

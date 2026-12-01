@@ -1,7 +1,9 @@
 # Test hygiene skill
 
 ## Goals
-Fast, deterministic, non-duplicated JUnit 5 tests that pin real behavior.
+Fast, deterministic, non-duplicated JUnit 5 tests that pin real behavior. Use the offline (`-o`)
+command table in [AGENTS.md](../../../AGENTS.md); JDK 25 lives at
+`/usr/lib/jvm/zulu25-ca-amd64`.
 
 ## Rules
 - One shared fixture/helper per concept; extend the existing helper instead of copying setup code.

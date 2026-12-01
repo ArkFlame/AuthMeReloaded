@@ -1,6 +1,8 @@
 # Java lean-code skill
 
-Apply to every Java change in this repository.
+Apply to every Java change in this repository. The binding commands and JDK requirements are in
+[AGENTS.md](../../../AGENTS.md); see also [docs/REMASTER.md](../../../docs/REMASTER.md). Use offline
+(`-o`), scoped tests only — no live server tests, no network and no long benchmarks.
 
 ## Find the real cost first
 - Read the call sites before changing a method; optimize the hot path, not a one-off admin command.

@@ -12,7 +12,7 @@
 ## Download
 
 Every commit to `master` is built and published automatically:
-**[Latest release](../../releases/latest)** (tag `build-<run number>`).
+**[Latest release](https://github.com/ArkFlame/AuthMeReloaded/releases/latest)** (tag `build-<run number>`).
 
 | File | For |
 |------|-----|
@@ -27,10 +27,13 @@ configs, permissions and databases keep working.
 ## Remaster goal
 
 The remaster keeps the plugin leaner, faster and lower on memory while preserving observable
-behavior: configuration keys, messages, permissions, plugin id and packages stay unchanged. The
-long-term target is a **single Java 8 server jar** using runtime capability detection; today
-`authme-core` stays at Java 8 and Spigot, Paper and Folia share one `-Spigot.jar` (adapter selected
-at startup, Java 17+ baseline). The proxies remain separate jars because they target different APIs.
+behavior: configuration keys, messages, permissions, plugin id and packages stay unchanged. Every
+change must make the code smaller, clearer, faster, more memory-efficient or more reliable unless it
+fixes a documented bug. The long-term target is a **single Java 8 server jar** using runtime
+capability detection; today `authme-core` stays at Java 8 bytecode and Spigot, Paper and Folia share
+one `-Spigot.jar` (adapter selected at startup, Java 17+ baseline). The proxies remain separate jars
+because they target different APIs. Supported platforms and their Java baselines are listed in the
+module table below and under [Requirements](#requirements).
 See [docs/REMASTER.md](docs/REMASTER.md) for the refactor workflow and verification rules,
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the platform layer, [docs/MODULES.md](docs/MODULES.md)
 for the two-pass Spigot build and adapter selection, and [docs/build.md](docs/build.md) for commands.
@@ -183,6 +186,21 @@ Minecraft login phase — no password prompt is ever shown.
 >- The full reactor requires JDK 25+ for `authme-velocity`
 >- Build and tooling command reference: [docs/build.md](docs/build.md)
 
+##### Offline build and test commands (JDK 25 path):
+
+| Purpose | Command |
+| --- | --- |
+| Full build, no tests | `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o -q -DskipTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true package` |
+| Core tests | `mvn -o test -pl authme-core -Dtest='ClassA,ClassB'` |
+| API tests | `mvn -o test -pl authme-api` |
+| Proxy modules | `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -pl authme-bungee,authme-spigot,authme-velocity -am` |
+| One core test class | `mvn -o test -pl authme-core -Dtest=ClassName -DfailIfNoTests=false` |
+
+Worker runs use offline (`-o`), scoped, deterministic tests only: **no live server tests, no network
+calls and no long hash benchmarks**. A passing worker suite is evidence for its scope only; after
+merging, the orchestrator runs module tests and then the full `mvn -o test` with JDK 25, and only a
+green reactor counts as PASS. See [docs/REMASTER.md](docs/REMASTER.md) and [AGENTS.md](AGENTS.md).
+
 ##### Running requirements:
 >- Use the jar matching your server platform/version:
 >  - Java 8+: `AuthMeRemastered-*-Spigot-1.8.jar` — Bukkit/Spigot 1.8.8–1.15.2
@@ -190,6 +208,13 @@ Minecraft login phase — no password prompt is ever shown.
 >  - Java 21+: `AuthMeRemastered-*-Bungee.jar` — BungeeCord / Waterfall proxy (built against the 1.21 API)
 >  - Java 25+: `AuthMeRemastered-*-Velocity.jar` — Velocity 4.x proxy (built against 4.3.1)
 >- [PacketEvents](https://github.com/retrooper/packetevents) 2.x (optional plugin; required for inventory protection, tab-complete blocking, and premium bypass in direct-connection mode)
+
+## Attribution and license
+
+AuthMeRemastered is a lean fork of [AuthMe/AuthMeReloaded](https://github.com/AuthMe/AuthMeReloaded),
+maintained by ArkFlame Studios. It is distributed under the GNU General Public License v3.0; the
+full text is in [LICENSE](LICENSE). Configuration, permissions and databases remain compatible with
+the upstream plugin.
 
 ## Credits
 
