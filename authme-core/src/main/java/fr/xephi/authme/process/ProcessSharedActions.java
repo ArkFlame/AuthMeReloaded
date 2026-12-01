@@ -7,11 +7,37 @@ import fr.xephi.authme.service.bungeecord.BungeeSender;
 import fr.xephi.authme.service.bungeecord.MessageType;
 import fr.xephi.authme.util.InternetProtocolUtils;
 import org.bukkit.entity.Player;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /** Small actions shared by the login, register, join and logout processes. */
 public final class ProcessSharedActions {
+    /** Lowercase names of players whose quit is being processed, to keep login and quit from racing. */
+    private static final ConcurrentMap<String, Boolean> QUITTING = new ConcurrentHashMap<>();
 
     private ProcessSharedActions() {
+    }
+
+    /**
+     * Marks the start of a quit. Only the first quit for a name owns the cleanup; concurrent
+     * duplicate quit events must not repeat the database updates.
+     *
+     * @param name the player's name
+     * @return true if this call marked the quit, false if a quit is already in progress
+     */
+    public static boolean beginQuit(String name) {
+        return QUITTING.putIfAbsent(name.toLowerCase(Locale.ROOT), Boolean.TRUE) == null;
+    }
+
+    /** Clears the quit marker; call from a finally block so a failed cleanup cannot leave a stale marker. */
+    public static void endQuit(String name) {
+        QUITTING.remove(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** True while the named player's quit is still being processed. */
+    public static boolean isQuitting(String name) {
+        return QUITTING.containsKey(name.toLowerCase(Locale.ROOT));
     }
 
     /** Sends the BungeeCord login notification once the player is eligible for plugin messages. */

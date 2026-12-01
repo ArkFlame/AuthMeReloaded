@@ -9,6 +9,7 @@ import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.process.AsynchronousProcess;
+import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.process.SyncProcessManager;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.DialogStateService;
@@ -88,45 +89,58 @@ public class AsynchronousQuit implements AsynchronousProcess {
             return;
         }
         String name = realName.toLowerCase(Locale.ROOT);
-        teleportationService.clearOriginalJoinLocation(name);
-        dialogStateService.clearDialogOpen(player);
-        proxySessionManager.removeLoginRequest(name);
-        premiumLoginVerifier.removeVerified(name);
-        boolean wasLoggedIn = playerCache.isAuthenticated(name);
-
+        // Mark before touching the cache or the database: an in-flight login must see that this
+        // player is quitting and must not re-authenticate it after the cleanup below.
+        if (!ProcessSharedActions.beginQuit(name)) {
+            return;
+        }
         try {
-            if (wasLoggedIn) {
-                // One auth for both updates: neither datasource method reads the other's columns.
-                PlayerAuth auth = PlayerAuth.builder().name(name).realName(realName)
-                    .lastIp(quitIp(player, name)).lastLogin(System.currentTimeMillis()).build();
-                if (service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)) {
+            teleportationService.clearOriginalJoinLocation(name);
+            dialogStateService.clearDialogOpen(player);
+            proxySessionManager.removeLoginRequest(name);
+            premiumLoginVerifier.removeVerified(name);
+            boolean wasLoggedIn = playerCache.isAuthenticated(name);
+
+            try {
+                if (wasLoggedIn) {
+                    // One auth for both updates: neither datasource method reads the other's columns.
+                    PlayerAuth auth = PlayerAuth.builder().name(name).realName(realName)
+                        .lastIp(quitIp(player, name)).lastLogin(System.currentTimeMillis()).build();
+                    if (service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)) {
+                        try {
+                            auth.setQuitLocation(spawnLoader.getPlayerLocationOrSpawn(player));
+                            database.updateQuitLoc(auth);
+                        } catch (RuntimeException e) {
+                            logger.warning("Could not save the quit location of '" + name + "': " + e.getMessage());
+                        }
+                    }
+                    database.updateSession(auth);
+                }
+            } finally {
+                //always unauthenticate the player - use session only for auto logins on the same ip
+                playerCache.removePlayer(name);
+                codeManager.unverify(name);
+
+                try {
+                    //always update the database when the player quit the game (if sessions are disabled)
+                    if (wasLoggedIn) {
+                        database.setUnlogged(name);
+                        if (!service.getProperty(PluginSettings.SESSIONS_ENABLED)) {
+                            sessionService.revokeSession(name);
+                        }
+                    }
+                } finally {
                     try {
-                        auth.setQuitLocation(spawnLoader.getPlayerLocationOrSpawn(player));
-                        database.updateQuitLoc(auth);
-                    } catch (RuntimeException e) {
-                        logger.warning("Could not save the quit location of '" + name + "': " + e.getMessage());
+                        if (plugin.isEnabled()) {
+                            syncProcessManager.processSyncPlayerQuit(player, wasLoggedIn);
+                        }
+                    } finally {
+                        database.invalidateCache(name);
                     }
                 }
-                database.updateSession(auth);
             }
         } finally {
-            //always unauthenticate the player - use session only for auto logins on the same ip
-            playerCache.removePlayer(name);
-            codeManager.unverify(name);
-
-            //always update the database when the player quit the game (if sessions are disabled)
-            if (wasLoggedIn) {
-                database.setUnlogged(name);
-                if (!service.getProperty(PluginSettings.SESSIONS_ENABLED)) {
-                    sessionService.revokeSession(name);
-                }
-            }
-
-            if (plugin.isEnabled()) {
-                syncProcessManager.processSyncPlayerQuit(player, wasLoggedIn);
-            }
-
-            database.invalidateCache(name);
+            ProcessSharedActions.endQuit(name);
         }
     }
 
