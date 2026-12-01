@@ -20,6 +20,7 @@ import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
 import static fr.xephi.authme.service.BukkitService.TICKS_PER_MINUTE;
@@ -31,6 +32,8 @@ import static fr.xephi.authme.settings.properties.EmailSettings.RECALL_PLAYERS;
  */
 public class OnStartupTasks {
 
+    private static final AtomicBoolean CONSOLE_FILTER_SET = new AtomicBoolean();
+
     @Inject
     private DataSource dataSource;
     @Inject
@@ -39,6 +42,9 @@ public class OnStartupTasks {
     private BukkitService bukkitService;
     @Inject
     private Messages messages;
+
+    private final TaskTracker taskTracker = new TaskTracker();
+    private CancellableTask recallEmailTask;
 
     /**
      * Sends bstats metrics.
@@ -58,11 +64,15 @@ public class OnStartupTasks {
     }
 
     /**
-     * Sets up the console filter if enabled.
+     * Sets up the console filter if enabled. The reflective log4j check and filter installation
+     * happen at most once per JVM.
      *
      * @param logger the plugin logger
      */
     public static void setupConsoleFilter(Logger logger) {
+        if (!CONSOLE_FILTER_SET.compareAndSet(false, true)) {
+            return;
+        }
         // Try to set the log4j filter
         try {
             Class.forName("org.apache.logging.log4j.core.filter.AbstractFilter");
@@ -82,16 +92,29 @@ public class OnStartupTasks {
 
     /**
      * Starts a task that regularly reminds players without a defined email to set their email,
-     * if enabled.
+     * if enabled. Repeated calls return the already started task instead of scheduling a second one.
      *
      * @return the task handle, or null if the task was not scheduled
      */
-    public CancellableTask scheduleRecallEmailTask() {
+    public synchronized CancellableTask scheduleRecallEmailTask() {
+        if (taskTracker.isClosed()) {
+            return null;
+        }
+        if (recallEmailTask != null) {
+            return recallEmailTask;
+        }
         if (!settings.getProperty(RECALL_PLAYERS)) {
             return null;
         }
-        return bukkitService.runTaskTimerAsynchronously(this::sendRecallEmailReminders,
+        recallEmailTask = bukkitService.runTaskTimerAsynchronously(this::sendRecallEmailReminders,
             1, (long) TICKS_PER_MINUTE * settings.getProperty(DELAY_RECALL));
+        taskTracker.track(recallEmailTask);
+        return recallEmailTask;
+    }
+
+    /** Cancels the tasks started by this instance. Safe to call repeatedly. */
+    public void close() {
+        taskTracker.close();
     }
 
     /** Reminds all logged players who still have no email address set. */

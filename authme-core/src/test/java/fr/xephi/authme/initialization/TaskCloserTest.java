@@ -108,6 +108,19 @@ class TaskCloserTest {
     }
 
     @Test
+    void shouldCloseDataSourceOnlyOnceOnRepeatedShutdown() throws InterruptedException {
+        doNothing().when(taskCloser).sleep(); // avoid sleeping in tests
+        given(bukkitScheduler.isCurrentlyRunning(ACTIVE_WORKERS_ID[0])).willReturn(false);
+        given(bukkitScheduler.isCurrentlyRunning(ACTIVE_WORKERS_ID[1])).willReturn(false);
+
+        taskCloser.run();
+        taskCloser.run();
+
+        verify(taskCloser, times(1)).sleep();
+        verify(dataSource, times(1)).closeConnection();
+    }
+
+    @Test
     void shouldStopForInterruptedThread() {
         // Run in its own thread so the interrupt flag set by TaskCloser cannot leak into subsequent tests.
         CompletableFuture.runAsync(() -> {
