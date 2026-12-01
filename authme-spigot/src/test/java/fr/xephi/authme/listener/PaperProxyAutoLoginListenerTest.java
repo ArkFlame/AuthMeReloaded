@@ -2,11 +2,14 @@ package fr.xephi.authme.listener;
 
 import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.platform.PaperPlatformAdapter;
 import fr.xephi.authme.service.PreJoinDialogService;
 import fr.xephi.authme.service.bungeecord.BungeeReceiver;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.HooksSettings;
 import org.bukkit.Server;
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.messaging.Messenger;
 import org.junit.jupiter.api.AfterEach;
@@ -76,6 +79,28 @@ class PaperProxyAutoLoginListenerTest {
         verify(fixture.messenger, times(1)).unregisterIncomingPluginChannel(fixture.plugin, CHANNEL, fixture.listener);
     }
 
+    @Test
+    void shutdownClearsPendingPaperTeleportsOnce() {
+        Fixture fixture = newFixture();
+
+        fixture.listener.shutdown();
+        fixture.listener.shutdown();
+
+        verify(fixture.teleportAdapter, times(1)).shutdown();
+    }
+
+    @Test
+    void playerQuitReleasesThatPlayersPendingTeleport() {
+        Fixture fixture = newFixture();
+        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        PlayerQuitEvent event = mock(PlayerQuitEvent.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(event.getPlayer()).willReturn(player);
+
+        fixture.listener.onPlayerQuit(event);
+
+        verify(fixture.teleportAdapter).onPlayerQuit(player);
+    }
+
     private static Fixture newFixture() {
         AuthMe plugin = mock(AuthMe.class, withSettings().mockMaker(MockMakers.INLINE));
         Server server = mock(Server.class);
@@ -84,22 +109,26 @@ class PaperProxyAutoLoginListenerTest {
         given(server.getMessenger()).willReturn(messenger);
         Settings settings = mock(Settings.class);
         given(settings.getProperty(eq(HooksSettings.BUNGEECORD))).willReturn(true);
+        PaperPlatformAdapter teleportAdapter = mock(PaperPlatformAdapter.class, withSettings().mockMaker(MockMakers.INLINE));
         PaperProxyAutoLoginListener listener = new PaperProxyAutoLoginListener(
-            plugin, mock(BungeeReceiver.class), mock(PreJoinDialogService.class), settings);
+            plugin, mock(BungeeReceiver.class), mock(PreJoinDialogService.class), teleportAdapter, settings);
         verify(messenger, times(1)).registerIncomingPluginChannel(plugin, CHANNEL, listener);
-        return new Fixture(plugin, messenger, settings, listener);
+        return new Fixture(plugin, messenger, settings, teleportAdapter, listener);
     }
 
     private static final class Fixture {
         private final AuthMe plugin;
         private final Messenger messenger;
         private final Settings settings;
+        private final PaperPlatformAdapter teleportAdapter;
         private final PaperProxyAutoLoginListener listener;
 
-        Fixture(AuthMe plugin, Messenger messenger, Settings settings, PaperProxyAutoLoginListener listener) {
+        Fixture(AuthMe plugin, Messenger messenger, Settings settings, PaperPlatformAdapter teleportAdapter,
+                PaperProxyAutoLoginListener listener) {
             this.plugin = plugin;
             this.messenger = messenger;
             this.settings = settings;
+            this.teleportAdapter = teleportAdapter;
             this.listener = listener;
         }
     }

@@ -2,6 +2,7 @@ package fr.xephi.authme.listener;
 
 import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
+import fr.xephi.authme.platform.TeleportAdapter;
 import fr.xephi.authme.service.PreJoinDialogService;
 import fr.xephi.authme.service.bungeecord.BungeeReceiver;
 import fr.xephi.authme.settings.Settings;
@@ -53,7 +54,8 @@ class SpigotConsoleLoggerResetTest {
         Settings settings = mock(Settings.class);
         given(settings.getProperty(eq(HooksSettings.BUNGEECORD))).willReturn(false);
         return new PaperProxyAutoLoginListener(
-            plugin, mock(BungeeReceiver.class), mock(PreJoinDialogService.class), settings);
+            plugin, mock(BungeeReceiver.class), mock(PreJoinDialogService.class),
+            mock(TeleportAdapter.class), settings);
     }
 
     private static Field factoryField(String name) throws ReflectiveOperationException {

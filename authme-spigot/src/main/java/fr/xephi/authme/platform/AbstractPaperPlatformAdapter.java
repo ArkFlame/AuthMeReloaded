@@ -40,43 +40,150 @@ public abstract class AbstractPaperPlatformAdapter extends AbstractSpigotPlatfor
         "io.papermc.paper.event.player.PlayerOpenSignEvent"
     };
 
-    private final Map<UUID, CompletableFuture<Boolean>> pendingTeleports = new ConcurrentHashMap<>();
+    /** One pending teleport per player UUID; entries disappear on completion, quit or shutdown. */
+    private final Map<UUID, PendingTeleport> pendingTeleports = new ConcurrentHashMap<>();
+    private volatile boolean shutdown;
 
     @Override
     public void teleportPlayer(Player player, Location location) {
+        UUID uuid = player.getUniqueId();
         // compute() atomically reads the pending teleport and installs the new one, so concurrent
         // teleports for the same player are applied in call order instead of racing each other.
-        CompletableFuture<Boolean> teleport = pendingTeleports.compute(player.getUniqueId(), (ignoredId, previous) -> {
+        PendingTeleport pending = pendingTeleports.compute(uuid, (ignoredId, previous) -> {
+            PendingTeleport next = new PendingTeleport(player, location);
             if (previous == null) {
-                return player.teleportAsync(location);
+                CompletableFuture<Boolean> teleport = player.teleportAsync(location);
+                next.setSource(teleport);
+                teleport.whenComplete(next::complete);
+            } else {
+                previous.future.whenComplete((ignoredResult, ignoredError) -> runChainedTeleport(next));
             }
-            CompletableFuture<Boolean> chained = new CompletableFuture<>();
-            previous.whenComplete((ignoredResult, ignoredError) -> runChainedTeleport(player, location, chained));
-            return chained;
+            return next;
         });
-        teleport.whenComplete((ignoredResult, ignoredError) -> pendingTeleports.remove(player.getUniqueId(), teleport));
+        pending.future.whenComplete((ignoredResult, ignoredError) -> pendingTeleports.remove(uuid, pending));
+        // A shutdown racing with this call must not strand the entry installed above.
+        if (shutdown) {
+            discard(uuid, pending);
+        }
     }
 
-    private void runChainedTeleport(Player player, Location location, CompletableFuture<Boolean> result) {
-        if (player.getScheduler().run(JavaPlugin.getPlugin(AuthMe.class),
-            ignored -> startChainedTeleport(player, location, result),
-            () -> result.complete(false)) == null) {
-            result.complete(false);
+    /** Drops a single pending teleport, cancelling its result because the player is no longer online. */
+    public void onPlayerQuit(Player player) {
+        if (player != null) {
+            discard(player.getUniqueId(), null);
+        }
+    }
+
+    /** Releases every captured Player/Location. Repeated calls are harmless. */
+    public void shutdown() {
+        if (shutdown) {
+            return;
+        }
+        synchronized (this) {
+            if (shutdown) {
+                return;
+            }
+            shutdown = true;
+            for (PendingTeleport pending : pendingTeleports.values()) {
+                pending.cancel();
+            }
+            pendingTeleports.clear();
+        }
+    }
+
+    /** Package-private test hook: number of teleports still holding player state. */
+    int pendingTeleportCount() {
+        return pendingTeleports.size();
+    }
+
+    private void discard(UUID uuid, PendingTeleport expected) {
+        PendingTeleport pending = expected == null
+            ? pendingTeleports.remove(uuid) : pendingTeleports.remove(uuid, expected) ? expected : null;
+        if (pending != null) {
+            pending.cancel();
+        }
+    }
+
+    private void runChainedTeleport(PendingTeleport pending) {
+        if (pending.isCleared()) {
+            pending.future.complete(false);
+            return;
+        }
+        if (pending.player.getScheduler().run(JavaPlugin.getPlugin(AuthMe.class),
+            ignored -> startChainedTeleport(pending),
+            () -> pending.future.complete(false)) == null) {
+            pending.future.complete(false);
         }
     }
 
     /** Never leaves the result incomplete, or every later teleport of this player would wait on it forever. */
-    private static void startChainedTeleport(Player player, Location location, CompletableFuture<Boolean> result) {
+    private static void startChainedTeleport(PendingTeleport pending) {
+        Player player = pending.player;
+        Location location = pending.location;
+        if (player == null || location == null) {
+            pending.future.complete(false);
+            return;
+        }
         try {
-            player.teleportAsync(location).whenComplete((teleportResult, error) -> {
-                if (error == null) {
-                    result.complete(teleportResult);
-                } else {
-                    result.completeExceptionally(error);
-                }
-            });
+            CompletableFuture<Boolean> teleport = player.teleportAsync(location);
+            pending.setSource(teleport);
+            teleport.whenComplete(pending::complete);
         } catch (RuntimeException e) {
-            result.completeExceptionally(e);
+            pending.completeExceptionally(e);
+        }
+    }
+
+    /** Holds the mutable player/location pair so cleanup can release them without losing a live result. */
+    private static final class PendingTeleport {
+
+        private final CompletableFuture<Boolean> future = new CompletableFuture<>();
+        private volatile Player player;
+        private volatile Location location;
+        private volatile CompletableFuture<Boolean> source;
+
+        PendingTeleport(Player player, Location location) {
+            this.player = player;
+            this.location = location;
+        }
+
+        boolean isCleared() {
+            return player == null || location == null;
+        }
+
+        void setSource(CompletableFuture<Boolean> teleport) {
+            source = teleport;
+            // A quit or disable may have arrived between scheduling and starting the teleport.
+            if (isCleared()) {
+                teleport.cancel(false);
+            }
+        }
+
+        void complete(Boolean result, Throwable error) {
+            if (error == null) {
+                future.complete(result);
+            } else {
+                future.completeExceptionally(error);
+            }
+            clear();
+        }
+
+        void completeExceptionally(Throwable error) {
+            future.completeExceptionally(error);
+            clear();
+        }
+
+        void cancel() {
+            clear();
+            CompletableFuture<Boolean> teleport = source;
+            if (teleport != null) {
+                teleport.cancel(false);
+            }
+            future.cancel(false);
+        }
+
+        void clear() {
+            player = null;
+            location = null;
         }
     }
 

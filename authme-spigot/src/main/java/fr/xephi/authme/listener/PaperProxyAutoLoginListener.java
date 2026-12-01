@@ -2,6 +2,8 @@ package fr.xephi.authme.listener;
 
 import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.initialization.SettingsDependent;
+import fr.xephi.authme.platform.AbstractPaperPlatformAdapter;
+import fr.xephi.authme.platform.TeleportAdapter;
 import fr.xephi.authme.service.PreJoinDialogService;
 import fr.xephi.authme.service.bungeecord.BungeeReceiver;
 import fr.xephi.authme.settings.Settings;
@@ -11,6 +13,7 @@ import io.papermc.paper.connection.PlayerConnection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.messaging.Messenger;
 import org.bukkit.plugin.messaging.PluginMessageListener;
@@ -37,6 +40,7 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
     private final AuthMe plugin;
     private final BungeeReceiver bungeeReceiver;
     private final PreJoinDialogService preJoinDialogService;
+    private final AbstractPaperPlatformAdapter teleportAdapter;
 
     // Written by reload()/shutdown() on the main thread, read when the proxy message arrives on the netty thread
     private volatile boolean enabled;
@@ -45,10 +49,13 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
 
     @Inject
     PaperProxyAutoLoginListener(AuthMe plugin, BungeeReceiver bungeeReceiver,
-                                PreJoinDialogService preJoinDialogService, Settings settings) {
+                                PreJoinDialogService preJoinDialogService, TeleportAdapter teleportAdapter,
+                                Settings settings) {
         this.plugin = plugin;
         this.bungeeReceiver = bungeeReceiver;
         this.preJoinDialogService = preJoinDialogService;
+        this.teleportAdapter = teleportAdapter instanceof AbstractPaperPlatformAdapter paperAdapter
+            ? paperAdapter : null;
         reload(settings);
     }
 
@@ -81,6 +88,9 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
         }
         // Factory cache only. The writer/logger stay open until AuthMe.onDisable() emits its final line.
         ConsoleLoggerFactoryReset.reset();
+        if (teleportAdapter != null) {
+            teleportAdapter.shutdown();
+        }
         enabled = false;
         if (channelRegistered) {
             Messenger messenger = plugin.getServer().getMessenger();
@@ -96,6 +106,14 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
     public void onPluginDisable(PluginDisableEvent event) {
         if (event.getPlugin() == plugin) {
             shutdown();
+        }
+    }
+
+    /** Drops the pending async teleport of a quitting player so its future stops holding Player/Location. */
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        if (teleportAdapter != null) {
+            teleportAdapter.onPlayerQuit(event.getPlayer());
         }
     }
 
