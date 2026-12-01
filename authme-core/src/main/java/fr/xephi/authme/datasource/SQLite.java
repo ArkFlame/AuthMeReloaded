@@ -212,7 +212,8 @@ public class SQLite extends AbstractSqlDataSource {
             pst.setString(1, user);
             try (ResultSet rs = pst.executeQuery()) {
                 if (rs.next()) {
-                    return SqlDataSourceUtils.buildAuthFromResultSet(rs, col, false);
+                    SqlDataSourceUtils.ColumnIndexes indexes = SqlDataSourceUtils.resolveColumnIndexes(rs, col);
+                    return SqlDataSourceUtils.buildAuthFromResultSet(rs, col, indexes, false);
                 }
             }
         } catch (SQLException ex) {
@@ -272,8 +273,9 @@ public class SQLite extends AbstractSqlDataSource {
         // The recent-logins query returns at most ten rows; avoid resizing for that common case.
         List<PlayerAuth> auths = new ArrayList<>(10);
         try (PreparedStatement pst = con.prepareStatement(sql); ResultSet rs = pst.executeQuery()) {
+            SqlDataSourceUtils.ColumnIndexes indexes = SqlDataSourceUtils.resolveColumnIndexes(rs, col);
             while (rs.next()) {
-                auths.add(SqlDataSourceUtils.buildAuthFromResultSet(rs, col, false));
+                auths.add(SqlDataSourceUtils.buildAuthFromResultSet(rs, col, indexes, false));
             }
         } catch (SQLException ex) {
             logSqlException(ex);

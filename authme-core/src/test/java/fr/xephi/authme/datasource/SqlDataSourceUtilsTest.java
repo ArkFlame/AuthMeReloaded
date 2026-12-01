@@ -12,6 +12,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -128,15 +131,39 @@ class SqlDataSourceUtilsTest {
         given(row.getInt(anyInt())).willReturn(3);
         given(row.getDouble(anyInt())).willReturn(1.5);
         given(row.getFloat(anyInt())).willReturn(2.5f);
+        SqlDataSourceUtils.ColumnIndexes indexes = SqlDataSourceUtils.resolveColumnIndexes(row, col);
 
-        PlayerAuth first = SqlDataSourceUtils.buildAuthFromResultSet(row, col, true);
-        PlayerAuth second = SqlDataSourceUtils.buildAuthFromResultSet(row, col, true);
+        PlayerAuth first = SqlDataSourceUtils.buildAuthFromResultSet(row, col, indexes, true);
+        PlayerAuth second = SqlDataSourceUtils.buildAuthFromResultSet(row, col, indexes, true);
 
         assertThat(first.getNickname(), equalTo("value-1"));
         assertThat(second.getNickname(), equalTo("value-1"));
         verify(row, times(1)).getMetaData();
         verify(metaData, times(1)).getColumnCount();
         verify(row, never()).getString(anyString());
+    }
+
+    @Test
+    void shouldNotMixIndexesWhenResultSetsCompareEqual() throws SQLException {
+        Settings settings = mockSettings();
+        Columns col = new Columns(settings);
+        ResultSet firstRow = equalsAlwaysTrue(mock(ResultSet.class));
+        ResultSet secondRow = equalsAlwaysTrue(mock(ResultSet.class));
+        // Same labels in a different order, as a driver returning a differently ordered projection would.
+        mockColumnLabels(firstRow, col.NAME, col.PASSWORD);
+        mockColumnLabels(secondRow, col.PASSWORD, col.NAME);
+        given(firstRow.getString(1)).willReturn("alice");
+        given(firstRow.getString(2)).willReturn("secret-a");
+        given(secondRow.getString(1)).willReturn("secret-b");
+        given(secondRow.getString(2)).willReturn("bob");
+
+        PlayerAuth first = SqlDataSourceUtils.buildAuthFromResultSet(firstRow, col,
+            SqlDataSourceUtils.resolveColumnIndexes(firstRow, col), false);
+        PlayerAuth second = SqlDataSourceUtils.buildAuthFromResultSet(secondRow, col,
+            SqlDataSourceUtils.resolveColumnIndexes(secondRow, col), false);
+
+        assertThat(first.getNickname(), equalTo("alice"));
+        assertThat(second.getNickname(), equalTo("bob"));
     }
 
     @Test
@@ -179,6 +206,26 @@ class SqlDataSourceUtilsTest {
         assertThat(auth.getRegistrationDate(), equalTo(500L));
         verify(row, times(1)).getMetaData();
         verify(row).getString(col.NAME);
+    }
+
+    private static ResultSet equalsAlwaysTrue(ResultSet delegate) {
+        return (ResultSet) Proxy.newProxyInstance(ResultSet.class.getClassLoader(),
+            new Class<?>[]{ResultSet.class}, new java.lang.reflect.InvocationHandler() {
+                @Override
+                public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+                    if ("equals".equals(method.getName()) && method.getParameterCount() == 1) {
+                        return true;
+                    }
+                    if ("hashCode".equals(method.getName())) {
+                        return System.identityHashCode(proxy);
+                    }
+                    try {
+                        return method.invoke(delegate, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                }
+            });
     }
 
     private static ResultSetMetaData mockColumnLabels(ResultSet row, String... labels) throws SQLException {

@@ -11,14 +11,12 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
 
 /**
  * Utilities for SQL data sources.
@@ -27,9 +25,6 @@ public final class SqlDataSourceUtils {
 
     private static final ConsoleLogger logger = ConsoleLoggerFactory.get(SqlDataSourceUtils.class);
 
-    /** Column positions are fixed for the lifetime of a result set, so read its metadata only once. */
-    private static final Map<ResultSet, ColumnIndexes> INDEXES =
-        Collections.synchronizedMap(new WeakHashMap<>());
     private static final AuthColumn[] ALL_COLUMNS = AuthColumn.values();
 
     private SqlDataSourceUtils() {
@@ -104,6 +99,10 @@ public final class SqlDataSourceUtils {
     /**
      * Builds a {@link PlayerAuth} from the current row of the given result set. The group id is only
      * read when {@code includeGroup} is true, since SQLite does not define a group column.
+     * <p>
+     * This convenience overload resolves the column indexes for every call. Callers that map more than
+     * one row from the same result set should resolve the indexes once via
+     * {@link #resolveColumnIndexes(ResultSet, Columns)} and use the overload accepting them.
      *
      * @param row the result set positioned on the row to read
      * @param col the configured column names
@@ -113,16 +112,35 @@ public final class SqlDataSourceUtils {
      */
     public static PlayerAuth buildAuthFromResultSet(ResultSet row, Columns col, boolean includeGroup)
         throws SQLException {
-        ColumnIndexes indexes = INDEXES.get(row);
-        if (indexes == null) {
-            indexes = ColumnIndexes.resolve(row, col);
-            INDEXES.put(row, indexes);
-        }
-        return buildAuthFromResultSet(row, col, indexes, includeGroup);
+        return buildAuthFromResultSet(row, col, resolveColumnIndexes(row, col), includeGroup);
     }
 
-    private static PlayerAuth buildAuthFromResultSet(ResultSet row, Columns col, ColumnIndexes indexes,
-                                                     boolean includeGroup) throws SQLException {
+    /**
+     * Resolves the column positions of a result set. The returned indexes are bound to this result set
+     * and remain valid for all its rows; resolve them once per result-set mapping operation. They must
+     * not be reused with a different result set, even when that result set reports itself as equal.
+     *
+     * @param row the result set whose metadata to read
+     * @param col the configured column names
+     * @return the resolved column indexes for this result set
+     * @throws SQLException if the metadata cannot be read
+     */
+    static ColumnIndexes resolveColumnIndexes(ResultSet row, Columns col) throws SQLException {
+        return ColumnIndexes.resolve(row, col);
+    }
+
+    /**
+     * Builds a {@link PlayerAuth} from the current row using previously resolved column indexes.
+     *
+     * @param row the result set positioned on the row to read
+     * @param col the configured column names
+     * @param indexes the indexes resolved from this same result set
+     * @param includeGroup whether to read the group column
+     * @return the player auth built from the row
+     * @throws SQLException if the row cannot be read
+     */
+    static PlayerAuth buildAuthFromResultSet(ResultSet row, Columns col, ColumnIndexes indexes,
+                                             boolean includeGroup) throws SQLException {
         String salt = indexes.getString(row, AuthColumn.SALT);
         int group = -1;
         if (includeGroup && !col.GROUP.isEmpty()) {
