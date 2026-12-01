@@ -1,0 +1,28 @@
+# Worker sessions
+
+| ID | Branch | Worktree | Session |
+|---|---|---|---|
+| WS-01 | ws/01-api | ws-01 | ses_dd091e2f5ffegZZdvlDJcqTEY3 |
+| WS-02 | ws/02-settings | ws-02 | ses_dd091e2eeffebCH7wyq1Bomm0d |
+| WS-03 | ws/03-datasource | ws-03 | ses_dd091e2d8ffeRscLF4gZvr7tnV |
+| WS-04 | ws/04-data | ws-04 | ses_dd09172a9ffesB9bx1ryIZnCPf |
+| WS-05 | ws/05-limbo | ws-05 | ses_dd09172a5ffejlS4iEHV579SB8 |
+| WS-06 | ws/06-process-login | ws-06 | ses_dd0900106ffeqoWgUHX35Tr2Ix |
+| WS-07 | ws/07-process-account | ws-07 | ses_dd09000ffffe6k6rB7RjZM30F8 |
+| WS-08 | ws/08-crypts | ws-08 | ses_dd091e2d2ffeKYU02qSUt4hxKs |
+| WS-09 | ws/09-security | ws-09 | ses_dd09000f7ffeUCwi3JAhagEi2o |
+| WS-10 | ws/10-command-core | ws-10 | ses_dd09172a2ffeMXgatOJ2SyMox5 |
+| WS-13 | ws/13-command-extra | ws-13 | ses_dd09000f2ffekLNxtzIlpaHuZH |
+| WS-14 | ws/14-service-core | ws-14 | ses_dd08fffe8ffe4DBRhiYgcwBPCZ |
+| WS-16 | ws/16-listener | ws-16 | ses_dd091e2c9ffehG0ATEGQvjravR |
+| WS-17 | ws/17-platform | ws-17 | ses_dd08fff75ffeB9leZPL7uGA9qd |
+| WS-18 | ws/18-util | ws-18 | ses_dd092d61cffeTuBul9u1m4oYWM |
+| WS-19 | ws/19-kernel | ws-19 | ses_dd08fff72ffeuV1Xag0uLq9r0I |
+| WS-20 | ws/20-message | ws-20 | ses_dd091729affeqUbao75mzl2b70 |
+| WS-21 | ws/21-permission | ws-21 | ses_dd08ffe9affe79CjmejClycFj6 |
+| WS-22 | ws/22-spigot | ws-22 | ses_dd08ffe94ffezzRQPJ4598nap3 |
+| WS-23 | ws/23-bungee | ws-23 | ses_dd08ffe8effeRpzHJrBLcptft5 |
+
+Pool ceiling: 20 concurrent. A finished worker's slot is refilled from the backlog:
+WS-11 (admin commands), WS-12 (account commands), WS-15 (extra services), WS-24 (velocity),
+WS-25 (tools), WS-26 (build), WS-27 (test hygiene), WS-28 (docs), then second passes.
