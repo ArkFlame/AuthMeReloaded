@@ -116,7 +116,6 @@ class OnShutdownPlayerSaverTest {
 
         onShutdownPlayerSaver.saveAllPlayers();
 
-        verify(bukkitService, times(1)).runTaskAsynchronously(any(Runnable.class));
         ArgumentCaptor<PlayerAuth> authCaptor = ArgumentCaptor.forClass(PlayerAuth.class);
         verify(dataSource).updateQuitLoc(authCaptor.capture());
         assertThat(authCaptor.getValue().getNickname(), equalTo("bobby"));
@@ -126,13 +125,7 @@ class OnShutdownPlayerSaverTest {
     }
 
     @Test
-    void shouldNotPerformQuitLocationJdbcOnTheCallingThread() throws Exception {
-        doAnswer(invocation -> {
-            Thread worker = new Thread((Runnable) invocation.getArgument(0), "test-async-saver");
-            worker.start();
-            worker.join(1_000L);
-            return mock(CancellableTask.class);
-        }).when(bukkitService).runTaskAsynchronously(any(Runnable.class));
+    void shouldNotPerformQuitLocationJdbcOnTheCallingThread() {
         Player player = mock(Player.class);
         given(player.getName()).willReturn("Bobby");
         doReturn(Collections.singletonList(player)).when(bukkitService).getOnlinePlayers();
@@ -154,23 +147,33 @@ class OnShutdownPlayerSaverTest {
     }
 
     @Test
-    void shouldNotHangWhenShutdownSaveTaskIsRejected() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn("Bobby");
-        doReturn(Collections.singletonList(player)).when(bukkitService).getOnlinePlayers();
+    void shouldSaveQuitLocationsEvenWhenPluginSchedulerIsDisabled() {
+        // onDisable runs after Bukkit disabled the plugin: the plugin scheduler rejects every task.
+        lenient().doThrow(new RejectedExecutionException("plugin disabled"))
+            .when(bukkitService).runTaskAsynchronously(any(Runnable.class));
+        Player bobby = mock(Player.class);
+        given(bobby.getName()).willReturn("Bobby");
+        Player other = mock(Player.class);
+        given(other.getName()).willReturn("Other");
+        doReturn(Arrays.asList(bobby, other)).when(bukkitService).getOnlinePlayers();
         given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(true);
         World world = mock(World.class);
         given(world.getName()).willReturn("world");
         Location location = mock(Location.class);
         given(location.getWorld()).willReturn(world);
-        given(spawnLoader.getPlayerLocationOrSpawn(player)).willReturn(location);
-        doThrow(new RejectedExecutionException("queue full"))
-            .when(bukkitService).runTaskAsynchronously(any(Runnable.class));
+        given(spawnLoader.getPlayerLocationOrSpawn(any(Player.class))).willReturn(location);
+        AtomicReference<Thread> writeThread = new AtomicReference<>();
+        doAnswer(invocation -> {
+            writeThread.set(Thread.currentThread());
+            return true;
+        }).when(dataSource).updateQuitLoc(any(PlayerAuth.class));
 
         assertDoesNotThrow(onShutdownPlayerSaver::saveAllPlayers);
 
-        verify(dataSource, never()).updateQuitLoc(any(PlayerAuth.class));
-        verify(playerCache).removePlayer("bobby");
+        // The shutdown saves must run on a dedicated thread, not on the (now rejecting) plugin scheduler.
+        verify(dataSource, times(2)).updateQuitLoc(any(PlayerAuth.class));
+        verify(bukkitService, never()).runTaskAsynchronously(any(Runnable.class));
+        assertNotSame(Thread.currentThread(), writeThread.get());
     }
 
     private Player mockPlayerInLimbo(String name) {

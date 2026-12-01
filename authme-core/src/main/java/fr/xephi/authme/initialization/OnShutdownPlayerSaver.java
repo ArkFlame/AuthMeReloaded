@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -47,7 +49,9 @@ public class OnShutdownPlayerSaver {
 
     /**
      * Saves the data of all online players. Locations are read on the calling (main) thread but their
-     * JDBC writes are batched into one asynchronous task so a slow database cannot freeze shutdown.
+     * JDBC writes are batched into one task on a private executor so a slow database cannot freeze
+     * shutdown. The plugin scheduler is not used: {@link fr.xephi.authme.AuthMe#onDisable()} runs after
+     * Bukkit disabled the plugin, so any task registered there would be rejected.
      */
     public void saveAllPlayers() {
         List<PlayerAuth> quitLocations = new ArrayList<>();
@@ -63,8 +67,13 @@ public class OnShutdownPlayerSaver {
         }
 
         CountDownLatch finished = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "authme-shutdown-saver");
+            thread.setDaemon(true);
+            return thread;
+        });
         try {
-            bukkitService.runTaskAsynchronously(() -> {
+            executor.execute(() -> {
                 try {
                     for (PlayerAuth auth : quitLocations) {
                         try {
@@ -82,6 +91,8 @@ public class OnShutdownPlayerSaver {
             // A rejected task must not leave the latch un-released, otherwise shutdown blocks.
             logger.logException("Could not schedule the shutdown save task:", e);
             finished.countDown();
+        } finally {
+            executor.shutdown();
         }
         try {
             if (!finished.await(SAVE_WAIT_SECONDS, TimeUnit.SECONDS)) {
@@ -90,6 +101,8 @@ public class OnShutdownPlayerSaver {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+        } finally {
+            executor.shutdownNow();
         }
     }
 

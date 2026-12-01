@@ -108,6 +108,17 @@ class TaskCloserTest {
     }
 
     @Test
+    void shouldCloseDataSourceWhenListingActiveWorkersFailsUnexpectedly() {
+        // A non-Folia scheduler that throws must not skip closeConnection()
+        given(bukkitScheduler.getActiveWorkers())
+            .willThrow(new IllegalStateException("worker listing failed"));
+
+        assertThrows(IllegalStateException.class, taskCloser::run);
+
+        verify(dataSource).closeConnection();
+    }
+
+    @Test
     void shouldCloseDataSourceOnlyOnceOnRepeatedShutdown() throws InterruptedException {
         doNothing().when(taskCloser).sleep(); // avoid sleeping in tests
         given(bukkitScheduler.isCurrentlyRunning(ACTIVE_WORKERS_ID[0])).willReturn(false);

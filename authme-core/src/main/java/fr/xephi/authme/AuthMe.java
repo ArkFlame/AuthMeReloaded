@@ -311,8 +311,9 @@ public class AuthMe extends JavaPlugin {
         // Register event listeners
         registerEventListeners(injector);
 
-        // Start Email recall task if needed
-        recallEmailTaskHandle = injector.newInstance(OnStartupTasks.class).scheduleRecallEmailTask();
+        // Start Email recall task if needed. Register it as a singleton so a config reload cancels and
+        // reschedules it through SettingsDependent instead of leaving the old period in place.
+        recallEmailTaskHandle = injector.getSingleton(OnStartupTasks.class).scheduleRecallEmailTask();
     }
 
     /**
@@ -536,6 +537,11 @@ public class AuthMe extends JavaPlugin {
         if (joinProcess != null) {
             joinProcess.clearJoining();
         }
+        // Release schedules and the startup task tracker that are not reachable through the fields above.
+        OnStartupTasks startupTasks = currentInjector == null ? null
+            : currentInjector.getIfAvailable(OnStartupTasks.class);
+        DataSourceProvider dataSourceProvider = currentInjector == null ? null
+            : currentInjector.getIfAvailable(DataSourceProvider.class);
         injector = null;
         settings = null;
         database = null;
@@ -558,8 +564,15 @@ public class AuthMe extends JavaPlugin {
             } else if (cleanupHandle != null) {
                 cleanupHandle.cancel();
             }
+            if (startupTasks != null) {
+                startupTasks.close();
+            }
             if (recallHandle != null) {
                 recallHandle.cancel();
+            }
+            // Cancel the tracker task started while creating the data source before it is closed.
+            if (dataSourceProvider != null) {
+                dataSourceProvider.cancelPendingTasks();
             }
             try {
                 try {

@@ -4,7 +4,9 @@ import ch.jalu.injector.Injector;
 import fr.xephi.authme.command.CommandHandler;
 import fr.xephi.authme.data.limbo.persistence.LimboPersistence;
 import fr.xephi.authme.datasource.DataSource;
+import fr.xephi.authme.initialization.DataSourceProvider;
 import fr.xephi.authme.initialization.OnShutdownPlayerSaver;
+import fr.xephi.authme.initialization.OnStartupTasks;
 import fr.xephi.authme.initialization.Reloadable;
 import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.listener.BlockListener;
@@ -193,6 +195,27 @@ class AuthMeReloadTest {
         authMe.onDisable();
 
         verify(handle, times(1)).cancel();
+    }
+
+    @Test
+    void shouldCancelDataSourceTasksAndStartupTasksOnDisable() {
+        given(server.getScheduler()).willReturn(scheduler);
+        DataSourceProvider provider = mock(DataSourceProvider.class);
+        OnStartupTasks startupTasks = mock(OnStartupTasks.class);
+        Injector injector = mock(Injector.class);
+        lenient().when(injector.getIfAvailable(DataSourceProvider.class)).thenReturn(provider);
+        lenient().when(injector.getIfAvailable(OnStartupTasks.class)).thenReturn(startupTasks);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "injector", injector);
+        DataSource dataSource = mock(DataSource.class);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "database", dataSource);
+
+        authMe.onDisable();
+
+        // The tracked startup task is cancelled before the data source is drained and closed.
+        InOrder order = inOrder(provider, dataSource);
+        order.verify(provider).cancelPendingTasks();
+        order.verify(dataSource).closeConnection();
+        verify(startupTasks).close();
     }
 
     @Test
