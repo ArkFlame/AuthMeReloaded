@@ -19,6 +19,7 @@ import java.util.List;
 public class FoliaPlatformAdapter extends AbstractPaperPlatformAdapter {
 
     private final SchedulerProvider scheduler = SchedulerProviders.folia();
+    private final FoliaTaskScheduler taskScheduler = new FoliaTaskScheduler();
 
     @Override
     public boolean isOwnedByCurrentThread(Entity entity) {
@@ -37,18 +38,18 @@ public class FoliaPlatformAdapter extends AbstractPaperPlatformAdapter {
 
     @Override
     public void runOnEntityThread(AuthMe plugin, Entity entity, Runnable task) {
-        FoliaTaskScheduler.runOnEntityThread(plugin, entity, task);
+        taskScheduler.runOnEntityThread(plugin, entity, task);
     }
 
     @Override
     public CancellableTask runDelayedOnEntityThread(AuthMe plugin, Entity entity, Runnable task, long delay) {
-        return FoliaTaskScheduler.runDelayedOnEntityThread(plugin, entity, task, delay);
+        return taskScheduler.runDelayedOnEntityThread(plugin, entity, task, delay);
     }
 
     @Override
     public CancellableTask runAtFixedRateOnEntityThread(AuthMe plugin, Entity entity, Runnable task,
                                                         long delay, long period) {
-        return FoliaTaskScheduler.runAtFixedRateOnEntityThread(plugin, entity, task, delay, period);
+        return taskScheduler.runAtFixedRateOnEntityThread(plugin, entity, task, delay, period);
     }
 
     @Override
