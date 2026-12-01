@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 /**
  * Shared storage for short-lived, per-player state awaiting an external confirmation
@@ -16,9 +17,15 @@ final class ExpiringPendingCache<V> {
 
     private final ConcurrentHashMap<String, ExpiringValue<V>> entries = new ConcurrentHashMap<>();
     private final long ttlMillis;
+    private final LongSupplier clock;
 
     ExpiringPendingCache(long ttlMillis) {
+        this(ttlMillis, System::currentTimeMillis);
+    }
+
+    ExpiringPendingCache(long ttlMillis, LongSupplier clock) {
         this.ttlMillis = ttlMillis;
+        this.clock = clock;
     }
 
     /**
@@ -28,7 +35,7 @@ final class ExpiringPendingCache<V> {
      * @param value the value to cache
      */
     void put(String name, V value) {
-        entries.put(key(name), new ExpiringValue<>(value, System.currentTimeMillis() + ttlMillis));
+        entries.put(key(name), new ExpiringValue<>(value, clock.getAsLong() + ttlMillis));
     }
 
     /**
@@ -44,7 +51,7 @@ final class ExpiringPendingCache<V> {
         if (value == null) {
             return null;
         }
-        if (System.currentTimeMillis() <= value.expiresAt) {
+        if (clock.getAsLong() <= value.expiresAt) {
             return value.value;
         }
         entries.remove(key, value);
@@ -60,7 +67,7 @@ final class ExpiringPendingCache<V> {
      */
     V remove(String name) {
         ExpiringValue<V> value = entries.remove(key(name));
-        return value == null || System.currentTimeMillis() > value.expiresAt ? null : value.value;
+        return value == null || clock.getAsLong() > value.expiresAt ? null : value.value;
     }
 
     /**
@@ -69,7 +76,7 @@ final class ExpiringPendingCache<V> {
      * @return the lowercase names of evicted entries
      */
     Collection<String> evictExpired() {
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         Collection<String> evicted = new ArrayList<>();
         entries.entrySet().removeIf(
             entry -> now > entry.getValue().expiresAt && evicted.add(entry.getKey()));

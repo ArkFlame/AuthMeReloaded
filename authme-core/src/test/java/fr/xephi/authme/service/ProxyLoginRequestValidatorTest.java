@@ -19,6 +19,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -92,6 +93,22 @@ class ProxyLoginRequestValidatorTest {
             verify(messages).send(player, MessageKey.PREMIUM_PENDING_FAIL);
             verify(premiumService, never()).finalizePendingPremium(player, forwardedUuid);
         }
+    }
+
+    @Test
+    void shouldRejectForgedUuidEvenWhenItMatchesStoredValue() {
+        UUID forged = UUID.nameUUIDFromBytes("Bobby".getBytes(StandardCharsets.UTF_8));
+        given(player.getName()).willReturn("Bobby");
+
+        assertFalse(validator.validate(player, forged));
+        verify(bungeeSender).sendPremiumUnset("Bobby");
+        verify(premiumService, never()).finalizePendingPremium(player, forged);
+    }
+
+    @Test
+    void shouldRejectPlayerWithoutName() {
+        assertFalse(validator.validate(player, UUID.randomUUID()));
+        verifyNoInteractions(playerCache, dataSource, pendingPremiumCache, premiumService, bungeeSender);
     }
 
     @Test

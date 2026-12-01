@@ -94,6 +94,17 @@ class EmailRecoveryDialogServiceTest {
     }
 
     @Test
+    void shouldNotOfferDialogToPlayerWhoQuitDuringMailSend() {
+        Player player = givenRecoveryRequest(true);
+        given(player.isOnline()).willReturn(false);
+
+        service.requestRecovery(player, EMAIL);
+
+        verify(passwordRecoveryService).createAndSendRecoveryCode(player, EMAIL);
+        verifyNoInteractions(dialogAdapter);
+    }
+
+    @Test
     void shouldSendNewPasswordWhenCodesAreDisabled() {
         // given
         Player player = givenRecoveryRequest(false);
@@ -225,6 +236,7 @@ class EmailRecoveryDialogServiceTest {
 
     private Player givenRecoveryRequest(boolean recoveryCodeNeeded) {
         Player player = mockPlayer();
+        lenient().when(player.isOnline()).thenReturn(true);
         given(emailService.hasAllInformation()).willReturn(true);
         given(playerCache.isAuthenticated(NAME)).willReturn(false);
         given(validationService.validateEmail(EMAIL)).willReturn(true);

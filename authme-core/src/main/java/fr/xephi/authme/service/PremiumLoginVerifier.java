@@ -36,6 +36,7 @@ public class PremiumLoginVerifier {
     private static final long VERIFIED_TTL_MS = 60_000L;
     private static final long PENDING_TTL_MS = 30_000L;
     private static final long SWEEP_INTERVAL_MS = 1_000L;
+    private static final long VERIFIED_SWEEP_INTERVAL_MS = 1_000L;
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(PremiumLoginVerifier.class);
 
@@ -47,6 +48,7 @@ public class PremiumLoginVerifier {
     /** Keyed by connection address (ip:port). */
     private final ConcurrentHashMap<String, PendingVerification> pending = new ConcurrentHashMap<>();
     private volatile long lastSweepMillis;
+    private volatile long lastVerifiedSweepMillis;
     /** Keyed by lowercase username; entries expire after {@link #VERIFIED_TTL_MS}. */
     private final ExpiringPendingCache<UUID> verified = new ExpiringPendingCache<>(VERIFIED_TTL_MS);
 
@@ -173,8 +175,13 @@ public class PremiumLoginVerifier {
      * Retrieved later by {@link #getVerifiedUuid} during the join flow.
      */
     public void storeVerified(String username, UUID mojangUuid) {
-        // Entries of players who never rejoin would otherwise stay forever; the cache only holds ~60 s of joins.
-        verified.evictExpired();
+        // Entries of players who never rejoin would otherwise stay forever, but a handshake flood
+        // must not turn every store into a full scan.
+        long now = System.currentTimeMillis();
+        if (now - lastVerifiedSweepMillis >= VERIFIED_SWEEP_INTERVAL_MS) {
+            lastVerifiedSweepMillis = now;
+            verified.evictExpired();
+        }
         verified.put(username, mojangUuid);
     }
 
