@@ -17,7 +17,6 @@
 
     <properties>
         <module.java.version>21</module.java.version>
-        <spigot.api.version>1.21.11-R0.2-SNAPSHOT</spigot.api.version>
         <!-- Lowest supported API: a plugin may not declare a newer api-version than the server -->
         <plugin.api-version>1.16</plugin.api-version>
         <module.classifier>Spigot</module.classifier>
@@ -54,7 +53,7 @@
         <dependency>
             <groupId>javax.inject</groupId>
             <artifactId>javax.inject</artifactId>
-            <version>1</version>
+            <version>${dependencies.javax-inject.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
@@ -89,7 +88,7 @@
         <dependency>
             <groupId>net.md-5</groupId>
             <artifactId>bungeecord-dialog</artifactId>
-            <version>1.21-R0.4</version>
+            <version>${dependencies.bungeecord-dialog.version}</version>
             <scope>provided</scope>
         </dependency>
     </dependencies>
