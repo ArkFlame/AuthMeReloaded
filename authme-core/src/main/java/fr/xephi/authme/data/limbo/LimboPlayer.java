@@ -42,7 +42,8 @@ public class LimboPlayer {
                        float flySpeed) {
         this.loc = loc;
         this.operator = operator;
-        this.groups = new ArrayList<>(groups); // prevent bug #2413
+        // Copy and freeze: callers must not be able to alter the limbo snapshot (bug #2413).
+        this.groups = Collections.unmodifiableList(new ArrayList<>(groups));
         this.canFly = fly;
         this.walkSpeed = walkSpeed;
         this.flySpeed = flySpeed;
@@ -158,7 +159,7 @@ public class LimboPlayer {
                 pearlMap.put(pearl.getUuid(), pearl);
             }
         }
-        this.enderPearls = pearlMap.isEmpty() ? Collections.emptyMap() : pearlMap;
+        this.enderPearls = pearlMap.isEmpty() ? Collections.emptyMap() : Collections.unmodifiableMap(pearlMap);
     }
 
     public UUID getVehicleUuid() {

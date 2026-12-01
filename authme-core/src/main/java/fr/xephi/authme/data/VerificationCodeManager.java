@@ -181,7 +181,13 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
     }
 
     public void unverify(String name) {
-        verifiedPlayers.remove(normalize(name));
+        String key = normalize(name);
+        // A logout must not leave a usable code or a pending generation behind: the player may
+        // rejoin with the same name within the expiration window.
+        verifiedPlayers.remove(key);
+        pendingCodeGenerations.remove(key);
+        verificationCodes.remove(key);
+        failedAttempts.remove(key);
     }
 
     @Override

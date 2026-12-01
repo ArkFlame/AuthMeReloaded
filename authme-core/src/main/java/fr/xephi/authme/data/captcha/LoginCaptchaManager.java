@@ -66,9 +66,9 @@ public class LoginCaptchaManager implements CaptchaManager, SettingsDependent, H
      * @param name the player's name
      */
     public void resetLoginFailureCount(String name) {
-        if (isEnabled) {
-            playerCounts.remove(CaptchaCodeStorage.normalize(name));
-        }
+        // Clear unconditionally: a successful login must also drop counts accrued before the
+        // captcha was temporarily disabled, or re-enabling it would demand a stale captcha.
+        playerCounts.remove(CaptchaCodeStorage.normalize(name));
     }
 
     @Override

@@ -123,6 +123,25 @@ class LoginCaptchaManagerTest {
     }
 
     @Test
+    void shouldClearCountWhenCaptchaWasDisabledAtLoginTime() {
+        // given
+        String player = "plaYer";
+        Settings settings = mockSettings(2, 3);
+        LoginCaptchaManager manager = new LoginCaptchaManager(settings);
+        manager.increaseLoginFailureCount(player);
+        manager.increaseLoginFailureCount(player);
+        assertThat(manager.isCaptchaRequired(player), equalTo(true));
+        given(settings.getProperty(SecuritySettings.ENABLE_LOGIN_FAILURE_CAPTCHA)).willReturn(false);
+        manager.reload(settings);
+        // when
+        manager.resetLoginFailureCount(player);
+        given(settings.getProperty(SecuritySettings.ENABLE_LOGIN_FAILURE_CAPTCHA)).willReturn(true);
+        manager.reload(settings);
+        // then
+        assertThat(manager.isCaptchaRequired(player), equalTo(false));
+        assertHasCount(manager, player, 0);
+    }
+    @Test
     void shouldNotIncreaseCountForDisabledCaptcha() {
         // given
         String player = "someone_";
