@@ -25,11 +25,11 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static fr.xephi.authme.listener.TestPlayerUtils.mockInline;
 
 /**
  * Test for {@link DoubleLoginFixListener}.
@@ -50,8 +50,8 @@ class DoubleLoginFixListenerTest {
     void shouldNotKickAnyoneWhenFeatureIsDisabled() {
         given(commonService.getProperty(SecuritySettings.ANTI_GHOST_PLAYERS)).willReturn(false);
 
-        withBukkitServer(mock(Server.class, withSettings().mockMaker(MockMakers.INLINE)),
-            () -> listener.onDuplicateNameJoin(mock(PlayerJoinEvent.class, withSettings().mockMaker(MockMakers.INLINE))));
+        withBukkitServer(mockInline(Server.class),
+            () -> listener.onDuplicateNameJoin(mockInline(PlayerJoinEvent.class)));
 
         verify(commonService).getProperty(SecuritySettings.ANTI_GHOST_PLAYERS);
         verify(commonService, never()).retrieveSingleMessage(any(), any(MessageKey.class));
@@ -70,7 +70,7 @@ class DoubleLoginFixListenerTest {
         }).given(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(duplicate), any(Runnable.class));
 
         withBukkitServer(serverWithPlayers(first, duplicate),
-            () -> listener.onDuplicateNameJoin(mock(PlayerJoinEvent.class, withSettings().mockMaker(MockMakers.INLINE))));
+            () -> listener.onDuplicateNameJoin(mockInline(PlayerJoinEvent.class)));
 
         verify(first, never()).kickPlayer("Doubled login");
         verify(duplicate).kickPlayer("Doubled login");
@@ -83,7 +83,7 @@ class DoubleLoginFixListenerTest {
         Player second = mockPlayerWithName("Bob");
 
         withBukkitServer(serverWithPlayers(first, second),
-            () -> listener.onDuplicateNameJoin(mock(PlayerJoinEvent.class, withSettings().mockMaker(MockMakers.INLINE))));
+            () -> listener.onDuplicateNameJoin(mockInline(PlayerJoinEvent.class)));
 
         verify(first, never()).kickPlayer(anyString());
         verify(second, never()).kickPlayer(anyString());
@@ -98,7 +98,7 @@ class DoubleLoginFixListenerTest {
     }
 
     private static Server serverWithPlayers(Player... players) {
-        Server server = mock(Server.class, withSettings().mockMaker(MockMakers.INLINE));
+        Server server = mockInline(Server.class);
         doReturn(Arrays.asList(players)).when(server).getOnlinePlayers();
         return server;
     }
