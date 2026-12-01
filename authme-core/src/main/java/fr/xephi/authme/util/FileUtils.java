@@ -8,6 +8,10 @@ import fr.xephi.authme.output.ConsoleLoggerFactory;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -97,14 +101,33 @@ public final class FileUtils {
         if (!directory.isDirectory()) {
             return;
         }
-        File[] files = directory.listFiles();
-        if (files == null) {
-            return;
-        }
-        for (File target : files) {
-            // purgeDirectory is a no-op for non-directories, so no separate isDirectory() check is needed
-            purgeDirectory(target);
-            delete(target);
+        Path root = directory.toPath();
+        try {
+            // Without FOLLOW_LINKS a symbolic link is visited as a file: its link is removed,
+            // but nothing outside the data root can be reached or deleted.
+            java.nio.file.Files.walkFileTree(root, new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                    delete(file.toFile());
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult postVisitDirectory(Path dir, IOException failure) {
+                    if (!dir.equals(root)) {
+                        delete(dir.toFile());
+                    }
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path file, IOException failure) {
+                    logger.warning("Could not read '" + file + "' while purging directory");
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            logger.logException("Could not purge directory '" + directory + "'", e);
         }
     }
 
