@@ -105,4 +105,11 @@ final class ProxyTestFixtures {
         field.setAccessible(true);
         return (T) field.get(bridge);
     }
+
+    /** Installs a deterministic collaborator into a private bridge field. */
+    static void setField(Object bridge, String fieldName, Object value) throws Exception {
+        Field field = bridge.getClass().getDeclaredField(fieldName);
+        field.setAccessible(true);
+        field.set(bridge, value);
+    }
 }

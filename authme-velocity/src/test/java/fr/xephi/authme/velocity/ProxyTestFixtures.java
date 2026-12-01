@@ -135,6 +135,13 @@ final class ProxyTestFixtures {
         return (T) field.get(bridge);
     }
 
+    /** Installs a deterministic collaborator into a private bridge field. */
+    static void setField(Object bridge, String fieldName, Object value) throws Exception {
+        Field field = bridge.getClass().getDeclaredField(fieldName);
+        field.setAccessible(true);
+        field.set(bridge, value);
+    }
+
     /**
      * Deterministic retry scheduler: tasks are collected instead of being run by a real executor,
      * so tests can assert that a cancelled retry is a no-op without a fixed timeout.

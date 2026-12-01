@@ -29,7 +29,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -38,6 +40,7 @@ import org.slf4j.Logger;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -52,7 +55,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -156,6 +161,36 @@ class VelocityProxyBridgeTest {
         scheduler.runAll();
         assertEquals(1, scheduler.tasks.size(), "shutdown must not reschedule a handshake retry");
         verify(authServer, times(1)).sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
+    }
+
+    @Test
+    void shouldFlushPremiumNamesBeforeRetrySchedulerShutdown() throws Exception {
+        try (MockedConstruction<PremiumNames> constructed = mockConstruction(PremiumNames.class)) {
+            VelocityProxyBridge bridge = newBridge();
+            PremiumNames premiumNames = constructed.constructed().get(0);
+            ScheduledExecutorService retryScheduler = mock(ScheduledExecutorService.class);
+            ProxyTestFixtures.setField(bridge, "retryScheduler", retryScheduler);
+
+            bridge.shutdown();
+
+            InOrder order = inOrder(premiumNames, retryScheduler);
+            order.verify(premiumNames).shutdown();
+            order.verify(retryScheduler).shutdownNow();
+            verify(premiumNames, times(1)).shutdown();
+        }
+    }
+
+    @Test
+    void shouldFlushPremiumNamesOnceAcrossRepeatedShutdown() throws Exception {
+        try (MockedConstruction<PremiumNames> constructed = mockConstruction(PremiumNames.class)) {
+            VelocityProxyBridge bridge = newBridge();
+            PremiumNames premiumNames = constructed.constructed().get(0);
+
+            bridge.shutdown();
+            bridge.shutdown();
+
+            verify(premiumNames, times(1)).shutdown();
+        }
     }
 
     @Test
