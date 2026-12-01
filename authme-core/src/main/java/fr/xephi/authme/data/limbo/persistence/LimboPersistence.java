@@ -54,6 +54,8 @@ public class LimboPersistence implements SettingsDependent {
     private final Object writeLock = new Object();
     private final Map<Player, PendingWrite> pendingWrites = new ConcurrentHashMap<>();
     private final Set<Player> writeScheduled = ConcurrentHashMap.newKeySet();
+    /** Invalidates write tasks queued before a reload so they cannot touch the new handler's state. */
+    private volatile long writeGeneration;
     private final ThreadPoolExecutor writer = createWriter();
     private volatile boolean shuttingDown;
     private volatile Thread shutdownHook;
@@ -144,9 +146,12 @@ public class LimboPersistence implements SettingsDependent {
             writeToDisk(new PendingWrite(player, limbo));
             return;
         }
-        pendingWrites.put(player, new PendingWrite(player, limbo));
-        if (writeScheduled.add(player)) {
-            execute(() -> writePending(player));
+        synchronized (writeLock) {
+            pendingWrites.put(player, new PendingWrite(player, limbo));
+            if (writeScheduled.add(player)) {
+                long generation = writeGeneration;
+                execute(() -> writePending(player, generation));
+            }
         }
     }
 
@@ -245,7 +250,9 @@ public class LimboPersistence implements SettingsDependent {
             cache.clear();
         }
         synchronized (writeLock) {
+            writeGeneration++;
             pendingWrites.clear();
+            writeScheduled.clear();
         }
         handler = handlerFactory.newInstance(persistenceType.getImplementationClass());
     }
@@ -259,10 +266,14 @@ public class LimboPersistence implements SettingsDependent {
         }
     }
 
-    private void writePending(Player player) {
-        writeScheduled.remove(player);
+    private void writePending(Player player, long generation) {
         PendingWrite write;
         synchronized (writeLock) {
+            if (generation != writeGeneration) {
+                // Reload dropped this task's snapshot; leave the current generation's state untouched.
+                return;
+            }
+            writeScheduled.remove(player);
             write = pendingWrites.remove(player);
         }
         if (write != null) {
