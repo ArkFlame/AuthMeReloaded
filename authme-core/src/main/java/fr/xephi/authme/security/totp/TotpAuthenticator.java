@@ -11,9 +11,6 @@ import fr.xephi.authme.settings.properties.PluginSettings;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
@@ -117,19 +114,20 @@ public class TotpAuthenticator implements HasCleanup {
         return totpCode != null && authenticator.authorize(totpKey, totpCode);
     }
 
+    /**
+     * Generates a new TOTP secret and returns it together with the {@code otpauth://} URI for the
+     * authenticator app. The URI is returned as-is and never sent to a third party: the secret must
+     * stay on the server, so there is no remote QR rendering.
+     *
+     * @param player the player to generate the key for
+     * @return the new key and its local {@code otpauth://} URI
+     */
     public TotpGenerationResult generateTotpKey(Player player) {
         GoogleAuthenticatorKey credentials = authenticator.createCredentials();
         // The otpauth label is "issuer:account", so the issuer must not contain a colon
         String issuer = settings.getProperty(PluginSettings.SERVER_NAME).replace(':', '-');
         String otpAuthUrl = OtpAuthUrlBuilder.buildTotpUrl(issuer, player.getName(), credentials);
-        try {
-            return new TotpGenerationResult(credentials.getKey(),
-                "https://api.qrserver.com/v1/create-qr-code/?data="
-                    + URLEncoder.encode(otpAuthUrl, StandardCharsets.UTF_8.name())
-                    + "&size=200x200&ecc=M&margin=10");
-        } catch (UnsupportedEncodingException e) {
-            throw new IllegalStateException("UTF-8 encoding not supported", e);
-        }
+        return new TotpGenerationResult(credentials.getKey(), otpAuthUrl);
     }
 
     @Override
@@ -251,6 +249,12 @@ public class TotpAuthenticator implements HasCleanup {
         }
     }
 
+    /**
+     * Result of TOTP key generation.
+     *
+     * <p>{@link #getAuthenticatorQrCodeUrl()} keeps its historical name for compatibility but now
+     * returns the local {@code otpauth://} URI instead of a link to a remote QR rendering service.
+     */
     public static final class TotpGenerationResult {
         private final String totpKey;
         private final String authenticatorQrCodeUrl;

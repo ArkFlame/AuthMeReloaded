@@ -6,6 +6,7 @@ import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.process.register.RegistrationType;
 import fr.xephi.authme.settings.properties.AuthMeSettingsRetriever;
+import fr.xephi.authme.settings.properties.HooksSettings;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.SecuritySettings;
@@ -163,6 +164,17 @@ class SettingsValidatorTest {
         // then
         verify(logger).warning(argThat((String message) -> message.contains("CONFIGURATION ERROR")
             && message.contains("settings.sessions.timeout") && message.contains("-5")));
+    }
+
+    @Test
+    void shouldRejectBcryptCostAboveCap() throws IOException {
+        File overCap = writeConfig("ExternalBoardOptions:\n  bCryptLog2Round: 18\n");
+        List<String> errors = SettingsValidator.validate(new YamlFileResource(overCap).createReader());
+        assertThat(errors, hasItem(containsString("'" + HooksSettings.BCRYPT_LOG2_ROUND.getPath()
+            + "': must be between 4 and 17")));
+
+        File atCap = writeConfig("ExternalBoardOptions:\n  bCryptLog2Round: 17\n");
+        assertThat(SettingsValidator.validate(new YamlFileResource(atCap).createReader()), equalTo(List.of()));
     }
 
     private File writeConfig(String content) throws IOException {

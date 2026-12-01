@@ -17,6 +17,9 @@ public class BCryptHasher {
     /** Number of characters of the salt in its radix64-encoded form. */
     public static final int SALT_LENGTH_ENCODED = 22;
 
+    /** Highest accepted log2 cost. Cost 17 is ~65k rounds; anything above is too slow for a login thread. */
+    public static final int MAX_COST = 17;
+
     private final String version;
     private final int costFactor;
 
@@ -50,7 +53,12 @@ public class BCryptHasher {
         if (password == null || password.isEmpty() || !isValidBcryptHash(hash) || !hasValidCost(hash)) {
             return false;
         }
-        return OpenBSDBCrypt.checkPassword(hash, password.toCharArray());
+        try {
+            return OpenBSDBCrypt.checkPassword(hash, password.toCharArray());
+        } catch (IllegalArgumentException e) {
+            // A length/prefix-valid but non-BCrypt-base64 salt makes bcprov throw; treat as non-matching.
+            return false;
+        }
     }
 
     /**
@@ -59,7 +67,7 @@ public class BCryptHasher {
      * keep the server busy for an unbounded time.
      *
      * @param hash a hash already checked by {@link #isValidBcryptHash(String)}
-     * @return true if the version is supported and the cost is within the documented 4-31 range
+     * @return true if the version is supported and the cost is within the accepted 4-17 range
      */
     private static boolean hasValidCost(String hash) {
         // Layout: $2a$08$<22 salt chars><31 hash chars>; version is at index 2, cost at indexes 4-5.
@@ -76,7 +84,7 @@ public class BCryptHasher {
             return false;
         }
         int cost = (tens - '0') * 10 + (ones - '0');
-        return cost >= 4 && cost <= 31;
+        return cost >= 4 && cost <= MAX_COST;
     }
 
     /**
