@@ -10,7 +10,7 @@ import java.util.logging.Logger;
  * on every subsequent check. A missing or unreadable configuration degrades to "disabled"
  * and is reported exactly once instead of logging on every login.
  */
-class VelocityForwardingAccess {
+public final class VelocityForwardingAccess {
 
     private static final String CONFIG_CLASS = "io.papermc.paper.configuration.GlobalConfiguration";
     private static final Logger LOGGER = Logger.getLogger(VelocityForwardingAccess.class.getName());
@@ -21,6 +21,7 @@ class VelocityForwardingAccess {
     private final ClassLoader loader;
     private final String className;
     private volatile Handles handles;
+    private volatile boolean failureReported;
 
     VelocityForwardingAccess(ClassLoader loader) {
         this(loader, CONFIG_CLASS);
@@ -36,9 +37,15 @@ class VelocityForwardingAccess {
         return INSTANCE.check();
     }
 
+    /** Forgets the probe so a plugin reload resolves the possibly swapped configuration again. */
+    public static void reset() {
+        INSTANCE.resetCachedHandles();
+    }
+
     /**
-     * Reads the current flag through cached handles. Failures are cached too, so a server without
-     * the Paper configuration class does not pay for a failed probe on every login.
+     * Reads the current flag through cached handles. A failed probe is not cached: the next check
+     * retries, so a configuration that becomes readable after startup is picked up. The failure is
+     * still reported only once per probe streak to keep the log quiet.
      */
     boolean check() {
         Handles current = handles;
@@ -47,15 +54,30 @@ class VelocityForwardingAccess {
                 current = handles;
                 if (current == null) {
                     current = resolve();
-                    handles = current;
                     if (current.failure != null) {
-                        LOGGER.log(Level.WARNING, "Could not read Paper Velocity forwarding settings; "
-                            + "assuming proxy forwarding is disabled", current.failure);
+                        reportFailureOnce(current.failure);
+                        return false;
                     }
+                    handles = current;
                 }
             }
         }
         return current.read();
+    }
+
+    void resetCachedHandles() {
+        synchronized (this) {
+            handles = null;
+            failureReported = false;
+        }
+    }
+
+    private void reportFailureOnce(Throwable failure) {
+        if (!failureReported) {
+            failureReported = true;
+            LOGGER.log(Level.WARNING, "Could not read Paper Velocity forwarding settings; "
+                + "assuming proxy forwarding is disabled", failure);
+        }
     }
 
     /** Resolves the class, its singleton and the fields forming the forwarding flag once. */

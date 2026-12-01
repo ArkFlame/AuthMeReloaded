@@ -7,6 +7,7 @@ import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.AbstractPaperPlatformAdapter;
 import fr.xephi.authme.platform.TeleportAdapter;
+import fr.xephi.authme.platform.VelocityForwardingAccess;
 import fr.xephi.authme.service.PreJoinDialogService;
 import fr.xephi.authme.service.bungeecord.BungeeReceiver;
 import fr.xephi.authme.settings.Settings;
@@ -111,6 +112,7 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
             // Disable/reload may swap ViaVersion's classloader; drop its cached reflective handles
             // so a later probe re-resolves them instead of reusing detached Methods.
             ViaVersionSupport.reset();
+            VelocityForwardingAccess.reset();
             shutdown();
         }
     }

@@ -15,7 +15,14 @@ public class PendingConnectionRegistry {
 
     public boolean tryClaim(String name, PlayerConnection connection, long ttlMillis) {
         String connectionKey = connectionKey(connection);
-        long expiresAt = System.currentTimeMillis() + ttlMillis;
+        long now = System.currentTimeMillis();
+        // Drop timed-out claims so a connection that never closed cannot retain its PlayerConnection.
+        claims.forEach((ignored, claim) -> {
+            if (claim.isExpired(now)) {
+                claims.remove(ignored, claim);
+            }
+        });
+        long expiresAt = now + ttlMillis;
         Claim claim = claims.compute(normalize(name), (ignored, existing) -> {
             if (existing == null || existing.isStale() || existing.connectionKey.equals(connectionKey)) {
                 return new Claim(connectionKey, connection, expiresAt);
@@ -23,6 +30,11 @@ public class PendingConnectionRegistry {
             return existing;
         });
         return claim.connectionKey.equals(connectionKey);
+    }
+
+    /** Number of retained claims; used to verify that expired claims are pruned. */
+    int claimCount() {
+        return claims.size();
     }
 
     public boolean holdsClaim(String name, PlayerConnection connection) {
@@ -66,7 +78,11 @@ public class PendingConnectionRegistry {
         }
 
         boolean isStale() {
-            return !connection.isConnected() || System.currentTimeMillis() > expiresAt;
+            return !connection.isConnected() || isExpired(System.currentTimeMillis());
+        }
+
+        boolean isExpired(long now) {
+            return now > expiresAt;
         }
     }
 }

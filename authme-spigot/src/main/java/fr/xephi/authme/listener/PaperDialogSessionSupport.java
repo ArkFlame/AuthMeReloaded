@@ -38,6 +38,19 @@ final class PaperDialogSessionSupport {
         completeIfPresent(pendingResponses.get(sessionId), kickMessage);
     }
 
+    /**
+     * Atomically takes the pending response: only the first caller of a double-submitted dialog
+     * receives a non-null future and owns the work behind it.
+     */
+    static CompletableFuture<String> claimResponse(
+        ConcurrentMap<Long, CompletableFuture<String>> pendingResponses, long sessionId) {
+        return pendingResponses.remove(sessionId);
+    }
+
+    static void complete(CompletableFuture<String> response, String kickMessage) {
+        completeIfPresent(response, kickMessage);
+    }
+
     private static void completeIfPresent(CompletableFuture<String> response, String value) {
         if (response != null) {
             response.complete(value);

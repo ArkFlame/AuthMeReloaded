@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,6 +64,7 @@ class PreJoinLoginProcessorTest {
         given(loginCaptchaManager.isCaptchaRequired("bobby")).willReturn(false);
 
         ConcurrentMap<Long, CompletableFuture<String>> pending = new ConcurrentHashMap<>();
+        pending.put(1L, new CompletableFuture<>());
         PreJoinLoginProcessor processor = new PreJoinLoginProcessor(messages, loginCaptchaManager, tempbanManager,
             dataSource, passwordSecurity, bukkitService, preJoinDialogService, dialogWindowService,
             commonService, pending);
@@ -71,5 +73,27 @@ class PreJoinLoginProcessorTest {
 
         verify(tempbanManager, never()).shouldTempban(anyString());
         verify(bukkitService).runTaskAsynchronously(any(Runnable.class));
+    }
+
+    @Test
+    void doubleClickStartsOnlyOneLogin() {
+        PlayerConfigurationConnection connection = mock(PlayerConfigurationConnection.class);
+        given(connection.getClientAddress())
+            .willReturn(InetSocketAddress.createUnresolved("unresolved.invalid", 25565));
+        DialogResponseView view = mock(DialogResponseView.class);
+        given(view.getText("password")).willReturn("secret");
+        given(loginCaptchaManager.isCaptchaRequired("bobby")).willReturn(false);
+
+        ConcurrentMap<Long, CompletableFuture<String>> pending = new ConcurrentHashMap<>();
+        pending.put(1L, new CompletableFuture<>());
+        PreJoinLoginProcessor processor = new PreJoinLoginProcessor(messages, loginCaptchaManager, tempbanManager,
+            dataSource, passwordSecurity, bukkitService, preJoinDialogService, dialogWindowService,
+            commonService, pending);
+
+        processor.processLogin(1L, connection, "Bobby", view);
+        processor.processLogin(1L, connection, "Bobby", view);
+
+        verify(bukkitService, times(1)).runTaskAsynchronously(any(Runnable.class));
+        verify(dataSource, never()).getAuth(anyString());
     }
 }

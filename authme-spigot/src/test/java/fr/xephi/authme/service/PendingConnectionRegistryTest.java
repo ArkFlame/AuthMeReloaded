@@ -104,6 +104,26 @@ public class PendingConnectionRegistryTest {
     }
 
     @Test
+    public void shouldPruneExpiredClaimWhenAnotherNameIsClaimed() {
+        registry.tryClaim("Bobby", newConnection(50_000), -1L);
+        assertThat(registry.claimCount(), is(1));
+
+        registry.tryClaim("Alice", newConnection(50_001), TTL);
+
+        assertThat(registry.claimCount(), is(1));
+    }
+
+    @Test
+    public void shouldKeepActiveClaimsWhenPruning() {
+        registry.tryClaim("Bobby", newConnection(50_000), TTL);
+        registry.tryClaim("Alice", newConnection(50_001), TTL);
+
+        registry.tryClaim("Carol", newConnection(50_002), TTL);
+
+        assertThat(registry.claimCount(), is(3));
+    }
+
+    @Test
     public void shouldReleaseClaim() {
         PlayerConnection connection = claim("Bobby", 50_000, TTL);
 

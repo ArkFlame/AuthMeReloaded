@@ -58,9 +58,14 @@ final class PreJoinLoginProcessor {
 
     void processLogin(long sessionId, PlayerConfigurationConnection connection, String playerName,
                       DialogResponseView dialogResponseView) {
+        // A double click submits twice: only the first click claims the response and runs the login.
+        CompletableFuture<String> response = PaperDialogSessionSupport.claimResponse(pendingResponses, sessionId);
+        if (response == null || response.isDone()) {
+            return;
+        }
         String password = dialogResponseView == null ? null : dialogResponseView.getText("password");
         if (password == null || password.isBlank()) {
-            PaperDialogSessionSupport.completeResponse(pendingResponses, sessionId,
+            PaperDialogSessionSupport.complete(response,
                 messages.retrieveSingle(playerName, MessageKey.LOGIN_TIMEOUT_ERROR));
             return;
         }
@@ -70,14 +75,14 @@ final class PreJoinLoginProcessor {
         InetAddress address = clientAddress == null ? null : clientAddress.getAddress();
         String ip = address == null ? null : address.getHostAddress();
         if (loginCaptchaManager.isCaptchaRequired(normalizedName) || (ip != null && tempbanManager.shouldTempban(ip))) {
-            PaperDialogSessionSupport.completeResponse(pendingResponses, sessionId, null);
+            PaperDialogSessionSupport.complete(response, null);
             return;
         }
 
         bukkitService.runTaskAsynchronously(() -> {
             PlayerAuth auth = dataSource.getAuth(normalizedName);
             if (auth == null) {
-                PaperDialogSessionSupport.completeResponse(pendingResponses, sessionId,
+                PaperDialogSessionSupport.complete(response,
                     messages.retrieveSingle(playerName, MessageKey.UNKNOWN_USER));
                 return;
             }
@@ -95,7 +100,7 @@ final class PreJoinLoginProcessor {
                 }
                 preJoinDialogService.storePendingLoginPassword(sessionId, password);
             }
-            PaperDialogSessionSupport.completeResponse(pendingResponses, sessionId, passwordValid ? null
+            PaperDialogSessionSupport.complete(response, passwordValid ? null
                 : messages.retrieveSingle(playerName, MessageKey.WRONG_PASSWORD));
         });
     }

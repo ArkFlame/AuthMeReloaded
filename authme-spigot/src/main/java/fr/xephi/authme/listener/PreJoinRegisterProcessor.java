@@ -8,6 +8,7 @@ import fr.xephi.authme.platform.DialogWindowSpec;
 import fr.xephi.authme.platform.PaperDialogHelper;
 import fr.xephi.authme.process.register.RegisterSecondaryArgument;
 import fr.xephi.authme.process.register.RegistrationType;
+import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.DialogWindowService;
 import fr.xephi.authme.service.PreJoinDialogService;
@@ -36,12 +37,14 @@ final class PreJoinRegisterProcessor {
     private final RegistrationCaptchaManager registrationCaptchaManager;
     private final PreJoinDialogService preJoinDialogService;
     private final DialogWindowService dialogWindowService;
+    private final BukkitService bukkitService;
     private final ConcurrentMap<Long, CompletableFuture<String>> pendingResponses;
 
     PreJoinRegisterProcessor(CommonService commonService, Messages messages, DataSource dataSource,
                              ValidationService validationService,
                              RegistrationCaptchaManager registrationCaptchaManager,
                              PreJoinDialogService preJoinDialogService, DialogWindowService dialogWindowService,
+                             BukkitService bukkitService,
                              ConcurrentMap<Long, CompletableFuture<String>> pendingResponses) {
         this.commonService = commonService;
         this.messages = messages;
@@ -50,6 +53,7 @@ final class PreJoinRegisterProcessor {
         this.registrationCaptchaManager = registrationCaptchaManager;
         this.preJoinDialogService = preJoinDialogService;
         this.dialogWindowService = dialogWindowService;
+        this.bukkitService = bukkitService;
         this.pendingResponses = pendingResponses;
     }
 
@@ -72,10 +76,16 @@ final class PreJoinRegisterProcessor {
             return;
         }
 
-        if (exceedsRegistrationLimit(connection, playerName, sessionId)) {
-            return;
+        Runnable storeRegistration = () -> storeValidatedRegistration(connection, sessionId, playerName,
+            registrationType, secondArg, dialogResponseView);
+        if (!exceedsRegistrationLimit(connection, playerName, sessionId, storeRegistration)) {
+            storeRegistration.run();
         }
+    }
 
+    private void storeValidatedRegistration(PlayerConfigurationConnection connection, long sessionId,
+                                            String playerName, RegistrationType registrationType,
+                                            RegisterSecondaryArgument secondArg, DialogResponseView dialogResponseView) {
         if (registrationType == RegistrationType.EMAIL) {
             storeEmailRegistration(connection, sessionId, playerName, registrationType, secondArg, dialogResponseView);
         } else {
@@ -83,8 +93,13 @@ final class PreJoinRegisterProcessor {
         }
     }
 
+    /**
+     * Runs the per-IP account query off the configuration thread. Returns {@code true} when the
+     * query was dispatched asynchronously; the continuation then either reports the limit or stores
+     * the registration once the count is known.
+     */
     private boolean exceedsRegistrationLimit(PlayerConfigurationConnection connection, String playerName,
-                                             long sessionId) {
+                                             long sessionId, Runnable onAllowed) {
         InetSocketAddress clientAddress = connection.getClientAddress();
         InetAddress address = clientAddress == null ? null : clientAddress.getAddress();
         if (address == null) {
@@ -95,14 +110,17 @@ final class PreJoinRegisterProcessor {
         if (maxRegPerIp <= 0 || InternetProtocolUtils.isLoopbackAddress(ip)) {
             return false;
         }
-        List<String> otherAccounts = dataSource.getAllAuthsByIp(ip);
-        if (otherAccounts.size() < maxRegPerIp) {
-            return false;
-        }
-        PaperDialogSessionSupport.completeResponse(pendingResponses, sessionId,
-            messages.retrieveSingle(playerName, MessageKey.MAX_REGISTER_EXCEEDED,
-                Integer.toString(maxRegPerIp), Integer.toString(otherAccounts.size()),
-                String.join(", ", otherAccounts)));
+        bukkitService.runTaskAsynchronously(() -> {
+            List<String> otherAccounts = dataSource.getAllAuthsByIp(ip);
+            if (otherAccounts.size() < maxRegPerIp) {
+                onAllowed.run();
+                return;
+            }
+            PaperDialogSessionSupport.completeResponse(pendingResponses, sessionId,
+                messages.retrieveSingle(playerName, MessageKey.MAX_REGISTER_EXCEEDED,
+                    Integer.toString(maxRegPerIp), Integer.toString(otherAccounts.size()),
+                    String.join(", ", otherAccounts)));
+        });
         return true;
     }
 
