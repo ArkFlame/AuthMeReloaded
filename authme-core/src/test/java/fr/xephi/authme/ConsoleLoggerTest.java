@@ -123,6 +123,22 @@ class ConsoleLoggerTest {
     }
 
     @Test
+    void shouldDefaultToInfoWhenLogLevelIsMissing() {
+        // given - a settings mock without the log level property
+        Settings settings = mock(Settings.class);
+
+        // when
+        consoleLogger.initializeSettings(settings);
+
+        // then - the default INFO level applies: debug is filtered and info is logged without an NPE
+        assertThat(consoleLogger.getLogLevel(), equalTo(LogLevel.INFO));
+        consoleLogger.debug("Hidden debug message");
+        consoleLogger.info("Visible info message");
+        verify(logger).info("Visible info message");
+        verifyNoMoreInteractions(logger);
+    }
+
+    @Test
     void shouldLogStackTraceToFile() throws IOException {
         // given
         Settings settings = mock(Settings.class);

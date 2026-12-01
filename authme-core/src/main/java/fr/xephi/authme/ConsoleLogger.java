@@ -85,7 +85,8 @@ public final class ConsoleLogger {
      * @param settings the settings to read from
      */
     public void initializeSettings(Settings settings) {
-        this.logLevel = settings.getProperty(PluginSettings.LOG_LEVEL);
+        LogLevel level = settings.getProperty(PluginSettings.LOG_LEVEL);
+        this.logLevel = level != null ? level : LogLevel.INFO;
     }
 
     public LogLevel getLogLevel() {

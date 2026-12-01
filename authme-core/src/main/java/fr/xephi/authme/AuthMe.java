@@ -99,8 +99,7 @@ public class AuthMe extends JavaPlugin {
     private final AtomicBoolean disabling = new AtomicBoolean();
     private final AtomicBoolean reloading = new AtomicBoolean();
 
-    @VisibleForTesting
-    long shutdownDrainWaitMillis = SHUTDOWN_DRAIN_WAIT_MILLIS;
+    private final long shutdownDrainWaitMillis = SHUTDOWN_DRAIN_WAIT_MILLIS;
 
     /**
      * Required by Bukkit: the plugin class loader instantiates the main class through a public no-args constructor.

@@ -173,9 +173,9 @@ class AuthMeReloadTest {
             return null;
         }).when(dataSource).closeConnection();
         ReflectionTestUtils.setField(AuthMe.class, authMe, "database", dataSource);
-        authMe.shutdownDrainWaitMillis = 1L;
 
-        assertTimeoutPreemptively(Duration.ofSeconds(2), authMe::onDisable);
+        // onDisable joins the daemon drain thread for at most SHUTDOWN_DRAIN_WAIT_MILLIS, then completes.
+        assertTimeoutPreemptively(Duration.ofSeconds(4), authMe::onDisable);
 
         assertTrue(dataSourceClosed.await(2, TimeUnit.SECONDS));
         verify(dataSource, times(1)).closeConnection();

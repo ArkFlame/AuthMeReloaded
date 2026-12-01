@@ -62,7 +62,6 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.clearInvocations;
@@ -134,7 +133,6 @@ class AuthMeInitializationTest {
         injector.register(AuthMe.class, authMe);
         injector.register(Settings.class, settings);
         injector.register(DataSource.class, mock(DataSource.class));
-        injector.register(PlayerCache.class, mock(PlayerCache.class));
         injector.register(BukkitService.class, mock(BukkitService.class));
         // PlayerCache has a package-private constructor, so the injector cannot instantiate it here.
         injector.register(PlayerCache.class, mock(PlayerCache.class));
@@ -199,12 +197,11 @@ class AuthMeInitializationTest {
         PlatformAdapter platformAdapter = mock(PlatformAdapter.class, withSettings().lenient());
 
         // when - invoke private initialize(PlatformAdapter) - verify DI registration of BukkitCompatibilityAdapter
-        // Initialization is expected to abort after DI registration on missing settings/DB; invokeMethod wraps the
-        // failure in an IllegalStateException. Stub getListeners leniently to avoid an unnecessary stubbing check.
+        // Initialization completes normally with the test configuration; stub getListeners leniently to avoid an
+        // unnecessary stubbing check.
         given(platformAdapter.getListeners()).willReturn(EventRegistrationAdapter.getCommonListeners());
         java.lang.reflect.Method init = ReflectionTestUtils.getMethod(AuthMe.class, "initialize", PlatformAdapter.class);
-        assertThrows(IllegalStateException.class,
-            () -> ReflectionTestUtils.invokeMethod(init, authMe, platformAdapter));
+        ReflectionTestUtils.invokeMethod(init, authMe, platformAdapter);
 
         // then - injector must have been created and contain BukkitCompatibilityAdapter
         Injector injector = ReflectionTestUtils.getFieldValue(AuthMe.class, authMe, "injector");
