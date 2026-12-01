@@ -83,11 +83,26 @@ class EventConstructorNullCheckTest {
     }
 
     @Test
-    void toleratesNullPreJoinFields() {
-        PreJoinDialogEvent event = new PreJoinDialogEvent(null, null, null, null, true, true);
-        assertNull(event.getPlayerName());
-        assertNull(event.getDialogType());
+    void toleratesNullPreJoinOptionalFields() {
+        PreJoinDialogEvent event = new PreJoinDialogEvent(
+            "Player", null, null, PreJoinDialogEvent.DialogType.LOGIN, true, true);
+        assertThat(event.getPlayerName(), equalTo("Player"));
+        assertThat(event.getDialogType(), equalTo(PreJoinDialogEvent.DialogType.LOGIN));
         assertNull(event.getPlayerId());
         assertNull(event.getAddress());
+    }
+
+    @Test
+    void rejectsNullPreJoinName() {
+        NullPointerException exception = assertThrows(NullPointerException.class,
+            () -> new PreJoinDialogEvent(null, null, null, PreJoinDialogEvent.DialogType.LOGIN, true, true));
+        assertThat(exception.getMessage(), equalTo("playerName"));
+    }
+
+    @Test
+    void rejectsNullPreJoinDialogType() {
+        NullPointerException exception = assertThrows(NullPointerException.class,
+            () -> new PreJoinDialogEvent("Player", null, null, null, true, true));
+        assertThat(exception.getMessage(), equalTo("dialogType"));
     }
 }
