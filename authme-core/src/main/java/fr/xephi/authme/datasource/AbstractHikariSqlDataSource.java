@@ -169,18 +169,21 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
         }
 
         try (Connection con = getConnection()) {
-            if (updateOtherUsernamesSql != null) {
-                try (PreparedStatement pst = con.prepareStatement(updateOtherUsernamesSql)) {
-                    int index = 1;
-                    for (String ignored : columnOthers) {
-                        pst.setString(index++, auth.getRealName());
+            // One commit for the integration writes instead of one per statement, and no half-updated
+            // forum identity if the second write fails.
+            SqlDataSourceUtils.runInTransaction(con, () -> {
+                if (updateOtherUsernamesSql != null) {
+                    try (PreparedStatement pst = con.prepareStatement(updateOtherUsernamesSql)) {
+                        int index = 1;
+                        for (String ignored : columnOthers) {
+                            pst.setString(index++, auth.getRealName());
+                        }
+                        pst.setString(index, auth.getNickname());
+                        pst.executeUpdate();
                     }
-                    pst.setString(index, auth.getNickname());
-                    pst.executeUpdate();
                 }
-            }
-
-            sqlExtension.saveAuth(auth, con);
+                sqlExtension.saveAuth(auth, con);
+            });
             return true;
         } catch (SQLException ex) {
             logSqlException(ex);

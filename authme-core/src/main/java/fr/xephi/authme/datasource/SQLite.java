@@ -100,57 +100,68 @@ public class SQLite extends AbstractSqlDataSource {
      * @throws SQLException when an SQL error occurs while initializing the database
      */
     @VisibleForTesting
-    @SuppressWarnings("checkstyle:CyclomaticComplexity")
     protected void setup() throws SQLException {
+        // SQLite supports transactional DDL, so a failed setup leaves the previous schema intact.
         try (Statement st = con.createStatement()) {
-            // Note: cannot add unique fields later on in SQLite, so we add it on initialization
-            st.executeUpdate("CREATE TABLE IF NOT EXISTS " + tableName + " ("
-                + col.ID + " INTEGER AUTO_INCREMENT, "
-                + col.NAME + " VARCHAR(255) NOT NULL UNIQUE, "
-                + "CONSTRAINT table_const_prim PRIMARY KEY (" + col.ID + "));");
-
-            DatabaseMetaData md = con.getMetaData();
-
-            addColumnIfAbsent(md, st, col.REAL_NAME, "VARCHAR(255) NOT NULL DEFAULT 'Player';");
-            addColumnIfAbsent(md, st, col.PASSWORD, "VARCHAR(255) NOT NULL DEFAULT '';");
-
-            if (!col.SALT.isEmpty()) {
-                addColumnIfAbsent(md, st, col.SALT, "VARCHAR(255);");
-            }
-
-            addColumnIfAbsent(md, st, col.LAST_IP, "VARCHAR(40);");
-            addColumnIfAbsent(md, st, col.LAST_LOGIN, "TIMESTAMP;");
-            addColumnIfAbsent(md, st, col.REGISTRATION_IP, "VARCHAR(40);");
-
-            // Create the registration date column and set existing entries to the current timestamp
-            // to avoid issues with purging, where entries with 0 / NULL might get purged on startup
-            if (isColumnMissing(md, col.REGISTRATION_DATE)) {
-                addColumn(st, col.REGISTRATION_DATE, "TIMESTAMP NOT NULL DEFAULT '0';");
-                // Use the timestamp from Java to avoid timezone issues in case JVM and database are out of sync
-                long currentTimestamp = System.currentTimeMillis();
-                int updatedRows = st.executeUpdate(String.format(Locale.ROOT, "UPDATE %s SET %s = %d;",
-                    tableName, col.REGISTRATION_DATE, currentTimestamp));
-                logger.info("Created column '" + col.REGISTRATION_DATE + "' and set the current timestamp, "
-                    + currentTimestamp + ", to all " + updatedRows + " rows");
-            }
-
-            if (isColumnMissing(md, col.LASTLOC_X)) {
-                addColumn(st, col.LASTLOC_X, "DOUBLE NOT NULL DEFAULT '0.0';");
-                addColumn(st, col.LASTLOC_Y, "DOUBLE NOT NULL DEFAULT '0.0';");
-                addColumn(st, col.LASTLOC_Z, "DOUBLE NOT NULL DEFAULT '0.0';");
-            }
-
-            addColumnIfAbsent(md, st, col.LASTLOC_WORLD, "VARCHAR(255) NOT NULL DEFAULT 'world';");
-            addColumnIfAbsent(md, st, col.LASTLOC_YAW, "FLOAT;");
-            addColumnIfAbsent(md, st, col.LASTLOC_PITCH, "FLOAT;");
-            addColumnIfAbsent(md, st, col.EMAIL, "VARCHAR(255);");
-            addColumnIfAbsent(md, st, col.IS_LOGGED, "INT NOT NULL DEFAULT '0';");
-            addColumnIfAbsent(md, st, col.HAS_SESSION, "INT NOT NULL DEFAULT '0';");
-            addColumnIfAbsent(md, st, col.TOTP_KEY, "VARCHAR(32);");
-
-            addUuidColumnsIfAbsent(md, st);
+            SqlDataSourceUtils.runInTransaction(con, () -> createOrUpdateSchema(st));
         }
         logger.info("SQLite Setup finished");
+    }
+
+    @SuppressWarnings("checkstyle:CyclomaticComplexity")
+    private void createOrUpdateSchema(Statement st) throws SQLException {
+        // Note: cannot add unique fields later on in SQLite, so we add it on initialization
+        st.executeUpdate("CREATE TABLE IF NOT EXISTS " + tableName + " ("
+            + col.ID + " INTEGER AUTO_INCREMENT, "
+            + col.NAME + " VARCHAR(255) NOT NULL UNIQUE, "
+            + "CONSTRAINT table_const_prim PRIMARY KEY (" + col.ID + "));");
+
+        DatabaseMetaData md = con.getMetaData();
+
+        addColumnIfAbsent(md, st, col.REAL_NAME, "VARCHAR(255) NOT NULL DEFAULT 'Player';");
+        addColumnIfAbsent(md, st, col.PASSWORD, "VARCHAR(255) NOT NULL DEFAULT '';");
+
+        if (!col.SALT.isEmpty()) {
+            addColumnIfAbsent(md, st, col.SALT, "VARCHAR(255);");
+        }
+
+        addColumnIfAbsent(md, st, col.LAST_IP, "VARCHAR(40);");
+        addColumnIfAbsent(md, st, col.LAST_LOGIN, "TIMESTAMP;");
+        addColumnIfAbsent(md, st, col.REGISTRATION_IP, "VARCHAR(40);");
+
+        // Create the registration date column and set existing entries to the current timestamp
+        // to avoid issues with purging, where entries with 0 / NULL might get purged on startup
+        if (isColumnMissing(md, col.REGISTRATION_DATE)) {
+            addColumn(st, col.REGISTRATION_DATE, "TIMESTAMP NOT NULL DEFAULT '0';");
+            // Use the timestamp from Java to avoid timezone issues in case JVM and database are out of sync
+            long currentTimestamp = System.currentTimeMillis();
+            int updatedRows = st.executeUpdate(String.format(Locale.ROOT, "UPDATE %s SET %s = %d;",
+                tableName, col.REGISTRATION_DATE, currentTimestamp));
+            logger.info("Created column '" + col.REGISTRATION_DATE + "' and set the current timestamp, "
+                + currentTimestamp + ", to all " + updatedRows + " rows");
+        }
+
+        if (isColumnMissing(md, col.LASTLOC_X)) {
+            addColumn(st, col.LASTLOC_X, "DOUBLE NOT NULL DEFAULT '0.0';");
+            addColumn(st, col.LASTLOC_Y, "DOUBLE NOT NULL DEFAULT '0.0';");
+            addColumn(st, col.LASTLOC_Z, "DOUBLE NOT NULL DEFAULT '0.0';");
+        }
+
+        addColumnIfAbsent(md, st, col.LASTLOC_WORLD, "VARCHAR(255) NOT NULL DEFAULT 'world';");
+        addColumnIfAbsent(md, st, col.LASTLOC_YAW, "FLOAT;");
+        addColumnIfAbsent(md, st, col.LASTLOC_PITCH, "FLOAT;");
+        addColumnIfAbsent(md, st, col.EMAIL, "VARCHAR(255);");
+        addColumnIfAbsent(md, st, col.IS_LOGGED, "INT NOT NULL DEFAULT '0';");
+        addColumnIfAbsent(md, st, col.HAS_SESSION, "INT NOT NULL DEFAULT '0';");
+        addColumnIfAbsent(md, st, col.TOTP_KEY, "VARCHAR(32);");
+
+        addUuidColumnsIfAbsent(md, st);
+        ensureIndexes(md, st, null, logger);
+
+        // SQLite auth lookups use LOWER(name)=LOWER(?), which cannot use the UNIQUE index on the raw column.
+        // CREATE INDEX IF NOT EXISTS keeps this expression index idempotent on every startup.
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_" + tableName + "_" + col.NAME + "_lower ON "
+            + tableName + " (LOWER(" + col.NAME + "))");
     }
 
     /**

@@ -9,6 +9,7 @@ import fr.xephi.authme.util.FileUtils;
 
 import java.io.File;
 import java.io.IOException;
+import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -95,7 +96,8 @@ class SqLiteMigrater {
         String baseColumns = col.ID + ", " + col.NAME + ", " + col.REAL_NAME + ", " + col.PASSWORD;
         String locationColumns = col.LASTLOC_X + ", " + col.LASTLOC_Y + ", " + col.LASTLOC_Z + ", "
             + col.LASTLOC_WORLD + ", " + col.LASTLOC_PITCH + ", " + col.LASTLOC_YAW;
-        try (Statement st = sqLite.currentConnection().createStatement()) {
+        Connection con = sqLite.currentConnection();
+        try (Statement st = con.createStatement()) {
             String copySql = "INSERT INTO " + tableName + " (" + baseColumns + ", " + col.LAST_IP + ", "
                 + col.LAST_LOGIN + ", " + col.REGISTRATION_IP + ", " + col.REGISTRATION_DATE + ", " + locationColumns
                 + ", " + col.EMAIL + ", " + col.IS_LOGGED + ") SELECT " + baseColumns + ", CASE WHEN " + col.LAST_IP
@@ -103,10 +105,15 @@ class SqLiteMigrater {
                 + col.LAST_LOGIN + ", " + col.REGISTRATION_IP + ", " + col.REGISTRATION_DATE + ", " + locationColumns
                 + ", CASE WHEN " + col.EMAIL + " = 'your@email.com' THEN NULL ELSE " + col.EMAIL + " END, "
                 + col.IS_LOGGED + " FROM " + tempTable + ";";
-            int insertedEntries = st.executeUpdate(copySql);
-            logger.info("Copied over " + insertedEntries + " from the old table to the new one");
-
-            st.execute("DROP TABLE " + tempTable + ";");
+            SqlDataSourceUtils.runInTransaction(con, () -> {
+                int insertedEntries = st.executeUpdate(copySql);
+                logger.info("Copied over " + insertedEntries + " from the old table to the new one");
+                st.execute("DROP TABLE " + tempTable + ";");
+            });
+        } catch (SQLException e) {
+            logger.logException("Failed to migrate SQLite rows from " + tempTable + " to " + tableName
+                + "; the backup is available in the backups folder", e);
+            throw e;
         }
     }
 }

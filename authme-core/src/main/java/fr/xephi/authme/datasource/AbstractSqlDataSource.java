@@ -244,43 +244,15 @@ public abstract class AbstractSqlDataSource implements DataSource {
      */
     protected void deleteRecords(Connection con, String sql, Collection<String> names) throws SQLException {
         if (names.isEmpty()) return;
-        boolean manageTransaction = con.getAutoCommit();
-        if (manageTransaction) {
-            con.setAutoCommit(false);
-        }
-        boolean restoreAutoCommit = false;
-        try (PreparedStatement pst = con.prepareStatement(sql)) {
-            for (String name : names) {
-                pst.setString(1, name.toLowerCase(Locale.ROOT));
-                pst.addBatch();
-            }
-            pst.executeBatch();
-            if (manageTransaction) {
-                con.commit();
-            }
-            restoreAutoCommit = manageTransaction;
-        } catch (SQLException e) {
-            if (manageTransaction) {
-                try {
-                    con.rollback();
-                    restoreAutoCommit = true;
-                } catch (SQLException rollbackFailure) {
-                    e.addSuppressed(rollbackFailure);
-                    // The transaction state is unknown: discarding the connection prevents a later
-                    // setAutoCommit(true) from committing a partially applied batch.
-                    try {
-                        con.close();
-                    } catch (SQLException closeFailure) {
-                        e.addSuppressed(closeFailure);
-                    }
+        SqlDataSourceUtils.runInTransaction(con, () -> {
+            try (PreparedStatement pst = con.prepareStatement(sql)) {
+                for (String name : names) {
+                    pst.setString(1, name.toLowerCase(Locale.ROOT));
+                    pst.addBatch();
                 }
+                pst.executeBatch();
             }
-            throw e;
-        } finally {
-            if (restoreAutoCommit) {
-                con.setAutoCommit(true);
-            }
-        }
+        });
     }
 
     /** Reads the real names of logged-in players with an empty email address. */
@@ -309,18 +281,32 @@ public abstract class AbstractSqlDataSource implements DataSource {
     }
 
     /**
-     * Indexes the last IP column unless an index already covers it. Lookups by this column run on the login
-     * path, and without an index each of them scans the whole table. A failure only produces a warning.
+     * Creates single-column indexes for the columns used in the queries of this data source, unless an index
+     * already covers them. The check keeps startup idempotent for existing databases. An index failure is
+     * reported but does not abort the remaining setup: every index is independent of the others.
+     *
+     * @param md the database metadata used to detect existing indexes
+     * @param st the statement to create the indexes with
+     * @param catalog the catalog to inspect, or null for the default one
+     * @param logger logger for creation and failure messages
      */
-    protected void indexLastIpIfAbsent(DatabaseMetaData md, Statement st, String catalog, String column,
-            ConsoleLogger logger) {
-        try {
-            if (!SqlDataSourceUtils.isColumnIndexed(md, catalog, tableName, column)) {
-                st.executeUpdate("CREATE INDEX idx_" + tableName + "_" + column + " ON " + tableName + " (" + column + ")");
+    protected void ensureIndexes(DatabaseMetaData md, Statement st, String catalog, ConsoleLogger logger) {
+        String[] columns = {col.LAST_IP, col.LAST_LOGIN, col.EMAIL, col.IS_LOGGED, col.PREMIUM_UUID};
+        for (String column : columns) {
+            if (column == null || column.isEmpty()) {
+                continue;
             }
-        } catch (SQLException e) {
-            logger.warning("Could not index the last IP column, per-login IP lookups will scan the table: "
-                + e.getMessage());
+            try {
+                if (SqlDataSourceUtils.isColumnIndexed(md, catalog, tableName, column)) {
+                    continue;
+                }
+                String indexName = "idx_" + tableName + "_" + column;
+                st.executeUpdate("CREATE INDEX " + indexName + " ON " + tableName + " (" + column + ")");
+                logger.info("Created index " + indexName + " on column " + column);
+            } catch (SQLException e) {
+                logger.warning("Could not index column '" + column + "' of " + tableName
+                    + "; queries on it will scan the table: " + e.getMessage());
+            }
         }
     }
 

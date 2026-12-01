@@ -5,6 +5,7 @@ import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.util.UuidUtils;
 
+import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -27,6 +28,50 @@ public final class SqlDataSourceUtils {
      */
     public static void logSqlException(SQLException e) {
         logger.logException("Error during SQL operation:", e);
+    }
+
+    /**
+     * Runs a group of statements in one transaction, restoring the connection's original auto-commit mode.
+     * If the connection was already in a transaction the caller keeps ownership of it and no commit is issued.
+     * A failed rollback leaves the connection in an unknown state, so it is discarded instead of being
+     * returned to the pool with a possible partially applied change.
+     *
+     * @param con the connection to use
+     * @param action the statements to run
+     * @throws SQLException if a statement, commit or rollback fails
+     */
+    static void runInTransaction(Connection con, SqlAction action) throws SQLException {
+        boolean manageTransaction = con.getAutoCommit();
+        if (manageTransaction) {
+            con.setAutoCommit(false);
+        }
+        boolean restoreAutoCommit = false;
+        try {
+            action.run();
+            if (manageTransaction) {
+                con.commit();
+            }
+            restoreAutoCommit = manageTransaction;
+        } catch (SQLException e) {
+            if (manageTransaction) {
+                try {
+                    con.rollback();
+                    restoreAutoCommit = true;
+                } catch (SQLException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                    try {
+                        con.close();
+                    } catch (SQLException closeFailure) {
+                        e.addSuppressed(closeFailure);
+                    }
+                }
+            }
+            throw e;
+        } finally {
+            if (restoreAutoCommit) {
+                con.setAutoCommit(true);
+            }
+        }
     }
 
     /**
@@ -184,5 +229,12 @@ public final class SqlDataSourceUtils {
     private interface ColumnDataReader<T> {
 
         T read(ResultSet rs) throws SQLException;
+    }
+
+    /** A group of schema or statement operations that must succeed or fail together. */
+    @FunctionalInterface
+    interface SqlAction {
+
+        void run() throws SQLException;
     }
 }

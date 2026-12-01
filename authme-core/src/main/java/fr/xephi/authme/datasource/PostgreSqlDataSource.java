@@ -83,63 +83,66 @@ public class PostgreSqlDataSource extends AbstractHikariSqlDataSource {
      */
     private void checkTablesAndColumns() throws SQLException {
         try (Connection con = getConnection(); Statement st = con.createStatement()) {
-            // Create table with ID column if it doesn't exist
-            st.executeUpdate("CREATE TABLE IF NOT EXISTS " + tableName + " ("
-                + col.ID + " BIGSERIAL,"
-                + "PRIMARY KEY (" + col.ID + ")"
-                + ");");
-
-            DatabaseMetaData md = con.getMetaData();
-            addColumnIfAbsent(md, st, col.NAME, "VARCHAR(255) NOT NULL UNIQUE;");
-            addColumnIfAbsent(md, st, col.REAL_NAME, "VARCHAR(255) NOT NULL;");
-            addColumnIfAbsent(md, st, col.PASSWORD, "VARCHAR(255) NOT NULL;");
-
-            if (!col.SALT.isEmpty()) {
-                addColumnIfAbsent(md, st, col.SALT, "VARCHAR(255);");
-            }
-
-            if (isColumnMissing(md, col.LAST_IP)) {
-                addColumn(st, col.LAST_IP, "VARCHAR(40);");
-            } else {
-                MySqlMigrater.migrateLastIpColumn(st, md, tableName, col);
-            }
-
-            if (isColumnMissing(md, col.LAST_LOGIN)) {
-                addColumn(st, col.LAST_LOGIN, "BIGINT;");
-            } else {
-                MySqlMigrater.migrateLastLoginColumn(st, md, tableName, col);
-            }
-
-            if (isColumnMissing(md, col.REGISTRATION_DATE)) {
-                MySqlMigrater.addRegistrationDateColumn(st, tableName, col);
-            }
-
-            addColumnIfAbsent(md, st, col.REGISTRATION_IP, "VARCHAR(40);");
-
-            if (isColumnMissing(md, col.LASTLOC_X)) {
-                alterTable(st, "ADD COLUMN " + col.LASTLOC_X + " DOUBLE PRECISION NOT NULL DEFAULT '0.0' , ADD "
-                    + col.LASTLOC_Y + " DOUBLE PRECISION NOT NULL DEFAULT '0.0' , ADD "
-                    + col.LASTLOC_Z + " DOUBLE PRECISION NOT NULL DEFAULT '0.0';");
-            }
-
-            addColumnIfAbsent(md, st, col.LASTLOC_WORLD, "VARCHAR(255) NOT NULL DEFAULT 'world';");
-            addColumnIfAbsent(md, st, col.LASTLOC_YAW, "FLOAT;");
-            addColumnIfAbsent(md, st, col.LASTLOC_PITCH, "FLOAT;");
-            addColumnIfAbsent(md, st, col.EMAIL, "VARCHAR(255);");
-            addColumnIfAbsent(md, st, col.IS_LOGGED, "SMALLINT NOT NULL DEFAULT '0';");
-            addColumnIfAbsent(md, st, col.HAS_SESSION, "SMALLINT NOT NULL DEFAULT '0';");
-
-            if (isColumnMissing(md, col.TOTP_KEY)) {
-                addColumn(st, col.TOTP_KEY, "VARCHAR(32);");
-            } else if (SqlDataSourceUtils.getColumnSize(md, tableName, col.TOTP_KEY) != 32) {
-                alterTable(st, "ALTER COLUMN " + col.TOTP_KEY + " TYPE VARCHAR(32);");
-            }
-
-            addUuidColumnsIfAbsent(md, st);
-
-            indexLastIpIfAbsent(md, st, null, col.LAST_IP.toLowerCase(Locale.ROOT), logger);
+            SqlDataSourceUtils.runInTransaction(con, () -> createOrUpdateSchema(st, con));
         }
         logger.info("PostgreSQL setup finished");
+    }
+
+    private void createOrUpdateSchema(Statement st, Connection con) throws SQLException {
+        // Create table with ID column if it doesn't exist
+        st.executeUpdate("CREATE TABLE IF NOT EXISTS " + tableName + " ("
+            + col.ID + " BIGSERIAL,"
+            + "PRIMARY KEY (" + col.ID + ")"
+            + ");");
+
+        DatabaseMetaData md = con.getMetaData();
+        addColumnIfAbsent(md, st, col.NAME, "VARCHAR(255) NOT NULL UNIQUE;");
+        addColumnIfAbsent(md, st, col.REAL_NAME, "VARCHAR(255) NOT NULL;");
+        addColumnIfAbsent(md, st, col.PASSWORD, "VARCHAR(255) NOT NULL;");
+
+        if (!col.SALT.isEmpty()) {
+            addColumnIfAbsent(md, st, col.SALT, "VARCHAR(255);");
+        }
+
+        if (isColumnMissing(md, col.LAST_IP)) {
+            addColumn(st, col.LAST_IP, "VARCHAR(40);");
+        } else {
+            MySqlMigrater.migrateLastIpColumn(st, md, tableName, col);
+        }
+
+        if (isColumnMissing(md, col.LAST_LOGIN)) {
+            addColumn(st, col.LAST_LOGIN, "BIGINT;");
+        } else {
+            MySqlMigrater.migrateLastLoginColumn(st, md, tableName, col);
+        }
+
+        if (isColumnMissing(md, col.REGISTRATION_DATE)) {
+            MySqlMigrater.addRegistrationDateColumn(st, tableName, col);
+        }
+
+        addColumnIfAbsent(md, st, col.REGISTRATION_IP, "VARCHAR(40);");
+
+        if (isColumnMissing(md, col.LASTLOC_X)) {
+            alterTable(st, "ADD COLUMN " + col.LASTLOC_X + " DOUBLE PRECISION NOT NULL DEFAULT '0.0' , ADD "
+                + col.LASTLOC_Y + " DOUBLE PRECISION NOT NULL DEFAULT '0.0' , ADD "
+                + col.LASTLOC_Z + " DOUBLE PRECISION NOT NULL DEFAULT '0.0';");
+        }
+
+        addColumnIfAbsent(md, st, col.LASTLOC_WORLD, "VARCHAR(255) NOT NULL DEFAULT 'world';");
+        addColumnIfAbsent(md, st, col.LASTLOC_YAW, "FLOAT;");
+        addColumnIfAbsent(md, st, col.LASTLOC_PITCH, "FLOAT;");
+        addColumnIfAbsent(md, st, col.EMAIL, "VARCHAR(255);");
+        addColumnIfAbsent(md, st, col.IS_LOGGED, "SMALLINT NOT NULL DEFAULT '0';");
+        addColumnIfAbsent(md, st, col.HAS_SESSION, "SMALLINT NOT NULL DEFAULT '0';");
+
+        if (isColumnMissing(md, col.TOTP_KEY)) {
+            addColumn(st, col.TOTP_KEY, "VARCHAR(32);");
+        } else if (SqlDataSourceUtils.getColumnSize(md, tableName, col.TOTP_KEY) != 32) {
+            alterTable(st, "ALTER COLUMN " + col.TOTP_KEY + " TYPE VARCHAR(32);");
+        }
+
+        addUuidColumnsIfAbsent(md, st);
+        ensureIndexes(md, st, null, logger);
     }
 
     @Override
