@@ -33,7 +33,7 @@ public abstract class PremiumModeCommand extends PlayerCommand {
         return MessageKey.UNKNOWN_COMMAND;
     }
 
-    protected PremiumService getPremiumService() {
+    protected final PremiumService getPremiumService() {
         return premiumService;
     }
 }
