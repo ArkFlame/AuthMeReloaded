@@ -2,13 +2,13 @@ package fr.xephi.authme.datasource;
 
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
-import fr.xephi.authme.security.crypts.HashedPassword;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static fr.xephi.authme.TestHelper.auth;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.sameInstance;
@@ -54,13 +54,5 @@ class CacheDataSourceCloseTest {
         dataSource.closeConnection();
 
         verify(source, times(1)).closeConnection();
-    }
-
-    private static PlayerAuth auth(String name) {
-        return PlayerAuth.builder()
-            .name(name)
-            .realName(name)
-            .password(new HashedPassword("hash", "salt"))
-            .build();
     }
 }

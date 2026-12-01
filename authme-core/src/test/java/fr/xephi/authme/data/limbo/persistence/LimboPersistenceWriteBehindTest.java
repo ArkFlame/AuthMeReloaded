@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static fr.xephi.authme.data.limbo.persistence.PersistenceTestFixtures.mockPlayer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
@@ -75,12 +76,6 @@ class LimboPersistenceWriteBehindTest {
     @AfterEach
     void tearDown() {
         persistence.shutdown();
-    }
-
-    private static Player mockPlayer(UUID uuid) {
-        Player player = mock(Player.class);
-        given(player.getUniqueId()).willReturn(uuid);
-        return player;
     }
 
     @Test
