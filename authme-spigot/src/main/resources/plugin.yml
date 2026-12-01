@@ -16,24 +16,8 @@ softdepend:
     - Essentials
     - EssentialsSpawn
     - packetevents
-libraries:
-  - ch.jalu:injector:${dependencies.injector.version}
-  - net.ricecode:string-similarity:${dependencies.string-similarity.version}
-  - com.maxmind.geoip2:geoip2:${dependencies.geoip2.version}
-  - org.apache.commons:commons-email:${dependencies.commons-email.version}
-  - com.zaxxer:HikariCP:${dependencies.hikaricp.version}
-  - org.slf4j:slf4j-simple:${dependencies.slf4j.version}
-  - ch.jalu:datasourcecolumns:${dependencies.datasourcecolumns.version}
-  - com.mysql:mysql-connector-j:${dependencies.mysql-connector-j.version}
-  - org.mariadb.jdbc:mariadb-java-client:${dependencies.mariadb-java-client.version}
-  - org.postgresql:postgresql:${dependencies.postgresql.version}
-  - org.xerial:sqlite-jdbc:${dependencies.sqlite.version}
-  - org.bouncycastle:bcprov-jdk18on:${dependencies.bcprov.version}
-  - com.warrenstrange:googleauth:${dependencies.googleauth.version}
-  - ch.jalu:configme:${dependencies.configme.version}
-  - org.bstats:bstats-bukkit:${dependencies.bstats.version}
-  - net.kyori:adventure-text-minimessage:${dependencies.adventure.version}
-  - net.kyori:adventure-text-serializer-legacy:${dependencies.adventure.version}
+# No "libraries:" section: plain Spigot ignores that Paper-only key, so every runtime library is
+# shaded into this jar instead. Paper/Folia supply the Adventure API used by the Paper adapters.
 commands:
   authme:
     description: AuthMe op commands

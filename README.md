@@ -51,7 +51,7 @@ and Folia ship inside the `Spigot` jar.
 | `authme-core` | shaded into every server jar | Java 8, shared authentication logic |
 | `authme-tools` | build/converter tooling (no server jar) | Java 17 |
 | `authme-spigot-1.8` | `-Spigot-1.8.jar` | Spigot 1.8.8–1.15.2, Java 8, shaded libraries |
-| `authme-spigot` | `-Spigot.jar` | merged Spigot 1.16–1.21.x, Java 17+ (Java 21 enables dialogs) |
+| `authme-spigot` | `-Spigot.jar` | merged Spigot 1.16–1.21.x, Java 17+, shaded libraries (ConfigMe, HikariCP, JDBC drivers, …) |
 | `authme-bungee` | `-Bungee.jar` | BungeeCord/Waterfall, Java 21 |
 | `authme-velocity` | `-Velocity.jar` | Velocity 4.x (built against 4.3.1), Java 25 |
 
