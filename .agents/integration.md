@@ -6,12 +6,12 @@ Each entry: workstream, commit, merge result, verification command, result.
 
 - `master` at commit that introduces this file.
 - `mvn -o -DskipTests install` on JDK 25: authme-api/core/tools/spigot-1.8 build; authme-velocity
-  requires JDK 25 (available at `$HOME/.sdkman/candidates/java/zulu25-ca-amd64`).
+  requires JDK 25 (available at `/usr/lib/jvm/zulu25-ca-amd64`).
 - Full baseline test run: TBD (recorded before the first merge).
 
 ## Merges
 
-_None yet._
+Merged workstreams and their merge hashes are listed in [registry.md](registry.md).
 
 ## Baseline verification (before any merge)
 
@@ -50,5 +50,45 @@ Merged: 11, 06, 24, 26, 27, 36, 40, 42, 29 (audit), 33, 15, 25, 38, 39, 30 (revi
 - WS-25 tools: JDK 25 module test exit 0; default JDK 21 cannot read the pre-existing Java 25 Velocity class.
 - WS-30 review found two P2 defects: Hikari extension SQLException swallowed, and stale `cachedAuth` in async password change. Both assigned to WS-49 and WS-52.
 - WS-53 restores nullable public event constructors in `authme-api`; API 55 tests pass.
-- Pending: full core re-run after this batch (`integration-core5.log`), proxy module tests, and wave-3 worker results.
+- Post-batch-3 core run: 1873 tests, 0 failures, 0 errors, 58 skipped, BUILD SUCCESS (`integration-core5.log`).
 
+## Batch 4: wave-3 reliability, config, limbo and API fixes
+
+Merged in this order (merge hashes on `master`):
+53 `c88035142`, 47 `44570c7b7`, 52 `8fc84c5ff`, 49 `fc10261cb`, 44 `1abb15757`, 51 `7ac134912`,
+55 `a813f3f46`, 59 `09dceb46f`, 45 `919ef3d17`, 46 `3f16f6d98`, 48 `4212b1c5d`, 61 `6ff67c20b`.
+
+- One-line evidence: TOTP replay cache (47), stale-password cache fix (52) and datasource reliability (49)
+  merged cleanly; limbo persistence (46) kept the existing file format; event constructors accept null
+  again (53) without signature changes; deterministic init (51) and console buffering (44) stayed scoped.
+- An interim core run was red: 1921 tests, 2 errors in `SessionServicePendingPremiumTest` (null session
+  timeout property) in `integration-core6.log`; fixed by `21f21f58b` (`fix(service): tolerate absent
+  session settings in SessionService`) before the authoritative run below. No test was deleted.
+
+## Batch 5: final behavior, listeners, tests and command dispatch
+
+Merged in this order (merge hashes on `master`):
+50 `c21cddf6f`, 57 `5373373eb`, 58 `c95e5d5e3`, 60 `a6f5e4962`, 54 `c71ef3d89`, 56 `a2a038779`.
+
+- One-line evidence: bounded locale caches and safer fallbacks (57), listener CPU/allocation and event
+  edge cases (58), sleep-free/flake-free tests (60), leaner command lookup with non-fatal duplicate
+  labels (54), and bounded service caches (56); all merged without conflicts.
+- Authoritative core run after batch 5: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -pl authme-core`
+  → 1947 tests, 0 failures, 0 errors, 58 skipped, BUILD SUCCESS (`integration-core7.log`).
+- Proxy run complete: `mvn -o test -pl authme-bungee,authme-spigot,authme-velocity -am` → Bungee 53,
+  Velocity 71, Spigot 127 tests, all zero failures/errors, BUILD SUCCESS (`integration-proxy2.log`).
+- Full reactor after batch 5 at `master` `a2a038779`: `mvn -o test` on JDK 25 → all eight modules
+  SUCCESS; API 55, core 1963, Bungee 53, Velocity 71, Spigot 127 tests, 0 failures/errors,
+  58 skipped in core (`integration-full1.log`). This is the green reactor that earns `verified`.
+
+## Later merges (after the green reactor)
+
+These landed between 01:22 and 01:27 -0300, after `integration-full1.log` (01:19):
+76 `2aa21c750` (proxy HMAC), 64 `d141aa5b5` (Spigot platform), 75 `f58dbb765` (verification semantics),
+62 `5f9fc0b3a` (data auth cache), 66 `45ac44e4f` (AuthMe reload), 73 `4d54d8a08` (API deep pass).
+
+- Status `merged`, not `verified`: no post-merge reactor log exists at this snapshot
+  (`master` `4d54d8a08`). Tests for these six merges remain pending; do not claim them as run.
+- WS-63 and WS-77 still have unmerged branch commits with no reports; they are not in this log.
+
+Log files live under `/run/media/linsaftw/SDD/GitHub/ArkFlame/` (outside the worktrees).

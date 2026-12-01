@@ -20,6 +20,13 @@ own shaded Java 8 jar, Spigot/Paper/Folia share one two-pass `-Spigot.jar`, and 
 Velocity proxies stay separate because they target different APIs. See
 [ARCHITECTURE.md](ARCHITECTURE.md) for the adapter and scheduler design.
 
+The final refactor wave kept those boundaries while hardening the hot paths: configuration values are
+validated at load time while old keys keep working through migration (ws-02, ws-50); backups and the
+console log writer run off the server thread (ws-44); limbo state is persisted through serialized,
+atomic segment writes (ws-05, ws-46); TOTP replay codes are claimed from a bounded cache (ws-09,
+ws-47); and command registration/lookup is a dispatch table instead of repeated scanning (ws-54).
+The public events surface stayed compatible throughout (ws-53).
+
 ## Goal
 
 The remaster works toward a single Java 8 server jar that selects platform behavior through runtime
@@ -100,18 +107,23 @@ A worker writes only its own report under `.agents/reports/`.
 
 ## Lean changelog (highlights)
 
-- **Settings**: migration no longer re-adds deprecated keys or pollutes shared defaults; reload
-  snapshots (email messages, command replacers) publish atomically; enum and spawn lookups are parsed
-  once per reload (ws-02).
+- **Settings and config validation**: migration no longer re-adds deprecated keys or pollutes shared
+  defaults; reload snapshots (email messages, command replacers) publish atomically; enum and spawn
+  lookups are parsed once per reload; impossible values are rejected at load time while old keys keep
+  working (ws-02, ws-50).
 - **Data caches**: captcha and verification codes are single-use and serialized; tempban counting is
   one atomic map operation; limbo snapshots are frozen against caller mutation; expiring caches stay
   bounded and swept (ws-04, ws-32).
-- **Backup and console**: backups run off the server thread and the MySQL backup uses the configured
-  host and port; the console log writer and help flags publish safely across threads (ws-44).
-- **Limbo I/O**: segment writes are serialized and atomic, migrated files survive a failed write, and
-  disabled tasks are cancelled so concurrent setters cannot leak a running task (ws-05, ws-46).
-- **TOTP**: replay codes are bounded and claimed atomically, failed-attempt counting is atomic, and
-  key changes and admin database work run off the server thread (ws-09, ws-47).
+- **Backup and console async**: backups run off the server thread and the MySQL backup uses the
+  configured host and port; the console log writer is buffered and publishes safely across threads,
+  and help flags are volatile (ws-44).
+- **Limbo persistence**: segment writes are serialized and atomic, migrated files survive a failed
+  write, and disabled tasks are cancelled so concurrent setters cannot leak a running task (ws-05,
+  ws-46).
+- **TOTP replay cache**: replay codes are bounded and claimed atomically, failed-attempt counting is
+  atomic, and key changes and admin database work run off the server thread (ws-09, ws-47).
+- **Command dispatch**: command registration and lookup use one dispatch table instead of repeated
+  scans, duplicate labels are non-fatal, and lookups reuse a cached result (ws-10, ws-54).
 - **API compatibility**: 13 event constructors accept null again instead of throwing, restoring
   pre-validation behavior without changing any signature (ws-01, ws-53).
 
