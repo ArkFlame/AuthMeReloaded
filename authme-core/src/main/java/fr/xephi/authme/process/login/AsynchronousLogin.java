@@ -153,7 +153,6 @@ public class AsynchronousLogin implements AsynchronousProcess {
                 limboService.resetMessageTask(player, LimboMessageType.TOTP_CODE);
                 limbo.setState(LimboPlayerState.TOTP_REQUIRED);
                 showTotpDialogIfEnabled(player, lowerCaseName);
-                // TODO #1141: Check if we should check limbo state before processing password
             } else {
                 doPerformLogin(player, name, lowerCaseName, ip, auth, quiet);
             }
@@ -298,8 +297,6 @@ public class AsynchronousLogin implements AsynchronousProcess {
         auth.setLastLogin(System.currentTimeMillis());
         auth.setLastIp(ip);
         dataSource.updateSession(auth);
-
-        // TODO: send an update when a messaging service will be implemented (SESSION)
 
         // Successful login, so reset the captcha & temp ban count
         loginCaptchaManager.resetLoginFailureCount(lowerCaseName);

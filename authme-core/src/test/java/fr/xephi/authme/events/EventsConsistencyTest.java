@@ -12,7 +12,7 @@ import java.util.List;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Checks the consistency of the AuthMe event classes.
@@ -46,19 +46,16 @@ class EventsConsistencyTest {
      * is not instantiable (abstract class).
      */
     @Test
-    void shouldHaveStaticEventHandlerMethod() {
+    void shouldHaveStaticEventHandlerMethod() throws NoSuchMethodException {
         for (Class<?> clazz : classes) {
-            Method handlerListMethod = null;
-            try {
-                handlerListMethod = clazz.getMethod("getHandlerList");
-            } catch (NoSuchMethodException ignored) {
-            }
-            if (!clazz.isInterface() && !clazz.isEnum() && !Modifier.isAbstract(clazz.getModifiers())) {
+            boolean instantiable = !clazz.isInterface() && !clazz.isEnum() && !Modifier.isAbstract(clazz.getModifiers());
+            if (instantiable) {
+                Method handlerListMethod = clazz.getMethod("getHandlerList");
                 assertThat("Class " + clazz.getSimpleName() + " has static method getHandlerList()",
-                    handlerListMethod != null && Modifier.isStatic(handlerListMethod.getModifiers()), equalTo(true));
+                    Modifier.isStatic(handlerListMethod.getModifiers()), equalTo(true));
             } else {
-                assertThat("Non-instantiable class " + clazz.getSimpleName() + " does not have static getHandlerList()",
-                    handlerListMethod, nullValue());
+                assertThrows(NoSuchMethodException.class, () -> clazz.getMethod("getHandlerList"),
+                    "Non-instantiable class " + clazz.getSimpleName() + " must not have getHandlerList()");
             }
         }
     }

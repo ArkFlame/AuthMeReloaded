@@ -47,6 +47,5 @@ public class PurgeLastPositionCommand extends AbstractPlayerAuthCommand {
         auth.setQuitLocZ(0d);
         auth.setWorld("world");
         getDataSource().updateQuitLoc(auth);
-        // TODO: send an update when a messaging service will be implemented (QUITLOC)
     }
 }

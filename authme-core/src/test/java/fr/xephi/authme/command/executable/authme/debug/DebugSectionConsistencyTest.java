@@ -26,7 +26,6 @@ class DebugSectionConsistencyTest {
 
     @BeforeAll
     static void collectClasses() {
-        // TODO ljacqu 20171021: Improve ClassCollector (pass pkg by class, improve #getInstancesOfType's instantiation)
         ClassCollector classCollector = new ClassCollector(
             TestHelper.SOURCES_FOLDER, TestHelper.PROJECT_ROOT + "command/executable/authme/debug");
 

@@ -7,6 +7,7 @@ import ch.jalu.injector.InjectorBuilder;
 import com.google.common.io.Files;
 import fr.xephi.authme.api.v3.AuthMeApi;
 import fr.xephi.authme.command.CommandHandler;
+import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.initialization.DataFolder;
 import fr.xephi.authme.initialization.OnShutdownPlayerSaver;
@@ -59,6 +60,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
@@ -128,6 +130,7 @@ class AuthMeInitializationTest {
         injector.register(AuthMe.class, authMe);
         injector.register(Settings.class, settings);
         injector.register(DataSource.class, mock(DataSource.class));
+        injector.register(PlayerCache.class, mock(PlayerCache.class));
         injector.register(BukkitService.class, mock(BukkitService.class));
         PlatformAdapter platformAdapter = mock(PlatformAdapter.class);
         given(platformAdapter.getListeners()).willReturn(EventRegistrationAdapter.getCommonListeners());
@@ -190,15 +193,12 @@ class AuthMeInitializationTest {
         PlatformAdapter platformAdapter = mock(PlatformAdapter.class, withSettings().lenient());
 
         // when - invoke private initialize(PlatformAdapter) - verify DI registration of BukkitCompatibilityAdapter
-        // We only need to verify that initialize registers platformAdapter under all expected keys before it fails
-        // on missing settings/DB. Stub getListeners leniently so we don't trigger unnecessary stubbing check.
+        // Initialization is expected to abort after DI registration on missing settings/DB; invokeMethod wraps the
+        // failure in an IllegalStateException. Stub getListeners leniently to avoid an unnecessary stubbing check.
         given(platformAdapter.getListeners()).willReturn(EventRegistrationAdapter.getCommonListeners());
         java.lang.reflect.Method init = ReflectionTestUtils.getMethod(AuthMe.class, "initialize", PlatformAdapter.class);
-        try {
-            ReflectionTestUtils.invokeMethod(init, authMe, platformAdapter);
-        } catch (Exception e) {
-            // initialize will likely fail after DI registration (DB/settings); ignore as long as injector was created
-        }
+        assertThrows(IllegalStateException.class,
+            () -> ReflectionTestUtils.invokeMethod(init, authMe, platformAdapter));
 
         // then - injector must have been created and contain BukkitCompatibilityAdapter
         Injector injector = ReflectionTestUtils.getFieldValue(AuthMe.class, authMe, "injector");
