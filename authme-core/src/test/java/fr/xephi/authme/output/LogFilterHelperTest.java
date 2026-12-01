@@ -8,8 +8,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static fr.xephi.authme.output.LogFilterTestData.NORMAL_COMMAND;
+import static fr.xephi.authme.output.LogFilterTestData.SENSITIVE_COMMAND;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.equalTo;
 
 /**
  * Test for {@link LogFilterHelper}.
@@ -36,6 +39,15 @@ class LogFilterHelperTest {
             .toArray(String[]::new);
 
         assertThat(LogFilterHelper.COMMANDS_TO_SKIP, containsInAnyOrder(expectedEntries));
+    }
+
+    @Test
+    void shouldDetectSensitiveCommandsWithoutCaseSensitiveLowercasing() {
+        assertThat(LogFilterHelper.isSensitiveAuthMeCommand(
+            "User ISSUED SERVER COMMAND: /LOGIN secret"), equalTo(true));
+        assertThat(LogFilterHelper.isSensitiveAuthMeCommand(SENSITIVE_COMMAND), equalTo(true));
+        assertThat(LogFilterHelper.isSensitiveAuthMeCommand(NORMAL_COMMAND), equalTo(false));
+        assertThat(LogFilterHelper.isSensitiveAuthMeCommand(null), equalTo(false));
     }
 
     private static CommandDescription getCommand(String label) {

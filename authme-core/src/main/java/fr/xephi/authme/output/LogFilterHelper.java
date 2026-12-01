@@ -1,12 +1,9 @@
 package fr.xephi.authme.output;
 
 import com.google.common.annotations.VisibleForTesting;
-import fr.xephi.authme.util.StringUtils;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Service class for the log filters.
@@ -36,12 +33,21 @@ final class LogFilterHelper {
         // allocating a lowercased copy of the whole message first.
         return message != null
             && containsIgnoreCase(message, "issued server command:")
-            && StringUtils.containsAny(message.toLowerCase(Locale.ROOT), COMMANDS_TO_SKIP);
+            && containsAnyIgnoreCase(message, COMMANDS_TO_SKIP);
     }
 
     private static boolean containsIgnoreCase(String text, String search) {
         for (int i = text.length() - search.length(); i >= 0; --i) {
             if (text.regionMatches(true, i, search, 0, search.length())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsAnyIgnoreCase(String text, List<String> searches) {
+        for (String search : searches) {
+            if (containsIgnoreCase(text, search)) {
                 return true;
             }
         }
