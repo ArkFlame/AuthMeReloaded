@@ -53,6 +53,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 import static fr.xephi.authme.settings.properties.AuthMeSettingsRetriever.buildConfigurationData;
@@ -61,8 +63,10 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -132,6 +136,8 @@ class AuthMeInitializationTest {
         injector.register(DataSource.class, mock(DataSource.class));
         injector.register(PlayerCache.class, mock(PlayerCache.class));
         injector.register(BukkitService.class, mock(BukkitService.class));
+        // PlayerCache has a package-private constructor, so the injector cannot instantiate it here.
+        injector.register(PlayerCache.class, mock(PlayerCache.class));
         PlatformAdapter platformAdapter = mock(PlatformAdapter.class);
         given(platformAdapter.getListeners()).willReturn(EventRegistrationAdapter.getCommonListeners());
         injector.register(PlatformAdapter.class, platformAdapter);
@@ -258,11 +264,16 @@ class AuthMeInitializationTest {
     }
 
     @Test
-    void shouldCancelTasksSavePlayersAndReleaseStateOnDisable() {
+    void shouldCancelTasksSavePlayersAndReleaseStateOnDisable() throws InterruptedException {
         // given
         BukkitScheduler scheduler = mock(BukkitScheduler.class);
         given(server.getScheduler()).willReturn(scheduler);
         DataSource dataSource = mock(DataSource.class);
+        CountDownLatch dataSourceClosed = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            dataSourceClosed.countDown();
+            return null;
+        }).when(dataSource).closeConnection();
         BackupService backupService = mock(BackupService.class);
         OnShutdownPlayerSaver saver = mock(OnShutdownPlayerSaver.class);
         CancellableTask cleanupHandle = mock(CancellableTask.class);
@@ -279,6 +290,7 @@ class AuthMeInitializationTest {
 
         // when
         authMe.onDisable();
+        assertTrue(dataSourceClosed.await(2, TimeUnit.SECONDS));
 
         // then - recurring work stops before player data is saved and the database is closed
         verify(cleanupHandle).cancel();

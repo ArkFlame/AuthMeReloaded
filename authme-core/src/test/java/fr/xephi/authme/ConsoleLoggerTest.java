@@ -18,6 +18,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
@@ -30,6 +32,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
@@ -218,6 +221,12 @@ class ConsoleLoggerTest {
         consoleLogger.warning("After shutdown");
         verify(logger).info("Before shutdown");
         verifyNoMoreInteractions(logger);
+    }
+
+    @Test
+    void shouldKeepUnflushedLineCounterVisibleAcrossMonitors() throws Exception {
+        Field counter = ConsoleLogger.class.getDeclaredField("unflushedLines");
+        assertTrue(Modifier.isVolatile(counter.getModifiers()));
     }
 
     @Test

@@ -19,4 +19,9 @@ public final class SpawnLocationTracker {
     public static boolean isEventCalled() {
         return eventCalled;
     }
+
+    /** Clears the flag so a reload does not suppress the spawn teleport fallback. */
+    public static void reset() {
+        eventCalled = false;
+    }
 }

@@ -38,7 +38,7 @@ public final class ConsoleLogger {
 
     // Shared state: the writer is buffered and guarded by its own monitor, not by the class monitor
     private static volatile Writer fileWriter;
-    private static int unflushedLines;
+    private static volatile int unflushedLines;
 
     @VisibleForTesting
     static final int FLUSH_EVERY_LINES = 32;

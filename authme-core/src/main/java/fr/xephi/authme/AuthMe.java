@@ -6,6 +6,7 @@ import com.google.common.annotations.VisibleForTesting;
 import fr.xephi.authme.api.v3.AuthMeApi;
 import fr.xephi.authme.command.CommandHandler;
 import fr.xephi.authme.command.CommandInitializer;
+import fr.xephi.authme.data.limbo.persistence.LimboPersistence;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.initialization.DataFolder;
 import fr.xephi.authme.initialization.DataSourceProvider;
@@ -15,8 +16,10 @@ import fr.xephi.authme.initialization.Reloadable;
 import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.initialization.SettingsProvider;
 import fr.xephi.authme.initialization.TaskCloser;
+import fr.xephi.authme.listener.SpawnLocationTracker;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.SchedulingAdapter;
+import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.security.crypts.Sha256;
 import fr.xephi.authme.service.BackupService;
 import fr.xephi.authme.service.BukkitService;
@@ -57,6 +60,7 @@ import java.util.LinkedHashSet;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
@@ -73,6 +77,7 @@ public class AuthMe extends JavaPlugin {
     private static final String LOG_FILENAME = "authme.log";
     private static final int CLEANUP_INTERVAL = 5 * TICKS_PER_MINUTE;
     private static final int MAX_SKIPPED_ADAPTERS = 16;
+    private static final long SHUTDOWN_DRAIN_WAIT_MILLIS = 2_000L;
 
     // Version and build number values
     private static String pluginVersion = "N/D";
@@ -93,6 +98,9 @@ public class AuthMe extends JavaPlugin {
     private final Set<Class<? extends Listener>> registeredListeners = new HashSet<>();
     private final AtomicBoolean disabling = new AtomicBoolean();
     private final AtomicBoolean reloading = new AtomicBoolean();
+
+    @VisibleForTesting
+    long shutdownDrainWaitMillis = SHUTDOWN_DRAIN_WAIT_MILLIS;
 
     /**
      * Required by Bukkit: the plugin class loader instantiates the main class through a public no-args constructor.
@@ -153,6 +161,7 @@ public class AuthMe extends JavaPlugin {
         if (injector != null) {
             return;
         }
+        clearReloadState();
         disabling.set(false);
         reloading.set(false);
 
@@ -174,6 +183,13 @@ public class AuthMe extends JavaPlugin {
         if (initializeWithErrorHandling(platformSelection.adapter)) {
             finishStartup();
         }
+    }
+
+    /** Drops static state from a previous enable so it cannot suppress spawn fallback or the next login. */
+    @VisibleForTesting
+    static void clearReloadState() {
+        SpawnLocationTracker.reset();
+        ProcessSharedActions.clearQuitting();
     }
 
     /** Reads the version and build number from the plugin description. */
@@ -474,6 +490,7 @@ public class AuthMe extends JavaPlugin {
         if (!disabling.compareAndSet(false, true)) {
             return;
         }
+        clearReloadState();
 
         // onDisable also runs on premature aborts, so every field may be null. Release references first so
         // no state survives the disable and a later enable always builds a fresh, complete set of services.
@@ -484,6 +501,10 @@ public class AuthMe extends JavaPlugin {
         BackupService backup = backupService;
         DataSource dataSource = database;
         ConsoleLogger currentLogger = logger;
+        Injector currentInjector = injector;
+        // Only an instance created earlier has a writer thread, hook and queued writes to release.
+        LimboPersistence limboPersistence = currentInjector == null ? null
+            : currentInjector.getIfAvailable(LimboPersistence.class);
         injector = null;
         settings = null;
         database = null;
@@ -510,17 +531,24 @@ public class AuthMe extends JavaPlugin {
                 recallHandle.cancel();
             }
             try {
-                if (saver != null) {
-                    saver.saveAllPlayers();
-                }
-                if (backup != null) {
-                    backup.doBackup(BackupService.BackupCause.STOP);
-                    // Wait for the dispatched backup before the data source is closed
-                    backup.shutdown();
+                try {
+                    if (saver != null) {
+                        saver.saveAllPlayers();
+                    }
+                    if (backup != null) {
+                        backup.doBackup(BackupService.BackupCause.STOP);
+                        // Wait for the dispatched backup before the data source is closed
+                        backup.shutdown();
+                    }
+                } finally {
+                    // Flush queued writes and remove the hook of the old class loader on reload.
+                    if (limboPersistence != null) {
+                        limboPersistence.shutdown();
+                    }
                 }
             } finally {
-                // Wait for tasks and close data source, even if saving or the backup failed
-                new TaskCloser(this, dataSource).run();
+                // Wait for async tasks and close data source, even if saving or the backup failed
+                drainTasksAndCloseDataSource(dataSource);
             }
 
             String disabledMessage = "AuthMe " + getDescription().getVersion() + " disabled!";
@@ -532,6 +560,25 @@ public class AuthMe extends JavaPlugin {
         } finally {
             AuthMeApi.clearInstance(this);
             ConsoleLogger.clearReferences();
+        }
+    }
+
+    /**
+     * Drains pending Bukkit workers on a daemon thread so a slow task cannot freeze server shutdown.
+     * The data source is closed by {@link TaskCloser} in its finally block, even when interrupted.
+     */
+    private void drainTasksAndCloseDataSource(DataSource dataSource) {
+        Thread drain = new Thread(() -> new TaskCloser(this, dataSource).run(), "authme-shutdown-drain");
+        drain.setDaemon(true);
+        drain.start();
+        try {
+            drain.join(shutdownDrainWaitMillis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (drain.isAlive()) {
+            // TaskCloser's sleep loop exits on interrupt and still closes the data source in its finally block.
+            drain.interrupt();
         }
     }
 
