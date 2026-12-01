@@ -67,6 +67,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -351,8 +352,9 @@ class AsynchronousLoginTest {
         Player player = mockPlayer("bobby", "203.0.113.5");
         PlayerAuth auth = PlayerAuth.builder().name("bobby").build();
         given(player.isOnline()).willReturn(true, false);
-        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(false);
-        given(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
+        // A reverted login stops before the success messages, so these settings are not read on this path.
+        lenient().when(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).thenReturn(false);
+        lenient().when(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).thenReturn(false);
 
         asynchronousLogin.performLogin(player, auth);
 
@@ -380,8 +382,9 @@ class AsynchronousLoginTest {
         Player player = mockPlayer("bobby", "203.0.113.5");
         PlayerAuth auth = PlayerAuth.builder().name("bobby").build();
         given(player.isOnline()).willReturn(true);
-        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(false);
-        given(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
+        // A reverted login stops before the success messages, so these settings are not read on this path.
+        lenient().when(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).thenReturn(false);
+        lenient().when(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).thenReturn(false);
         doAnswer(invocation -> {
             ProcessSharedActions.beginQuit("bobby");
             return null;
@@ -419,6 +422,81 @@ class AsynchronousLoginTest {
         order.verify(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(player), any(Runnable.class));
         order.verify(commonService).retrieveSingleMessage(player, MessageKey.WRONG_PASSWORD);
         verify(player).kickPlayer("wrong password");
+    }
+
+    @Test
+    void shouldSendSuccessMessagesOnlyForALoginThatSurvivedTheQuitRecheck() {
+        String name = "Bobby";
+        Player player = mockPlayer(name, "203.0.113.5");
+        PlayerAuth auth = PlayerAuth.builder().name(name).build();
+        given(player.isOnline()).willReturn(true);
+        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(false);
+        given(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(true);
+
+        asynchronousLogin.performLogin(player, auth);
+
+        verify(commonService).send(player, MessageKey.LOGIN_SUCCESS);
+        verify(commonService).send(player, MessageKey.ADD_EMAIL_MESSAGE);
+    }
+
+    @Test
+    void shouldNotSendSuccessMessagesWhenPlayerQuitDuringLogin() {
+        String name = "Bobby";
+        Player player = mockPlayer(name, "203.0.113.5");
+        PlayerAuth auth = PlayerAuth.builder().name(name).build();
+        given(player.isOnline()).willReturn(true);
+        // A reverted login stops before the success messages, so these settings are not read on this path.
+        lenient().when(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).thenReturn(false);
+        lenient().when(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).thenReturn(true);
+        doAnswer(invocation -> {
+            ProcessSharedActions.beginQuit(name);
+            return null;
+        }).when(sessionService).grantSession(player);
+
+        asynchronousLogin.performLogin(player, auth);
+
+        verify(commonService, never()).send(eq(player), eq(MessageKey.LOGIN_SUCCESS));
+        verify(commonService, never()).send(eq(player), eq(MessageKey.ADD_EMAIL_MESSAGE));
+        verifyNoInteractions(syncProcessManager);
+    }
+
+    @Test
+    void shouldUseSanitizedNameForPostFailureCaptchaCheck() {
+        String name = "Bobby";
+        String lowerCaseName = "bobby";
+        Player player = mockPlayer(name, "203.0.113.5");
+        PlayerAuth auth = PlayerAuth.builder().name(lowerCaseName).build();
+        given(playerCache.isAuthenticated(lowerCaseName)).willReturn(false);
+        given(dataSource.getAuth(lowerCaseName)).willReturn(auth);
+        given(commonService.getProperty(DatabaseSettings.MYSQL_COL_GROUP)).willReturn("");
+        given(commonService.getProperty(PluginSettings.USE_ASYNC_TASKS)).willReturn(false);
+        given(commonService.getProperty(RestrictionSettings.KICK_ON_WRONG_PASSWORD)).willReturn(false);
+        given(loginCaptchaManager.isCaptchaRequired(lowerCaseName)).willReturn(false, true);
+        given(passwordSecurity.comparePassword("hunter2", auth.getPassword(), name)).willReturn(false);
+
+        asynchronousLogin.login(player, "hunter2");
+
+        verify(loginCaptchaManager, times(2)).isCaptchaRequired(lowerCaseName);
+        verify(loginCaptchaManager).getCaptchaCodeOrGenerateNew(lowerCaseName);
+        verify(commonService).send(player, MessageKey.WRONG_PASSWORD);
+    }
+
+    @Test
+    void shouldNotLowercaseOnlineNameForTheLoggedLookup() {
+        String name = "owner";
+        String ip = "1.1.1.245";
+        Player player = mockPlayerWithName(name);
+        Player other = mockPlayer("Bobby", ip);
+        given(commonService.getProperty(RestrictionSettings.MAX_LOGIN_PER_IP)).willReturn(1);
+        given(commonService.hasPermission(player, PlayerStatePermission.ALLOW_MULTIPLE_ACCOUNTS)).willReturn(false);
+        given(bukkitService.getOnlinePlayers()).willReturn(List.of(other));
+        given(dataSource.isLogged("Bobby")).willReturn(true);
+
+        boolean result = asynchronousLogin.hasReachedMaxLoggedInPlayersForIp(player, ip);
+
+        assertThat(result, equalTo(true));
+        verify(dataSource).isLogged("Bobby");
+        verify(dataSource, never()).isLogged("bobby");
     }
 
     private void givenExistingPlayerWithValidPassword(PlayerAuth auth) {
