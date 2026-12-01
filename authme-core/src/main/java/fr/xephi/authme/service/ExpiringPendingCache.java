@@ -2,6 +2,8 @@ package fr.xephi.authme.service;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -103,10 +105,19 @@ final class ExpiringPendingCache<V> {
      */
     Collection<String> evictExpired() {
         long now = clock.getAsLong();
-        Collection<String> evicted = new ArrayList<>();
-        entries.entrySet().removeIf(
-            entry -> now > entry.getValue().expiresAt && evicted.add(entry.getKey()));
-        return evicted;
+        Collection<String> evicted = null;
+        Iterator<Map.Entry<String, ExpiringValue<V>>> iterator = entries.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<String, ExpiringValue<V>> entry = iterator.next();
+            if (now > entry.getValue().expiresAt) {
+                if (evicted == null) {
+                    evicted = new ArrayList<>();
+                }
+                evicted.add(entry.getKey());
+                iterator.remove();
+            }
+        }
+        return evicted == null ? Collections.emptyList() : evicted;
     }
 
     /** @return the configured maximum number of live entries */

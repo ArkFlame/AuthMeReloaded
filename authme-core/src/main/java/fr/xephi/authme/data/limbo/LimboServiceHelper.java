@@ -104,9 +104,14 @@ class LimboServiceHelper {
         Collection<UserGroup> newGroups = newLimbo.getGroups();
         logger.debug("Limbo merge: new and old groups are `{0}` and `{1}`", newGroups, oldGroups);
         Collection<UserGroup> groups = isCollectionEmpty(oldGroups) ? newGroups : oldGroups;
-        Location location = firstNotNull(oldLimbo.getLocation(), newLimbo.getLocation());
+        // getLocation() clones; only clone the fallback when the old limbo has no location.
+        Location location = oldLimbo.getLocation();
+        if (location == null) {
+            location = newLimbo.getLocation();
+        }
 
-        LimboPlayer merged = new LimboPlayer(location, isOperator, groups, canFly, walkSpeed, flySpeed);
+        // Both group collections come from LimboPlayer#getGroups and are already unmodifiable snapshots.
+        LimboPlayer merged = new LimboPlayer(location, isOperator, groups, canFly, walkSpeed, flySpeed, false);
         merged.setEnderPearls(mergeEnderPearls(newLimbo, oldLimbo));
 
         merged.setVehicle(firstNotNull(oldLimbo.getVehicleUuid(), newLimbo.getVehicleUuid()),
@@ -126,7 +131,7 @@ class LimboServiceHelper {
             return limbo;
         }
         LimboPlayer copy = new LimboPlayer(limbo.getLocation(), false, limbo.getGroups(), limbo.isCanFly(),
-            limbo.getWalkSpeed(), limbo.getFlySpeed());
+            limbo.getWalkSpeed(), limbo.getFlySpeed(), false);
         copy.setEnderPearls(limbo.getEnderPearls());
         copy.setVehicle(limbo.getVehicleUuid(), limbo.getVehicleType());
         return copy;

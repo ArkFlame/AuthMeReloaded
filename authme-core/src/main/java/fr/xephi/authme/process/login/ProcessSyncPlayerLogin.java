@@ -115,7 +115,7 @@ public class ProcessSyncPlayerLogin implements SynchronousProcess {
 
         // Limbo state is restored even for a departing player, but no messages, events or commands
         // may be sent after it has quit (the quit handler owns those).
-        if (!player.isOnline() || ProcessSharedActions.isQuitting(name)) {
+        if (!player.isOnline() || ProcessSharedActions.isQuittingNormalized(name)) {
             return;
         }
 

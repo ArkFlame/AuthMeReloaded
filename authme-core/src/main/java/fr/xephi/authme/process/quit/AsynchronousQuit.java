@@ -91,7 +91,7 @@ public class AsynchronousQuit implements AsynchronousProcess {
         String name = realName.toLowerCase(Locale.ROOT);
         // Mark before touching the cache or the database: an in-flight login must see that this
         // player is quitting and must not re-authenticate it after the cleanup below.
-        if (!ProcessSharedActions.beginQuit(name)) {
+        if (!ProcessSharedActions.beginQuitNormalized(name)) {
             return;
         }
         try {
@@ -156,7 +156,7 @@ public class AsynchronousQuit implements AsynchronousProcess {
                 }
             }
         } finally {
-            ProcessSharedActions.endQuit(name);
+            ProcessSharedActions.endQuitNormalized(name);
         }
     }
 

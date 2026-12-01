@@ -40,10 +40,19 @@ public class LimboPlayer {
 
     public LimboPlayer(Location loc, boolean operator, Collection<UserGroup> groups, boolean fly, float walkSpeed,
                        float flySpeed) {
+        this(loc, operator, groups, fly, walkSpeed, flySpeed, true);
+    }
+
+    /**
+     * Internal constructor: {@code copyGroups} may be false only when {@code groups} already is an
+     * unmodifiable snapshot owned by another limbo player, saving a defensive list copy.
+     */
+    LimboPlayer(Location loc, boolean operator, Collection<UserGroup> groups, boolean fly, float walkSpeed,
+                float flySpeed, boolean copyGroups) {
         this.loc = loc;
         this.operator = operator;
         // Copy and freeze: callers must not be able to alter the limbo snapshot (bug #2413).
-        this.groups = Collections.unmodifiableList(new ArrayList<>(groups));
+        this.groups = copyGroups ? Collections.unmodifiableList(new ArrayList<>(groups)) : groups;
         this.canFly = fly;
         this.walkSpeed = walkSpeed;
         this.flySpeed = flySpeed;

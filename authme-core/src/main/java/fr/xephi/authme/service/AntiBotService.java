@@ -173,13 +173,12 @@ public class AntiBotService implements SettingsDependent {
     }
 
     private void notifyAdmins(MessageKey key, String... args) {
+        // One global-region task for all admins: scheduling a task per admin on every login is wasteful.
         bukkitService.runOnGlobalRegion(() -> {
             for (Player player : bukkitService.getOnlinePlayers()) {
-                bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player, () -> {
-                    if (permissionsManager.hasPermission(player, AdminPermission.ANTIBOT_MESSAGES)) {
-                        messages.send(player, key, args);
-                    }
-                });
+                if (permissionsManager.hasPermission(player, AdminPermission.ANTIBOT_MESSAGES)) {
+                    messages.send(player, key, args);
+                }
             }
         });
     }

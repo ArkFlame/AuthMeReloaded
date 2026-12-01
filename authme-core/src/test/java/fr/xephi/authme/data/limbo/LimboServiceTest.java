@@ -48,6 +48,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -244,11 +245,9 @@ class LimboServiceTest {
     void shouldUseRememberedJoinLocationWhenCreatingLimboPlayer() {
         // given
         Player player = newPlayer("Bobby", true, 0.3f, false, 0.2f);
-        Location fallbackLocation = mock(Location.class);
         Location rememberedJoinLocation = mock(Location.class);
         given(rememberedJoinLocation.clone()).willReturn(rememberedJoinLocation);
-        given(spawnLoader.getPlayerLocationOrSpawn(player)).willReturn(fallbackLocation);
-        given(teleportationService.consumeOriginalJoinLocation("bobby", fallbackLocation))
+        given(teleportationService.consumeOriginalJoinLocation("bobby", null))
             .willReturn(rememberedJoinLocation);
         given(permissionsManager.hasGroupSupport()).willReturn(false);
         stubDefaultSettings(AllowFlightRestoreType.ENABLE);
@@ -258,6 +257,8 @@ class LimboServiceTest {
 
         // then
         assertThat(limboService.getLimboPlayer(player).getLocation(), equalTo(rememberedJoinLocation));
+        // The spawn fallback must not be computed when a join location was remembered.
+        verify(spawnLoader, never()).getPlayerLocationOrSpawn(player);
     }
 
     @ParameterizedTest(name = "registered={0}")
@@ -595,7 +596,7 @@ class LimboServiceTest {
     private void stubCreateLimbo(Player player, Location location, AllowFlightRestoreType allowFlightType) {
         given(spawnLoader.getPlayerLocationOrSpawn(player)).willReturn(location);
         stubDefaultSettings(allowFlightType);
-        given(teleportationService.consumeOriginalJoinLocation(anyString(), any(Location.class)))
+        given(teleportationService.consumeOriginalJoinLocation(anyString(), nullable(Location.class)))
             .willAnswer(invocation -> invocation.getArgument(1));
     }
 

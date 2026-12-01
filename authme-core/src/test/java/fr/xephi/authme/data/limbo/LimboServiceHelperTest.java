@@ -21,9 +21,12 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -106,6 +109,26 @@ class LimboServiceHelperTest {
         assertThat(pearlsByUuid.get(sharedUuid).getLocation(), equalTo(newLocation));
         assertThat(pearlsByUuid.get(oldUuid).getLocation(), equalTo(oldLocation));
         assertThat(pearlsByUuid.get(newUuid).getLocation(), equalTo(newLocation));
+    }
+
+    @Test
+    void shouldOnlyCloneTheSelectedLocationAndShareImmutableGroups() {
+        // given
+        Location oldLocation = mock(Location.class);
+        Location newLocation = mock(Location.class);
+        given(oldLocation.clone()).willReturn(oldLocation);
+        LimboPlayer newLimbo = new LimboPlayer(newLocation, false,
+            Collections.singletonList(new UserGroup("grp-new")), false, 0.0f, 0.0f);
+        LimboPlayer oldLimbo = new LimboPlayer(oldLocation, false,
+            Collections.singletonList(new UserGroup("grp-old")), false, 0.0f, 0.0f);
+
+        // when
+        LimboPlayer result = limboServiceHelper.merge(newLimbo, oldLimbo);
+
+        // then
+        verify(newLocation, never()).clone();
+        assertThat(result.getLocation(), sameInstance(oldLocation));
+        assertThat(result.getGroups(), sameInstance(oldLimbo.getGroups()));
     }
 
     @Test

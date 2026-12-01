@@ -71,8 +71,7 @@ public final class PlayerLocaleResolver {
         if (!perPlayerLocaleEnabled || compatibilityAdapter == null || !(sender instanceof Player)) {
             return null;
         }
-        return compatibilityAdapter.getPlayerLocale((Player) sender)
-            .map(PlayerLocaleResolver::toLanguageCode).orElse(null);
+        return toLanguageCode(compatibilityAdapter.getPlayerLocale((Player) sender));
     }
 
     /**

@@ -16,7 +16,6 @@ import org.bukkit.plugin.messaging.Messenger;
 import javax.inject.Inject;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Collectors;
 
 public class BungeeSender implements SettingsDependent {
 
@@ -146,9 +145,14 @@ public class BungeeSender implements SettingsDependent {
         for (int i = 0; i < numChunks; i++) {
             int fromIndex = i * PREMIUM_LIST_CHUNK_SIZE;
             int toIndex = Math.min(fromIndex + PREMIUM_LIST_CHUNK_SIZE, total);
-            String csv = premiumUsernames.subList(fromIndex, toIndex).stream()
-                .map(name -> name.toLowerCase(Locale.ROOT))
-                .collect(Collectors.joining(","));
+            // One pass per chunk: no subList view, stream pipeline or joining collector.
+            StringBuilder csv = new StringBuilder((toIndex - fromIndex) * 16);
+            for (int j = fromIndex; j < toIndex; j++) {
+                if (j > fromIndex) {
+                    csv.append(',');
+                }
+                csv.append(premiumUsernames.get(j).toLowerCase(Locale.ROOT));
+            }
             ByteArrayDataOutput out = ByteStreams.newDataOutput();
             out.writeUTF(ProxyMessageType.PREMIUM_LIST_CHUNK.getId());
             out.writeUTF(i + ":" + (i == numChunks - 1 ? "1" : "0") + ":" + csv);

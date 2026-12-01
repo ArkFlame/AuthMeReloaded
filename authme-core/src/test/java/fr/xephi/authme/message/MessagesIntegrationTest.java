@@ -25,7 +25,6 @@ import org.mockito.ArgumentCaptor;
 import java.io.File;
 import java.io.IOException;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
@@ -216,7 +215,7 @@ class MessagesIntegrationTest {
         Messages messagesWithLocale = new Messages(createMessagesFileHandler(settings), null, settings, adapter);
 
         Player player = mockPlayer("TestPlayer", "TestPlayer");
-        given(adapter.getPlayerLocale(player)).willReturn(Optional.of(locale));
+        given(adapter.getPlayerLocale(player)).willReturn(locale);
 
         String[] result = messagesWithLocale.retrieve(MessageKey.LOGIN_SUCCESS, player);
 

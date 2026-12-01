@@ -12,6 +12,7 @@ import fr.xephi.authme.data.limbo.LimboService;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.events.AuthMeAsyncPreLoginEvent;
 import fr.xephi.authme.message.MessageKey;
+import fr.xephi.authme.permission.AdminPermission;
 import fr.xephi.authme.permission.PlayerStatePermission;
 import fr.xephi.authme.platform.DialogAdapter;
 import fr.xephi.authme.platform.DialogInputSpec;
@@ -32,6 +33,7 @@ import fr.xephi.authme.settings.properties.HooksSettings;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
+import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -59,6 +61,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -537,6 +540,33 @@ class AsynchronousLoginTest {
         assertThat(result, equalTo(true));
         verify(dataSource).isLogged("Bobby");
         verify(dataSource, never()).isLogged("bobby");
+    }
+
+    @Test
+    void shouldSendOtherAccountMessagesInASingleScheduledTask() {
+        String playerName = "Bobby";
+        List<Player> recipients = Arrays.asList(mock(Player.class), mock(Player.class), mock(Player.class));
+        given(bukkitService.getOnlinePlayers()).willReturn(recipients);
+        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(true);
+        for (int i = 0; i < recipients.size(); i++) {
+            Player recipient = recipients.get(i);
+            given(recipient.getName()).willReturn("admin" + i);
+            given(commonService.hasPermission(recipient, AdminPermission.SEE_OTHER_ACCOUNTS)).willReturn(true);
+            given(commonService.retrieveSingleMessage(
+                recipient, MessageKey.ACCOUNTS_OWNED_OTHER, playerName, "2")).willReturn("header" + i);
+        }
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(0).run();
+            return null;
+        }).when(bukkitService).runOnGlobalRegion(any(Runnable.class));
+
+        asynchronousLogin.displayOtherAccounts(List.of("Bobby", "bobby2"), playerName);
+
+        verify(bukkitService, times(1)).runOnGlobalRegion(any(Runnable.class));
+        for (int i = 0; i < recipients.size(); i++) {
+            verify(recipients.get(i)).sendMessage("header" + i);
+            verify(recipients.get(i)).sendMessage(startsWith(ChatColor.GRAY.toString()));
+        }
     }
 
     private void givenExistingPlayerWithValidPassword(PlayerAuth auth) {

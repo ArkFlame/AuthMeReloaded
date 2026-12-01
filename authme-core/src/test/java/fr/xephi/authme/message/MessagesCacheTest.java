@@ -6,7 +6,6 @@ import fr.xephi.authme.settings.properties.PluginSettings;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -105,7 +104,7 @@ class MessagesCacheTest {
         Player player = mock(Player.class);
         given(player.getName()).willReturn("Tester");
         given(player.getDisplayName()).willReturn("Tester");
-        given(adapter.getPlayerLocale(player)).willReturn(Optional.of("fr_fr"));
+        given(adapter.getPlayerLocale(player)).willReturn("fr_fr");
         Messages messages = new Messages(handler, null, settings, adapter);
 
         assertEquals("default", messages.retrieveSingle(player, KEY));

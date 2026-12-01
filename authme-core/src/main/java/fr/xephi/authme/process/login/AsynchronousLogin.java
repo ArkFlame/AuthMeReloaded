@@ -41,6 +41,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -131,7 +132,7 @@ public class AsynchronousLogin implements AsynchronousProcess {
         String name = player.getName();
         String lowerCaseName = name.toLowerCase(Locale.ROOT);
         // A quit already in progress owns the auth state; do not log a departing player back in.
-        if (ProcessSharedActions.isQuitting(lowerCaseName)) {
+        if (ProcessSharedActions.isQuittingNormalized(lowerCaseName)) {
             return;
         }
         // Ignore a duplicate request while the same player's login is still being processed
@@ -283,7 +284,7 @@ public class AsynchronousLogin implements AsynchronousProcess {
 
     private void doPerformLogin(Player player, String name, String lowerCaseName, String ip, PlayerAuth auth,
                                 boolean proxyInitiated) {
-        if (ProcessSharedActions.isQuitting(lowerCaseName)) {
+        if (ProcessSharedActions.isQuittingNormalized(lowerCaseName)) {
             return;
         }
         // A concurrent login attempt may have authenticated the player already; never log in twice
@@ -324,7 +325,7 @@ public class AsynchronousLogin implements AsynchronousProcess {
         sessionService.grantSession(player);
 
         // Recheck after committing the auth: a quit may have started while the database was busy.
-        if (!player.isOnline() || ProcessSharedActions.isQuitting(lowerCaseName)) {
+        if (!player.isOnline() || ProcessSharedActions.isQuittingNormalized(lowerCaseName)) {
             playerCache.removePlayer(lowerCaseName);
             dataSource.setUnlogged(lowerCaseName);
             sessionService.revokeSession(lowerCaseName);
@@ -350,7 +351,7 @@ public class AsynchronousLogin implements AsynchronousProcess {
     }
 
     /** Sends info about the other accounts owned by the given player to the configured users. */
-    private void displayOtherAccounts(List<String> auths, String playerName) {
+    void displayOtherAccounts(List<String> auths, String playerName) {
         int accountCount = auths.size();
         if (!service.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS) || accountCount <= 1) {
             return;
@@ -376,6 +377,10 @@ public class AsynchronousLogin implements AsynchronousProcess {
         logger.fine("The user " + playerName + " has " + accountCount + " accounts:");
         logger.fine(message);
         String countArg = Integer.toString(accountCount);
+        // Resolve the recipients once, then send everything in a single global-region task instead of
+        // scheduling one task per recipient (a restart with many players otherwise queues O(n^2) tasks).
+        List<Player> recipients = new ArrayList<>();
+        List<String> headers = new ArrayList<>();
         for (Player onlinePlayer : bukkitService.getOnlinePlayers()) {
             String header;
             if (onlinePlayer.getName().equalsIgnoreCase(playerName)
@@ -387,11 +392,19 @@ public class AsynchronousLogin implements AsynchronousProcess {
             } else {
                 continue;
             }
-            bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(onlinePlayer, () -> {
-                onlinePlayer.sendMessage(header);
-                onlinePlayer.sendMessage(message);
-            });
+            recipients.add(onlinePlayer);
+            headers.add(header);
         }
+        if (recipients.isEmpty()) {
+            return;
+        }
+        bukkitService.runOnGlobalRegion(() -> {
+            for (int i = 0; i < recipients.size(); i++) {
+                Player recipient = recipients.get(i);
+                recipient.sendMessage(headers.get(i));
+                recipient.sendMessage(message);
+            }
+        });
     }
 
     /** True when the maximum number of logged in players per IP address has been reached. */

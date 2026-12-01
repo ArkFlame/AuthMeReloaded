@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Base implementation of {@link PlatformAdapter} for all Spigot versions.
@@ -66,18 +65,17 @@ public abstract class AbstractSpigotPlatformAdapter implements PlatformAdapter {
     private final SchedulerProvider scheduler = SchedulerProviders.current();
 
     @Override
-    public Optional<String> getPlayerLocale(Player player) {
+    public String getPlayerLocale(Player player) {
         try {
             Object result = PLAYER_GET_LOCALE_METHOD == null ? null : PLAYER_GET_LOCALE_METHOD.invoke(player);
             if (result == null && SPIGOT_GET_LOCALE_METHOD != null) {
                 Object spigot = PLAYER_SPIGOT_METHOD.invoke(player);
                 result = spigot == null ? null : SPIGOT_GET_LOCALE_METHOD.invoke(spigot);
             }
-            String locale = result instanceof String ? (String) result : null;
-            return locale != null && !locale.trim().isEmpty() ? Optional.of(locale) : Optional.empty();
+            return result instanceof String ? (String) result : null;
         } catch (Exception e) {
             ReflectionFailureLogger.logOnce("Player#getLocale / Player#spigot#getLocale", e);
-            return Optional.empty();
+            return null;
         }
     }
 

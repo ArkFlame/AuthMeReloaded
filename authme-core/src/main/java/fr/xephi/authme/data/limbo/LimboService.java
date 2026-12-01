@@ -89,7 +89,12 @@ public class LimboService {
             logger.debug("LimboPlayer for `{0}` already present in memory", name);
         }
 
-        Location location = teleportationService.consumeOriginalJoinLocation(name, spawnLoader.getPlayerLocationOrSpawn(player));
+        // Consume the remembered join location first; the spawn fallback can be expensive (and hits the
+        // respawn API for dead players), so only compute it when nothing was remembered.
+        Location location = teleportationService.consumeOriginalJoinLocation(name, null);
+        if (location == null) {
+            location = spawnLoader.getPlayerLocationOrSpawn(player);
+        }
         boolean wasOperator = pendingOperators.remove(uuid);
         LimboPlayer merged = helper.merge(helper.createLimboPlayer(player, isRegistered, location, wasOperator),
             helper.merge(existingLimbo, limboFromDisk));

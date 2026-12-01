@@ -219,7 +219,7 @@ public class AsynchronousJoin implements AsynchronousProcess {
             joining.remove(name);
             return;
         }
-        if (!ProcessSharedActions.isQuitting(name)) {
+        if (!ProcessSharedActions.isQuittingNormalized(name)) {
             try {
                 processJoinInternal(player, name);
             } finally {
@@ -307,7 +307,7 @@ public class AsynchronousJoin implements AsynchronousProcess {
             return;
         }
         // The pre-auth event waits on the player's owning thread; a quit may have begun meanwhile.
-        if (!player.isOnline() || ProcessSharedActions.isQuitting(name)) {
+        if (!player.isOnline() || ProcessSharedActions.isQuittingNormalized(name)) {
             return;
         }
 
@@ -488,7 +488,7 @@ public class AsynchronousJoin implements AsynchronousProcess {
      * Online and authenticated guards keep the operation idempotent and safe if the player quit.
      */
     private void performForcedLogin(Player player, PlayerAuth auth, String name) {
-        if (auth == null || !player.isOnline() || ProcessSharedActions.isQuitting(name)) {
+        if (auth == null || !player.isOnline() || ProcessSharedActions.isQuittingNormalized(name)) {
             fine(() -> "PlayerPreAuthEvent: forced login skipped for quitting, offline or unregistered player "
                 + player.getName());
             return;
@@ -569,7 +569,7 @@ public class AsynchronousJoin implements AsynchronousProcess {
         bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player, () -> {
             // Guard: a proxy login, quit or duplicate join may have claimed the player since scheduling.
             // Reuse the lowercase snapshot instead of re-reading the player name on the server thread.
-            if (!player.isOnline() || ProcessSharedActions.isQuitting(name)
+            if (!player.isOnline() || ProcessSharedActions.isQuittingNormalized(name)
                 || playerCache.isAuthenticated(name) || limboService.hasLimboPlayer(player)) {
                 return;
             }
@@ -600,7 +600,7 @@ public class AsynchronousJoin implements AsynchronousProcess {
 
     /** Shared dialog prerequisites, evaluated identically at scheduling and execution time. */
     private boolean hasPostJoinDialogPrerequisites(Player player, String name) {
-        return !playerCache.isAuthenticated(name) && !ProcessSharedActions.isQuitting(name)
+        return !playerCache.isAuthenticated(name) && !ProcessSharedActions.isQuittingNormalized(name)
             && service.getProperty(RegistrationSettings.USE_DIALOG_UI)
             && dialogAdapter.isDialogSupported();
     }

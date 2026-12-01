@@ -21,7 +21,6 @@ import java.util.List;
 
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunOnGlobalRegion;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskLaterOnGlobalRegion;
-import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,6 +28,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -149,7 +149,6 @@ class AntiBotServiceTest {
         given(bukkitService.getOnlinePlayers()).willReturn(players);
         given(permissionsManager.hasPermission(players.get(0), AdminPermission.ANTIBOT_MESSAGES)).willReturn(false);
         given(permissionsManager.hasPermission(players.get(1), AdminPermission.ANTIBOT_MESSAGES)).willReturn(true);
-        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
         setBukkitServiceToRunOnGlobalRegion(bukkitService);
 
         // when
@@ -157,8 +156,8 @@ class AntiBotServiceTest {
 
         // then
         verify(messages, only()).send(players.get(1), MessageKey.ANTIBOT_AUTO_ENABLED_MESSAGE, new String[0]);
-        verify(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(players.get(0)), any(Runnable.class));
-        verify(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(players.get(1)), any(Runnable.class));
+        verify(bukkitService, times(1)).runOnGlobalRegion(any(Runnable.class));
+        verify(bukkitService, never()).scheduleSyncTaskFromOptionallyAsyncTask(any(Player.class), any(Runnable.class));
     }
 
     @Test

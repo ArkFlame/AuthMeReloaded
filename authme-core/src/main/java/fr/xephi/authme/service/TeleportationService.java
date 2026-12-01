@@ -203,10 +203,10 @@ public class TeleportationService implements Reloadable {
      * remembered original join location.
      */
     private Location resolveJoinLocation(Player player, LimboPlayer limbo) {
-        // #856: If LimboPlayer comes from a persisted file, the Location might be null
-        return limbo != null && limbo.getLocation() != null
-            ? limbo.getLocation()
-            : peekOriginalJoinLocation(player.getName());
+        // #856: If LimboPlayer comes from a persisted file, the Location might be null.
+        // getLocation() clones, so read it once instead of cloning a discarded first result.
+        Location limboLocation = limbo == null ? null : limbo.getLocation();
+        return limboLocation != null ? limboLocation : peekOriginalJoinLocation(player.getName());
     }
 
     private void teleportAfterLoginToSpawn(Player player, PlayerAuth auth, Location joinLocation) {

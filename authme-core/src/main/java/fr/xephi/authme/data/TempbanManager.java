@@ -13,6 +13,7 @@ import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
 import java.util.Date;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -133,9 +134,14 @@ public class TempbanManager implements SettingsDependent, HasCleanup {
 
     @Override
     public void performCleanup() {
-        for (TimedCounter<String> countsByIp : ipLoginFailureCounts.values()) {
+        // One pass over the counters: remove expired entries and drop empty counters as we go.
+        Iterator<TimedCounter<String>> iterator = ipLoginFailureCounts.values().iterator();
+        while (iterator.hasNext()) {
+            TimedCounter<String> countsByIp = iterator.next();
             countsByIp.removeExpiredEntries();
+            if (countsByIp.isEmpty()) {
+                iterator.remove();
+            }
         }
-        ipLoginFailureCounts.values().removeIf(TimedCounter::isEmpty);
     }
 }

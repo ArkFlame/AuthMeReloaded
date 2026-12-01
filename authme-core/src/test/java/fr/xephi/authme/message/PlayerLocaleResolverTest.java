@@ -12,7 +12,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.util.Optional;
 
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.DEFAULT_LOCALE_RESOURCE;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -81,7 +80,7 @@ class PlayerLocaleResolverTest {
     void shouldResolveLanguageForPlayerWithPerPlayerLocale(String locale, String expectedLanguage, boolean empty) {
         Player player = mock(Player.class);
         BukkitCompatibilityAdapter adapter = mock(BukkitCompatibilityAdapter.class);
-        given(adapter.getPlayerLocale(player)).willReturn(empty ? Optional.empty() : Optional.of(locale));
+        given(adapter.getPlayerLocale(player)).willReturn(empty ? null : locale);
         Settings settings = settingsWithPerPlayerLocale(true);
         if (empty) {
             assertThat(PlayerLocaleResolver.resolveLanguage(settings, player, adapter), nullValue());
@@ -104,7 +103,7 @@ class PlayerLocaleResolverTest {
     void shouldReturnNullForPlayerWithPerPlayerLocaleDisabled() {
         Player player = mock(Player.class);
         BukkitCompatibilityAdapter adapter = mock(BukkitCompatibilityAdapter.class);
-        given(adapter.getPlayerLocale(player)).willReturn(Optional.of("fr_fr"));
+        given(adapter.getPlayerLocale(player)).willReturn("fr_fr");
         Settings settings = settingsWithPerPlayerLocale(false);
 
         assertThat(PlayerLocaleResolver.resolveLanguage(settings, player, adapter), nullValue());
@@ -142,7 +141,7 @@ class PlayerLocaleResolverTest {
     void shouldResolveLanguageFromCachedSetting() {
         Player player = mock(Player.class);
         BukkitCompatibilityAdapter adapter = mock(BukkitCompatibilityAdapter.class);
-        given(adapter.getPlayerLocale(player)).willReturn(Optional.of("PT_BR"));
+        given(adapter.getPlayerLocale(player)).willReturn("PT_BR");
 
         assertThat(PlayerLocaleResolver.resolveLanguage(true, player, adapter), equalTo("br"));
         assertThat(PlayerLocaleResolver.resolveLanguage(false, player, adapter), nullValue());

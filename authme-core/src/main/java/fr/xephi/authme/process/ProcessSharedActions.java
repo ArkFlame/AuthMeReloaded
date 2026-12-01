@@ -27,17 +27,32 @@ public final class ProcessSharedActions {
      * @return true if this call marked the quit, false if a quit is already in progress
      */
     public static boolean beginQuit(String name) {
-        return QUITTING.putIfAbsent(name.toLowerCase(Locale.ROOT), Boolean.TRUE) == null;
+        return beginQuitNormalized(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** Variant of {@link #beginQuit(String)} for a name already lowercased with {@link Locale#ROOT}. */
+    public static boolean beginQuitNormalized(String normalizedName) {
+        return QUITTING.putIfAbsent(normalizedName, Boolean.TRUE) == null;
     }
 
     /** Clears the quit marker; call from a finally block so a failed cleanup cannot leave a stale marker. */
     public static void endQuit(String name) {
-        QUITTING.remove(name.toLowerCase(Locale.ROOT));
+        endQuitNormalized(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** Variant of {@link #endQuit(String)} for a name already lowercased with {@link Locale#ROOT}. */
+    public static void endQuitNormalized(String normalizedName) {
+        QUITTING.remove(normalizedName);
     }
 
     /** True while the named player's quit is still being processed. */
     public static boolean isQuitting(String name) {
-        return QUITTING.containsKey(name.toLowerCase(Locale.ROOT));
+        return isQuittingNormalized(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** Variant of {@link #isQuitting(String)} for a name already lowercased with {@link Locale#ROOT}. */
+    public static boolean isQuittingNormalized(String normalizedName) {
+        return QUITTING.containsKey(normalizedName);
     }
 
     /** Drops markers left behind by a quit interrupted by reload or disable. */
