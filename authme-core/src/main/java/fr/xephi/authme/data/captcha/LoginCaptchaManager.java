@@ -52,12 +52,28 @@ public class LoginCaptchaManager implements CaptchaManager, SettingsDependent, H
 
     @Override
     public boolean checkCode(Player player, String code) {
+        if (!isEnabled) {
+            return false;
+        }
         String nameLower = CaptchaCodeStorage.normalize(player.getName());
         boolean isCodeCorrect = captchaCodeStorage.checkCodeForNormalizedName(nameLower, code);
         if (isCodeCorrect) {
             playerCounts.remove(nameLower);
         }
         return isCodeCorrect;
+    }
+
+    /**
+     * Clears every piece of captcha state for a player. Call when the player's session ends: it drops the
+     * pending code and the failure count so a code from before the quit cannot be replayed on rejoin and
+     * the player does not inherit a stale captcha requirement.
+     *
+     * @param name the player's name
+     */
+    public void clearCaptcha(String name) {
+        String key = CaptchaCodeStorage.normalize(name);
+        captchaCodeStorage.clearCodeForNormalizedName(key);
+        playerCounts.remove(key);
     }
 
     /**

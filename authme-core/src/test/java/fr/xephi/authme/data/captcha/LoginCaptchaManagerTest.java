@@ -179,6 +179,43 @@ class LoginCaptchaManagerTest {
     }
 
     @Test
+    void shouldClearAllStateForPlayer() {
+        // given
+        String player = "plaYer";
+        LoginCaptchaManager manager = new LoginCaptchaManager(mockSettings(1, 8));
+        manager.increaseLoginFailureCount(player);
+        String code = manager.getCaptchaCodeOrGenerateNew(player);
+        assertThat(manager.isCaptchaRequired(player), equalTo(true));
+
+        Player bukkitPlayer = mock(Player.class);
+        given(bukkitPlayer.getName()).willReturn(player);
+
+        // when
+        manager.clearCaptcha(player);
+
+        // then: neither the failure count nor the code survives
+        assertThat(manager.isCaptchaRequired(player), equalTo(false));
+        assertHasCount(manager, player, 0);
+        assertThat(manager.checkCode(bukkitPlayer, code), equalTo(false));
+    }
+
+    @Test
+    void shouldNotValidateCodeWhileDisabled() {
+        // given
+        String player = "plaYer";
+        Settings settings = mockSettings(1, 8);
+        LoginCaptchaManager manager = new LoginCaptchaManager(settings);
+        String code = manager.getCaptchaCodeOrGenerateNew(player);
+        Player bukkitPlayer = mock(Player.class);
+        given(bukkitPlayer.getName()).willReturn(player);
+        given(settings.getProperty(SecuritySettings.ENABLE_LOGIN_FAILURE_CAPTCHA)).willReturn(false);
+        manager.reload(settings);
+
+        // when / then
+        assertThat(manager.checkCode(bukkitPlayer, code), equalTo(false));
+    }
+
+    @Test
     void shouldKeepReloadedConfigVolatile() throws NoSuchFieldException {
         // reload() writes the config on the main thread; login threads read it while checking captchas
         ConcurrentTestSupport.assertFieldsAreVolatile(LoginCaptchaManager.class, "isEnabled", "threshold");

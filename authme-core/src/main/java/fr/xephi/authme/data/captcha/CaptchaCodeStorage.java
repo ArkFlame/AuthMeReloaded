@@ -104,6 +104,18 @@ public class CaptchaCodeStorage {
         }
     }
 
+    /**
+     * Discards any pending code for an already normalized name. Used when a player's session ends so a code
+     * issued before the quit cannot be replayed after the player rejoins.
+     *
+     * @param key the normalized name of the player
+     */
+    void clearCodeForNormalizedName(String key) {
+        synchronized (codeLock) {
+            captchaCodes.remove(key);
+        }
+    }
+
     public void removeExpiredEntries() {
         captchaCodes.removeExpiredEntries();
     }
