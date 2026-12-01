@@ -17,8 +17,11 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -90,6 +93,77 @@ class CacheDataSourceConsistencyTest {
         verify(source, times(sameInstance ? 1 : 2)).getAuth("playerone");
     }
 
+    @Test
+    void shouldBatchQuitInOneDelegateCallAndDropStaleCacheEntry() {
+        PlayerAuth stored = auth("playerone");
+        seedExact(stored);
+        PlayerAuth written = auth("playerone");
+        when(source.updateOnQuit(written)).thenReturn(true);
+
+        assertThat(dataSource.updateOnQuit(written), is(true));
+
+        verify(source, times(1)).updateOnQuit(written);
+        verify(source, never()).updateSession(any(PlayerAuth.class));
+        verify(source, never()).updateQuitLoc(any(PlayerAuth.class));
+        verify(source, never()).setUnlogged(anyString());
+        verify(source, never()).revokeSession(anyString());
+        assertCacheInvalidated();
+        verify(source, times(1)).getAuth("playerone");
+    }
+
+    @Test
+    void shouldKeepCachedInstanceOnQuitWhenTheSameInstanceWasWritten() {
+        PlayerAuth stored = auth("playerone");
+        seedExact(stored);
+        when(source.updateOnQuit(stored)).thenReturn(true);
+
+        assertThat(dataSource.updateOnQuit(stored), is(true));
+
+        verify(source, times(1)).updateOnQuit(stored);
+        assertThat(dataSource.getAuth("PlayerOne"), sameInstance(stored));
+        verify(source, times(1)).getAuth("playerone");
+    }
+
+    @Test
+    void shouldInvalidateCacheWhenTheQuitWriteFails() {
+        seedCache();
+        PlayerAuth written = auth("playerone");
+        when(source.updateOnQuit(written)).thenReturn(false);
+
+        assertThat(dataSource.updateOnQuit(written), is(false));
+
+        verify(source, times(1)).updateOnQuit(written);
+        assertCacheInvalidated();
+    }
+
+    @Test
+    void shouldNotResurrectAPlayerRemovedDuringTheQuitWrite() {
+        PlayerAuth stored = auth("playerone");
+        seedExact(stored);
+        PlayerAuth written = auth("playerone");
+        doAnswer(invocation -> {
+            dataSource.invalidateCache("PlayerOne");
+            return true;
+        }).when(source).updateOnQuit(written);
+
+        assertThat(dataSource.updateOnQuit(written), is(true));
+
+        assertCacheInvalidated();
+        verify(source, times(1)).getAuth("playerone");
+    }
+
+    @Test
+    void shouldLeaveSessionFlagsAloneForSessionEnabledUpdates() {
+        PlayerAuth written = auth("playerone");
+        when(source.updateSession(written)).thenReturn(true);
+
+        assertThat(dataSource.updateSession(written), is(true));
+
+        verify(source).updateSession(written);
+        verify(source, never()).setUnlogged(anyString());
+        verify(source, never()).revokeSession(anyString());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldInvalidateEntryOnRemoveAuthRegardlessOfOutcome(boolean success) {
@@ -148,6 +222,12 @@ class CacheDataSourceConsistencyTest {
         }
         // A background refresh would keep serving the old value until it finishes
         assertCacheInvalidated();
+    }
+
+    /** Seeds the cache with the exact instance supplied, so identity assertions are meaningful. */
+    private void seedExact(PlayerAuth stored) {
+        when(source.getAuth("playerone")).thenReturn(stored);
+        assertThat(dataSource.getAuth("PlayerOne"), sameInstance(stored));
     }
 
     /**
