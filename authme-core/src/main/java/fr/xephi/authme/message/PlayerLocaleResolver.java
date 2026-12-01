@@ -52,8 +52,23 @@ public final class PlayerLocaleResolver {
      */
     public static String resolveLanguage(Settings settings, CommandSender sender,
                                          BukkitCompatibilityAdapter compatibilityAdapter) {
-        if (settings == null || compatibilityAdapter == null || !(sender instanceof Player)
-                || !settings.getProperty(PluginSettings.PER_PLAYER_LOCALE)) {
+        return resolveLanguage(settings != null
+                && Boolean.TRUE.equals(settings.getProperty(PluginSettings.PER_PLAYER_LOCALE)),
+            sender, compatibilityAdapter);
+    }
+
+    /**
+     * Variant for callers that keep the per-player-locale setting cached and refresh it on reload,
+     * so the setting is not read again on every message.
+     *
+     * @param perPlayerLocaleEnabled whether per-player locale is enabled
+     * @param sender the command sender
+     * @param compatibilityAdapter adapter to retrieve the player's locale
+     * @return the player's language code, or {@code null} to fall back to the server-configured language
+     */
+    public static String resolveLanguage(boolean perPlayerLocaleEnabled, CommandSender sender,
+                                         BukkitCompatibilityAdapter compatibilityAdapter) {
+        if (!perPlayerLocaleEnabled || compatibilityAdapter == null || !(sender instanceof Player)) {
             return null;
         }
         return compatibilityAdapter.getPlayerLocale((Player) sender)
@@ -73,7 +88,8 @@ public final class PlayerLocaleResolver {
         if (minecraftLocale == null || minecraftLocale.trim().isEmpty()) {
             return null;
         }
-        String locale = minecraftLocale.toLowerCase(Locale.ROOT);
+        // Client locales are already lower case almost always; avoid a full copy when they are.
+        String locale = hasUpperCase(minecraftLocale) ? minecraftLocale.toLowerCase(Locale.ROOT) : minecraftLocale;
         String override = LOCALE_OVERRIDES.get(locale);
         if (override != null) {
             return override;
@@ -82,5 +98,14 @@ public final class PlayerLocaleResolver {
         String code = underscore > 0 ? locale.substring(0, underscore) : locale;
         // The locale is client-controlled and ends up in a file path and a cache key: accept plain codes only
         return isPlainCode(code) ? code : null;
+    }
+
+    private static boolean hasUpperCase(String value) {
+        for (int i = 0; i < value.length(); ++i) {
+            if (Character.isUpperCase(value.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 }
