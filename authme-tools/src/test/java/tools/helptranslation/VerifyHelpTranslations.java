@@ -18,6 +18,8 @@ import static tools.utils.FileIoUtils.listFilesOrThrow;
 public class VerifyHelpTranslations implements ToolTask {
 
     private static final Pattern HELP_MESSAGE_PATTERN = Pattern.compile("help_[a-z]{2,7}\\.yml");
+    /** Language codes are file name fragments: anything else could escape the messages folder. */
+    private static final Pattern LANGUAGE_CODE_PATTERN = Pattern.compile("[a-z]{2,7}");
     private static final String FOLDER = ToolsConstants.MAIN_RESOURCES_ROOT + "messages/";
 
     @Override
@@ -34,9 +36,38 @@ public class VerifyHelpTranslations implements ToolTask {
         String language = scanner.nextLine();
         if (language.isEmpty()) {
             getHelpTranslations().forEach(this::processFile);
+        } else if (!isValidLanguageCode(language)) {
+            System.out.println("Invalid language code '" + language
+                + "': expected 2 to 7 lowercase letters, e.g. 'it'");
         } else {
-            processFile(new File(FOLDER, "help_" + language + ".yml"));
+            processFile(getLanguageFile(language));
         }
+    }
+
+    /**
+     * Returns whether the given input is a plain language code. Anything else could point outside
+     * of the messages folder, e.g. a path such as {@code ../secret}.
+     *
+     * @param input the user input to validate
+     * @return true if the input is a valid language code
+     */
+    public static boolean isValidLanguageCode(String input) {
+        return input != null && LANGUAGE_CODE_PATTERN.matcher(input).matches();
+    }
+
+    /**
+     * Returns the help messages file for the given language code.
+     *
+     * @param language the language code, e.g. 'it'
+     * @return the corresponding help messages file
+     * @throws IllegalArgumentException if the language code is invalid
+     */
+    static File getLanguageFile(String language) {
+        if (!isValidLanguageCode(language)) {
+            throw new IllegalArgumentException("Invalid language code '" + language
+                + "': expected 2 to 7 lowercase letters, e.g. 'it'");
+        }
+        return new File(FOLDER, "help_" + language + ".yml");
     }
 
     private void processFile(File file) {

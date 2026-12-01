@@ -31,7 +31,7 @@ public final class ToolsRunner {
         ClassCollector collector = new ClassCollector(ToolsConstants.TOOLS_TEST_SOURCE_ROOT, "tools");
         Map<String, ToolTask> tasks = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (ToolTask task : collector.getInstancesOfType(ToolTask.class)) {
-            tasks.put(task.getTaskName(), task);
+            registerTask(tasks, task);
         }
 
         ToolsRunner runner = new ToolsRunner(tasks);
@@ -39,6 +39,20 @@ public final class ToolsRunner {
             runner.promptAndExecuteTask();
         } else {
             runner.executeAutomaticTasks(args);
+        }
+    }
+
+    /**
+     * Registers the given task in the map, failing when the task name is already taken.
+     *
+     * @param tasks the task map
+     * @param task the task to register
+     */
+    static void registerTask(Map<String, ToolTask> tasks, ToolTask task) {
+        ToolTask previous = tasks.put(task.getTaskName(), task);
+        if (previous != null) {
+            throw new IllegalStateException("Duplicate tool task name '" + task.getTaskName()
+                + "': registered by " + previous.getClass().getName() + " and " + task.getClass().getName());
         }
     }
 

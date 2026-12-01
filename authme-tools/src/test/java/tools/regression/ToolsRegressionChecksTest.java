@@ -2,6 +2,7 @@ package tools.regression;
 
 import fr.xephi.authme.message.MessageKey;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
 import tools.filegeneration.GeneratePluginYml;
 import tools.messages.AddJavaDocToMessageEnumTask;
 import tools.messages.VerifyMessagesTask;
@@ -9,30 +10,24 @@ import tools.utils.FileIoUtils;
 import tools.utils.TagReplacer;
 import tools.utils.TagValue.NestedTagValue;
 import tools.utils.TagValueHolder;
+
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 /**
- * Dependency-free regression checks for the development tools. Run with
- * {@code mvn -o -q -pl authme-tools exec:java -Dexec.mainClass=tools.regression.ToolsRegressionChecks}.
+ * Regression checks for the development tools, run by Surefire.
  */
-public final class ToolsRegressionChecks {
-    private ToolsRegressionChecks() {
-    }
+class ToolsRegressionChecksTest {
 
-    public static void main(String... args) throws Exception {
-        templateValuesAreInsertedLiterally();
-        repeatedTagsKeepTheirOwnBody();
-        languageCodesCannotEscapeTheMessagesFolder();
-        fileIoUsesUtf8();
-        pluginYmlTargetsAreDistinctAndExist();
-        missingMessageDefinitionDoesNotThrow();
-        System.out.println("Tools regression checks passed");
-    }
-
-    private static void templateValuesAreInsertedLiterally() {
+    @Test
+    void templateValuesAreInsertedLiterally() {
         NestedTagValue items = new NestedTagValue();
         items.add(TagValueHolder.create().put("item", "cost $9 \\ ok"));
         String template = "[value]{value}[/value] [#items]{item}[/#items]";
@@ -44,7 +39,8 @@ public final class ToolsRegressionChecks {
         assertEquals("$1\\path cost $9 \\ ok", result.trim());
     }
 
-    private static void repeatedTagsKeepTheirOwnBody() {
+    @Test
+    void repeatedTagsKeepTheirOwnBody() {
         NestedTagValue rows = new NestedTagValue();
         rows.add(TagValueHolder.create().put("item", "X"));
         rows.add(TagValueHolder.create().put("item", "Y"));
@@ -57,7 +53,8 @@ public final class ToolsRegressionChecks {
         assertEquals("first / second / Xa\nYa\n-Xb\nYb\n", result);
     }
 
-    private static void languageCodesCannotEscapeTheMessagesFolder() {
+    @Test
+    void languageCodesCannotEscapeTheMessagesFolder() {
         assertTrue(VerifyMessagesTask.isValidLanguageCode("en"), "Valid code must be accepted");
         assertTrue(VerifyMessagesTask.isValidLanguageCode("zhcn"), "Valid code must be accepted");
         assertFalse(VerifyMessagesTask.isValidLanguageCode("../../secret"));
@@ -68,19 +65,23 @@ public final class ToolsRegressionChecks {
         assertFalse(VerifyMessagesTask.isValidLanguageCode(null));
     }
 
-    private static void fileIoUsesUtf8() throws Exception {
+    @Test
+    void fileIoUsesUtf8() throws Exception {
         Path folder = Files.createTempDirectory("authme-tools-regression-");
         Path file = folder.resolve("unicode.txt");
         try {
             FileIoUtils.writeToFile(file, "héllo €");
             assertEquals("héllo €", FileIoUtils.readFromFile(file));
+            assertThrows(IllegalStateException.class,
+                () -> FileIoUtils.readFromFile(folder.resolve("missing.txt")));
         } finally {
             Files.deleteIfExists(file);
             Files.deleteIfExists(folder);
         }
     }
 
-    private static void pluginYmlTargetsAreDistinctAndExist() throws Exception {
+    @Test
+    void pluginYmlTargetsAreDistinctAndExist() throws Exception {
         Field field = GeneratePluginYml.class.getDeclaredField("PLUGIN_YML_FILES");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
@@ -92,32 +93,9 @@ public final class ToolsRegressionChecks {
         }
     }
 
-    private static void missingMessageDefinitionDoesNotThrow() {
+    @Test
+    void missingMessageDefinitionDoesNotThrow() {
         assertEquals("", AddJavaDocToMessageEnumTask.getMessageForJavaDoc(
             new YamlConfiguration(), MessageKey.values()[0]));
-    }
-
-    private static void assertEquals(Object expected, Object actual) {
-        if (!expected.equals(actual)) {
-            throw new AssertionError("Expected '" + expected + "' but got '" + actual + "'");
-        }
-    }
-
-    private static void assertEquals(int expected, int actual) {
-        if (expected != actual) {
-            throw new AssertionError("Expected " + expected + " but got " + actual);
-        }
-    }
-
-    private static void assertTrue(boolean condition, String message) {
-        if (!condition) {
-            throw new AssertionError(message);
-        }
-    }
-
-    private static void assertFalse(boolean condition) {
-        if (condition) {
-            throw new AssertionError("Expected false but got true");
-        }
     }
 }

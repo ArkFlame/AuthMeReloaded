@@ -32,7 +32,7 @@ public final class FileIoUtils {
         try {
             Files.write(path, contents.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            throw new UnsupportedOperationException("Failed to write to file '" + path + "'", e);
+            throw new IllegalStateException("Failed to write to file '" + path + "'", e);
         }
     }
 
@@ -50,7 +50,7 @@ public final class FileIoUtils {
         try {
             return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new UnsupportedOperationException("Could not read from file '" + file + "'", e);
+            throw new IllegalStateException("Could not read from file '" + file + "'", e);
         }
     }
 
@@ -64,7 +64,7 @@ public final class FileIoUtils {
         try {
             return Files.readAllLines(path, StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new UnsupportedOperationException("Could not read from file '" + path + "'", e);
+            throw new IllegalStateException("Could not read from file '" + path + "'", e);
         }
     }
 
