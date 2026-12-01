@@ -58,7 +58,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import fr.xephi.authme.listener.PaperDialogFlowTestSupport.SkipDialogFixture;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.SESSION_ID;
+import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.inlineMock;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.connectionSessions;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.invokeBlockingMethod;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.mockConnection;
@@ -322,17 +324,13 @@ public class PaperDialogFlowListenerTest {
 
     @Test
     public void shouldSkipPreJoinDialogsForAuthenticatedPlayerEvenIfPostJoinDialogsAreDisabled() throws Exception {
-        PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        CommonService commonService = mock(CommonService.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerCache playerCache = mock(PlayerCache.class, withSettings().mockMaker(MockMakers.INLINE));
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
-        SessionService sessionService = mock(SessionService.class, withSettings().mockMaker(MockMakers.INLINE));
-        ProxySessionManager proxySessionManager = mock(ProxySessionManager.class, withSettings().mockMaker(MockMakers.INLINE));
-        setField(listener, "commonService", commonService);
-        setField(listener, "playerCache", playerCache);
-        setField(listener, "preJoinDialogService", preJoinDialogService);
-        setField(listener, "sessionService", sessionService);
-        setField(listener, "proxySessionManager", proxySessionManager);
+        SkipDialogFixture fixture = new SkipDialogFixture();
+        PaperDialogFlowListener listener = fixture.listener;
+        CommonService commonService = fixture.commonService;
+        PlayerCache playerCache = fixture.playerCache;
+        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
+        SessionService sessionService = fixture.sessionService;
+        ProxySessionManager proxySessionManager = fixture.proxySessionManager;
 
         given(commonService.getProperty(RegistrationSettings.USE_DIALOG_UI)).willReturn(false);
         given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
@@ -360,17 +358,13 @@ public class PaperDialogFlowListenerTest {
 
     @Test
     public void shouldSkipPreJoinDialogsForPlayerWithValidSession() throws Exception {
-        PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        CommonService commonService = mock(CommonService.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerCache playerCache = mock(PlayerCache.class, withSettings().mockMaker(MockMakers.INLINE));
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
-        SessionService sessionService = mock(SessionService.class, withSettings().mockMaker(MockMakers.INLINE));
-        ProxySessionManager proxySessionManager = mock(ProxySessionManager.class, withSettings().mockMaker(MockMakers.INLINE));
-        setField(listener, "commonService", commonService);
-        setField(listener, "playerCache", playerCache);
-        setField(listener, "preJoinDialogService", preJoinDialogService);
-        setField(listener, "sessionService", sessionService);
-        setField(listener, "proxySessionManager", proxySessionManager);
+        SkipDialogFixture fixture = new SkipDialogFixture();
+        PaperDialogFlowListener listener = fixture.listener;
+        CommonService commonService = fixture.commonService;
+        PlayerCache playerCache = fixture.playerCache;
+        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
+        SessionService sessionService = fixture.sessionService;
+        ProxySessionManager proxySessionManager = fixture.proxySessionManager;
 
         given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
         given(commonService.getProperty(RestrictionSettings.UNRESTRICTED_NAMES)).willReturn(Set.of());
@@ -401,17 +395,13 @@ public class PaperDialogFlowListenerTest {
 
     @Test
     public void shouldSkipPreJoinDialogsForProxyAutoLogin() throws Exception {
-        PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        CommonService commonService = mock(CommonService.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerCache playerCache = mock(PlayerCache.class, withSettings().mockMaker(MockMakers.INLINE));
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
-        SessionService sessionService = mock(SessionService.class, withSettings().mockMaker(MockMakers.INLINE));
-        ProxySessionManager proxySessionManager = mock(ProxySessionManager.class, withSettings().mockMaker(MockMakers.INLINE));
-        setField(listener, "commonService", commonService);
-        setField(listener, "playerCache", playerCache);
-        setField(listener, "preJoinDialogService", preJoinDialogService);
-        setField(listener, "sessionService", sessionService);
-        setField(listener, "proxySessionManager", proxySessionManager);
+        SkipDialogFixture fixture = new SkipDialogFixture();
+        PaperDialogFlowListener listener = fixture.listener;
+        CommonService commonService = fixture.commonService;
+        PlayerCache playerCache = fixture.playerCache;
+        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
+        SessionService sessionService = fixture.sessionService;
+        ProxySessionManager proxySessionManager = fixture.proxySessionManager;
 
         given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
         given(commonService.getProperty(RestrictionSettings.UNRESTRICTED_NAMES)).willReturn(Set.of());
@@ -442,22 +432,15 @@ public class PaperDialogFlowListenerTest {
 
     @Test
     public void shouldSkipPreJoinDialogsForVerifiedPremiumPlayer() throws Exception {
-        PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        CommonService commonService = mock(CommonService.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerCache playerCache = mock(PlayerCache.class, withSettings().mockMaker(MockMakers.INLINE));
-        DataSource dataSource = mock(DataSource.class, withSettings().mockMaker(MockMakers.INLINE));
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
-        SessionService sessionService = mock(SessionService.class, withSettings().mockMaker(MockMakers.INLINE));
-        ProxySessionManager proxySessionManager = mock(ProxySessionManager.class, withSettings().mockMaker(MockMakers.INLINE));
-        PremiumLoginVerifier premiumLoginVerifier = mock(PremiumLoginVerifier.class, withSettings().mockMaker(MockMakers.INLINE));
-        setField(listener, "commonService", commonService);
-        setField(listener, "playerCache", playerCache);
+        SkipDialogFixture fixture = new SkipDialogFixture();
+        PaperDialogFlowListener listener = fixture.listener;
+        CommonService commonService = fixture.commonService;
+        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
+        DataSource dataSource = inlineMock(DataSource.class);
         setField(listener, "dataSource", dataSource);
-        setField(listener, "preJoinDialogService", preJoinDialogService);
-        setField(listener, "sessionService", sessionService);
-        setField(listener, "proxySessionManager", proxySessionManager);
+        PremiumLoginVerifier premiumLoginVerifier = inlineMock(PremiumLoginVerifier.class);
         setField(listener, "premiumLoginVerifier", premiumLoginVerifier);
-        setField(listener, "floodgateService", mock(FloodgateService.class, withSettings().mockMaker(MockMakers.INLINE)));
+        setField(listener, "floodgateService", inlineMock(FloodgateService.class));
 
         UUID premiumUuid = UUID.randomUUID();
         // Offline (v3) UUID simulates an offline-mode backend without proxy
@@ -471,9 +454,6 @@ public class PaperDialogFlowListenerTest {
         given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
         given(commonService.getProperty(RestrictionSettings.UNRESTRICTED_NAMES)).willReturn(Set.of());
         given(commonService.getProperty(PremiumSettings.ENABLE_PREMIUM)).willReturn(true);
-        given(playerCache.isAuthenticated("bobby")).willReturn(false);
-        given(proxySessionManager.shouldResumeSession("bobby")).willReturn(false);
-        given(sessionService.hasValidSession("bobby", null)).willReturn(false);
         given(dataSource.getAuth("bobby")).willReturn(auth);
         given(premiumLoginVerifier.getVerifiedUuid("Bobby")).willReturn(premiumUuid);
         given(preJoinDialogService.openSession("bobby")).willReturn(SESSION_ID);
@@ -531,18 +511,12 @@ public class PaperDialogFlowListenerTest {
     private static void configureFloodgateJoin(FloodgateService floodgateService,
                                                PreJoinDialogService preJoinDialogService, Audience audience,
                                                UUID playerId, PlayerAuth auth) throws Exception {
-        PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        CommonService commonService = mock(CommonService.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerCache playerCache = mock(PlayerCache.class, withSettings().mockMaker(MockMakers.INLINE));
-        DataSource dataSource = mock(DataSource.class, withSettings().mockMaker(MockMakers.INLINE));
-        SessionService sessionService = mock(SessionService.class, withSettings().mockMaker(MockMakers.INLINE));
-        ProxySessionManager proxySessionManager = mock(ProxySessionManager.class, withSettings().mockMaker(MockMakers.INLINE));
-        setField(listener, "commonService", commonService);
-        setField(listener, "playerCache", playerCache);
+        SkipDialogFixture fixture = new SkipDialogFixture();
+        PaperDialogFlowListener listener = fixture.listener;
+        CommonService commonService = fixture.commonService;
+        DataSource dataSource = inlineMock(DataSource.class);
         setField(listener, "dataSource", dataSource);
         setField(listener, "preJoinDialogService", preJoinDialogService);
-        setField(listener, "sessionService", sessionService);
-        setField(listener, "proxySessionManager", proxySessionManager);
         setField(listener, "floodgateService", floodgateService);
 
         given(commonService.getProperty(RegistrationSettings.USE_PREJOIN_DIALOG_UI)).willReturn(true);
@@ -566,20 +540,13 @@ public class PaperDialogFlowListenerTest {
 
     @Test
     public void shouldNotSkipPreJoinDialogsForUnverifiedPremiumPlayer() throws Exception {
-        PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        CommonService commonService = mock(CommonService.class, withSettings().mockMaker(MockMakers.INLINE));
-        PlayerCache playerCache = mock(PlayerCache.class, withSettings().mockMaker(MockMakers.INLINE));
-        DataSource dataSource = mock(DataSource.class, withSettings().mockMaker(MockMakers.INLINE));
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
-        SessionService sessionService = mock(SessionService.class, withSettings().mockMaker(MockMakers.INLINE));
-        ProxySessionManager proxySessionManager = mock(ProxySessionManager.class, withSettings().mockMaker(MockMakers.INLINE));
-        PremiumLoginVerifier premiumLoginVerifier = mock(PremiumLoginVerifier.class, withSettings().mockMaker(MockMakers.INLINE));
-        setField(listener, "commonService", commonService);
-        setField(listener, "playerCache", playerCache);
+        SkipDialogFixture fixture = new SkipDialogFixture();
+        PaperDialogFlowListener listener = fixture.listener;
+        CommonService commonService = fixture.commonService;
+        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
+        DataSource dataSource = inlineMock(DataSource.class);
         setField(listener, "dataSource", dataSource);
-        setField(listener, "preJoinDialogService", preJoinDialogService);
-        setField(listener, "sessionService", sessionService);
-        setField(listener, "proxySessionManager", proxySessionManager);
+        PremiumLoginVerifier premiumLoginVerifier = inlineMock(PremiumLoginVerifier.class);
         setField(listener, "premiumLoginVerifier", premiumLoginVerifier);
 
         UUID premiumUuid = UUID.randomUUID();
