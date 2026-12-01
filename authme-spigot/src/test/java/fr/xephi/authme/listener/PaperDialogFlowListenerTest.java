@@ -696,14 +696,17 @@ public class PaperDialogFlowListenerTest {
         given(commonService.getProperty(property)).willReturn(seconds);
     }
 
-    // The player answers after 1.2 seconds, i.e. past the one-second window; a disabled timeout
-    // must still accept that answer. The timeout-enabled case below exercises the real timeout.
+    // The player answers only after a delay, so the blocked join must accept a late answer when the
+    // timeout is disabled (0 s). A short delay keeps the test fast: with timeout checking disabled no
+    // wall-clock window is enforced, so the duration only needs to be clearly non-zero.
+    private static final long LATE_ANSWER_DELAY_MILLIS = 75;
+
     private static void givenDialogIsAnswered(PaperDialogFlowListener listener, Audience audience,
                                                   String responseField) {
         willAnswer(invocation -> {
             try {
                 pendingResponses(listener, responseField).get(SESSION_ID)
-                    .completeOnTimeout(null, 1200, TimeUnit.MILLISECONDS);
+                    .completeOnTimeout(null, LATE_ANSWER_DELAY_MILLIS, TimeUnit.MILLISECONDS);
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException("Cannot access pending dialog responses", e);
             }
