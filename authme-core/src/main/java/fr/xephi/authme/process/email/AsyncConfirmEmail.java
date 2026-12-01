@@ -40,7 +40,8 @@ public class AsyncConfirmEmail implements AsynchronousProcess {
         String playerName = player.getName();
         String authName = playerName.toLowerCase(Locale.ROOT);
 
-        PlayerAuth auth = playerCache.isAuthenticated(authName) ? playerCache.getAuth(authName) : null;
+        // A single lookup: a cached auth is the definition of "authenticated" for this process.
+        PlayerAuth auth = playerCache.getAuth(authName);
         if (auth == null) {
             // Not authenticated, or the cache entry was removed while this async task was queued.
             EmailProcessHelper.sendUnloggedMessage(service, dataSource, player);

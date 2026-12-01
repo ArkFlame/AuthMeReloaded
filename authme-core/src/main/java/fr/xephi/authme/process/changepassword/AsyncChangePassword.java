@@ -10,6 +10,7 @@ import fr.xephi.authme.process.AsynchronousProcess;
 import fr.xephi.authme.security.PasswordSecurity;
 import fr.xephi.authme.security.crypts.HashedPassword;
 import fr.xephi.authme.service.CommonService;
+import fr.xephi.authme.service.SessionService;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -31,6 +32,9 @@ public class AsyncChangePassword implements AsynchronousProcess {
 
     @Inject
     private PlayerCache playerCache;
+
+    @Inject
+    private SessionService sessionService;
 
     /**
      * Change password for an online player
@@ -55,6 +59,7 @@ public class AsyncChangePassword implements AsynchronousProcess {
             }
 
             updateCachedPassword(auth, hashedPassword);
+            sessionService.revokeSession(name);
             commonService.send(player, MessageKey.PASSWORD_CHANGED_SUCCESS);
             logger.info(playerName + " changed his password");
         } else {
@@ -71,7 +76,9 @@ public class AsyncChangePassword implements AsynchronousProcess {
      */
     public void changePasswordAsAdmin(CommandSender sender, String playerName, String newPassword) {
         String lowerCaseName = playerName.toLowerCase(Locale.ROOT);
-        if (!(playerCache.isAuthenticated(lowerCaseName) || dataSource.isAuthAvailable(lowerCaseName))) {
+        // getAuth is the single source of truth for an authenticated player; reuse the object below.
+        PlayerAuth cachedAuth = playerCache.getAuth(lowerCaseName);
+        if (cachedAuth == null && !dataSource.isAuthAvailable(lowerCaseName)) {
             if (sender == null) {
                 logger.warning("Tried to change password for user " + lowerCaseName + " but it doesn't exist!");
             } else {
@@ -82,7 +89,8 @@ public class AsyncChangePassword implements AsynchronousProcess {
 
         HashedPassword hashedPassword = passwordSecurity.computeHash(newPassword, lowerCaseName);
         if (dataSource.updatePassword(lowerCaseName, hashedPassword)) {
-            updateCachedPassword(playerCache.getAuth(lowerCaseName), hashedPassword);
+            updateCachedPassword(cachedAuth, hashedPassword);
+            sessionService.revokeSession(lowerCaseName);
             if (sender != null) {
                 commonService.send(sender, MessageKey.PASSWORD_CHANGED_SUCCESS);
                 logger.info(sender.getName() + " changed password of " + lowerCaseName);
