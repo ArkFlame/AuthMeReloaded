@@ -3,6 +3,8 @@ package fr.xephi.authme.events;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
+import java.util.Objects;
+
 /**
  * Common supertype for all AuthMe teleport events.
  * <p>
@@ -26,6 +28,7 @@ public abstract class AbstractTeleportEvent extends AbstractCancellableEvent {
      */
     public AbstractTeleportEvent(boolean isAsync, Player player, Location to) {
         super(isAsync);
+        Objects.requireNonNull(player, "player");
         this.player = player;
         this.from = player.getLocation();
         this.to = to;

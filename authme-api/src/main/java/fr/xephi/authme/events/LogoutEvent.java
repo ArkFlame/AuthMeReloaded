@@ -3,6 +3,8 @@ package fr.xephi.authme.events;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 
+import java.util.Objects;
+
 /**
  * This event is called when a player logs out through AuthMe, i.e. only when the player
  * has executed the {@code /logout} command. This event is not fired if a player simply
@@ -17,7 +19,7 @@ public class LogoutEvent extends CustomEvent {
      * @param player the player, never {@code null}
      */
     public LogoutEvent(Player player) {
-        this.player = player;
+        this.player = Objects.requireNonNull(player, "player");
     }
 
     /**

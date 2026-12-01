@@ -4,6 +4,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 
+import java.util.Objects;
+
 /**
  * Event fired after a player name has been unregistered by an admin or via the API.
  * <p>
@@ -25,7 +27,7 @@ public class UnregisterByAdminEvent extends AbstractUnregisterEvent {
      */
     public UnregisterByAdminEvent(Player player, String playerName, boolean isAsync, CommandSender initiator) {
         super(player, isAsync);
-        this.playerName = playerName;
+        this.playerName = Objects.requireNonNull(playerName, "playerName");
         this.initiator = initiator;
     }
 

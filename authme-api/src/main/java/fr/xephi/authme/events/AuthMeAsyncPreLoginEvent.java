@@ -3,6 +3,8 @@ package fr.xephi.authme.events;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 
+import java.util.Objects;
+
 /**
  * This event is called when a player uses the login command.
  * It is fired even when the player supplies an invalid password.
@@ -24,7 +26,7 @@ public class AuthMeAsyncPreLoginEvent extends CustomEvent {
      */
     public AuthMeAsyncPreLoginEvent(Player player, boolean isAsync) {
         super(isAsync);
-        this.player = player;
+        this.player = Objects.requireNonNull(player, "player");
     }
 
     /**

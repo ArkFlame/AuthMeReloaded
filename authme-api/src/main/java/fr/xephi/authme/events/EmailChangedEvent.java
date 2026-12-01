@@ -3,6 +3,8 @@ package fr.xephi.authme.events;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 
+import java.util.Objects;
+
 /**
  * This event is called when a player adds or changes his email address.
  */
@@ -22,7 +24,7 @@ public class EmailChangedEvent extends AbstractCancellableEvent {
         super(isAsync);
         this.player = player;
         this.oldEmail = oldEmail;
-        this.newEmail = newEmail;
+        this.newEmail = Objects.requireNonNull(newEmail, "newEmail");
     }
 
     /**

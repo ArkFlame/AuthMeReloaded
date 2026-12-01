@@ -15,7 +15,7 @@ import static org.mockito.Mockito.mock;
 /** Focused checks for the unregister event family, including its nullable fields. */
 class UnregisterEventTest {
 
-    private final Player player = mock(Player.class);
+    private final Player player = EventTestFixtures.player();
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})

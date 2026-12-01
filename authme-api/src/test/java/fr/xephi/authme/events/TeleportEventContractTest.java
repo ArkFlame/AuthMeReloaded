@@ -8,19 +8,16 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
-import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.mock;
 
 /** Verifies the origin/destination contract shared by all teleport events. */
 class TeleportEventContractTest {
 
-    private final Player player = mock(Player.class);
-    private final Location from = mock(Location.class);
-    private final Location to = mock(Location.class);
+    private final Location from = EventTestFixtures.location();
+    private final Location to = EventTestFixtures.location();
+    private final Player player = EventTestFixtures.playerAt(from);
 
     @Test
     void shouldExposeImmutableOriginAndMutableDestination() {
-        given(player.getLocation()).willReturn(from);
         AuthMeTeleportEvent event = new AuthMeTeleportEvent(player, to);
 
         assertThat(event.getPlayer(), sameInstance(player));
@@ -28,7 +25,7 @@ class TeleportEventContractTest {
         assertThat(event.getTo(), sameInstance(to));
         assertThat(event.isAsynchronous(), equalTo(false));
 
-        Location replacement = mock(Location.class);
+        Location replacement = EventTestFixtures.location();
         event.setTo(replacement);
         assertThat(event.getTo(), sameInstance(replacement));
         assertThat(event.getFrom(), sameInstance(from));
@@ -39,7 +36,6 @@ class TeleportEventContractTest {
 
     @Test
     void shouldInheritCancellation() {
-        given(player.getLocation()).willReturn(from);
         AuthMeTeleportEvent event = new AuthMeTeleportEvent(player, to);
 
         assertThat(event.isCancelled(), equalTo(false));
