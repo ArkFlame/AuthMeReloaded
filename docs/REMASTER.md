@@ -11,11 +11,12 @@ permissions, plugin id/name and package names are part of that contract.
 
 ## Final metrics
 
-Final verified delta from baseline `8c586db9f` at code state `fdc1c9c6b`, where the authoritative
-`integration-final10.log` ran: 387 commits, 774 files changed, +32,127/−4,585 lines, 553 main Java
-files (baseline 544) and 515 test Java files (baseline 414); main Java lines 47,813 baseline → 53,915
-final. Every opened workstream is merged into `master`; WS-34, WS-35, WS-65, WS-164 and WS-175 were
-never opened, and the WS-158, WS-170 and WS-185 finalizations are docs-only. See
+Final verified delta from baseline `8c586db9f` at code state `7d73d4346`, where the authoritative
+`integration-final12.log` ran: 446 commits, 897 files changed, +37,297/−5,050 lines, 552 main Java
+files (baseline 544) and 525 test Java files (baseline 414); main Java lines 47,813 baseline → 54,811
+final, test lines 62,059. Every opened workstream is merged into `master`; WS-34, WS-35, WS-65,
+WS-164 and WS-175 were never opened, WS-194 and WS-195 were stopped at the worker cap, and the
+WS-158, WS-170, WS-185 and WS-216 finalizations are docs-only. See
 [.agents/registry.md](../.agents/registry.md) for the per-workstream record.
 
 The final performance and reliability systems are:
@@ -182,22 +183,36 @@ A worker writes only its own report under `.agents/reports/`.
   (ws-174); Folia one-shot tasks are retained and dialog disable completes pending futures (ws-181);
   pre-join uses a single claim with forwarding retries and expired-claim pruning (ws-182); command
   test fixtures are shared (ws-176).
+- **Audit-driven hardening (WS-186..215)**: the final TOTP QR exfiltration path is removed (ws-198);
+  command tab completion and dispatch are fixed (ws-196, ws-213); session caches are copy-on-write and
+  offline permission fallbacks are restored (ws-210); async join claims no longer leak (ws-199); the
+  session monitor and cache-poisoning paths are cleaned up (ws-203); listener ordering is corrected
+  (ws-202); message regexes and caches are fixed (ws-197); shutdown runs the quit-save executor
+  (ws-200) and Spigot teleport/Folia shutdown are repaired (ws-214); the SQLite email index uses
+  NOCASE (ws-201); settings validation, docs and config migration are aligned (ws-204); API contract
+  restorations land (ws-211); the tools module gains a JUnit suite and reproducible docs (ws-215);
+  lifecycle fixes land (ws-212).
 
 ## Final verification
 
-The authoritative full reactor ran at code state `fdc1c9c6b` (WS-184). The WS-185 finalization
-changes only documentation, so the code evidence below still applies:
+The authoritative full reactor ran at code state `7d73d4346` (test-only fix on top of WS-210 merge
+`e9d37449d`). The WS-216 finalization changes only documentation, so the code evidence below still
+applies:
 
 ```
 JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true
 ```
 
-BUILD SUCCESS in 01:05 min, `FINAL10_EXIT=0`, all eight reactor projects SUCCESS; API 59 tests,
-core 2,276 (58 skipped), Bungee 72, Velocity 89, Spigot 168 — 2,664 tests total, 0 failures and
-0 errors. Evidence: `integration-final10.log` in `/run/media/linsaftw/SDD/GitHub/ArkFlame/`; the
-prior `integration-final7.log` and `integration-final6.log` reported 2,639 tests. Package
-verification on the same code state: `package-final10.log`, `PKG10_EXIT=0`. Earlier history
-is in [.agents/integration.md](../.agents/integration.md).
+BUILD SUCCESS in 01:19 min, `FINAL12_EXIT=0`, all eight reactor projects SUCCESS; API 61 tests,
+core 2,350 (58 skipped), Bungee 72, Velocity 89, Tools 23, Spigot 182 (1 skipped) — 2,777 tests
+total, 0 failures and 0 errors. Evidence: `integration-final12.log` in
+`/run/media/linsaftw/SDD/GitHub/ArkFlame/`. The prior `integration-final11.log` on `e9d37449d` failed
+with 2 Core errors in `DistributedFilesPersistenceHandlerTest` (a mocked `Location.clone()` returned
+null against WS-210's defensive limbo snapshot clone); `7d73d4346` fixes the test helper to return a
+real `Location`, test-only. `integration-final10.log` reported 2,664 tests, and
+`integration-final7.log` / `integration-final6.log` reported 2,639. Package verification on the same
+code state: `package-final12.log`, `PKG12_EXIT=0`. Earlier history is in
+[.agents/integration.md](../.agents/integration.md).
 
 ## Current status
 

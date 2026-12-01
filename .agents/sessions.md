@@ -7,9 +7,9 @@ worker finishes. The pool is now closed at 0 active and no unmerged `ws/*` branc
 Verified-hash rule: before merge, the orchestrator confirmed the reported hash
 with `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on
 the worker branch, and merged in dependency order. `verified` means the workstream is included in the
-authoritative final reactor (`integration-final10.log`, BUILD SUCCESS, exit 0); a worker's scoped
-test result alone is evidence for its scope only. Final code state: `fdc1c9c6b`, covered by
-`integration-final10.log`; the WS-185 docs-only finalization inherits that evidence. Never run two
+authoritative final reactor (`integration-final12.log`, BUILD SUCCESS, exit 0); a worker's scoped
+test result alone is evidence for its scope only. Final code state: `7d73d4346`, covered by
+`integration-final12.log`; the WS-216 docs-only finalization inherits that evidence. Never run two
 Maven commands against the same `authme-core/target`.
 
 Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and
@@ -83,7 +83,7 @@ through `59e0ba4ee`.
 ## Final wave map (all merged and verified unless noted)
 
 Session IDs for these waves were not persisted. Hashes are the merge commits on `master`, verified
-with `git cat-file -t`; all are also covered by the current `integration-final10.log`.
+with `git cat-file -t`; all are also covered by the current `integration-final12.log`.
 
 | ID | Branch | Hash | ID | Branch | Hash |
 |---|---|---|---|---|---|
@@ -122,7 +122,7 @@ merged at `435bfb0e1`. WS-34, WS-35 and WS-65 were never opened.
 ## Final wave: docs refresh and last fixes (WS-113..WS-119)
 
 Session IDs for this wave were not recorded; these rows are historical merges before the final code
-state `fdc1c9c6b`. Hashes are merge commits on `master` for merged rows.
+state `7d73d4346`. Hashes are merge commits on `master` for merged rows.
 
 | ID | Branch | Worktree | Session | Hash | Status |
 |---|---|---|---|---|---|
@@ -139,7 +139,7 @@ state `fdc1c9c6b`. Hashes are merge commits on `master` for merged rows.
 
 Session IDs were not recorded. `Merge` is the first landing commit on `master` (a tip hash where the
 branch was fast-forwarded); every row is completed/merged. All are covered by the current reactor
-`integration-final10.log` at code state `fdc1c9c6b`.
+`integration-final12.log` at code state `7d73d4346`.
 
 | ID | Branch | Tip | Merge | Status |
 |---|---|---|---|---|
@@ -190,8 +190,8 @@ exclusion is BLOCKED because TOTP QR generation needs `URIBuilder`.
 | WS-156 | ws/156-dead-code-cleanup | 2b089d500 | 2b089d500 | completed/merged (fast-forward) |
 | WS-157 | ws/157-cross-module-dedup | 0fc44d0b4 | fe5c39dfe | completed/merged |
 
-The pool is closed at 0 active. Every local `ws/*` branch through WS-184 is an ancestor of
-`fdc1c9c6b`; no unmerged workstream branch remains. WS-158 is the docs-only finalization on
+The pool is closed at 0 active. Every local `ws/*` branch through WS-215 is an ancestor of
+`7d73d4346`; no unmerged workstream branch remains. WS-158 is the docs-only finalization on
 `ws/158-final-docs`.
 
 ## Wave 7: post-remaster fixes, speed and audit (WS-159..169)
@@ -212,13 +212,13 @@ WS-164 was never opened.
 | WS-168 | ws/168-limbo-backpressure | cda574127 | a7cf59dac | completed/merged |
 | WS-169 | ws/169-static-config-polish | dfe9c4c28 | 115639860 | completed/merged |
 
-The pool is closed at 0 active and the final reactor `integration-final10.log` ran at code state
-`fdc1c9c6b`. WS-185 is the docs-only finalization on `ws/185-final-docs` and inherits that evidence.
+The pool is closed at 0 active and the final reactor `integration-final12.log` ran at code state
+`7d73d4346`. WS-216 is the docs-only finalization on `ws/216-final-docs` and inherits that evidence.
 
 ## Wave 8: post-remaster audits and platform fixes (WS-171..184)
 
 Same hash convention as Wave 7. WS-175 and WS-164 were never opened; session IDs were not recorded
-except where listed. All rows are completed/merged and covered by `integration-final10.log`.
+except where listed. All rows are completed/merged and covered by `integration-final12.log`.
 
 | ID | Branch | Tip | Merge | Session | Status |
 |---|---|---|---|---|---|
@@ -238,3 +238,53 @@ except where listed. All rows are completed/merged and covered by `integration-f
 
 WS-171 landed directly on `master`; WS-184 was fast-forwarded. The pool is closed at 0 active, and
 no unmerged `ws/*` branch remains.
+
+## Wave 9: final read-only audits (WS-186..195)
+
+Same hash convention as Wave 8. WS-194 and WS-195 were stopped at the 8-worker cap and produced no
+commits; their partial findings are covered by WS-203 and the later audit/fix waves.
+
+| ID | Branch | Worktree | Session | Status |
+|---|---|---|---|---|
+| WS-186 | ws/186-core-process-audit | ws-186 | ses_dcce45236ffe0a2i2QXEgsFOrJ | completed/merged (audit) |
+| WS-187 | ws/187-core-service-audit | ws-187 | ses_dcce45234ffe5Dt648G0cDYsAr | completed/merged (audit) |
+| WS-188 | ws/188-core-datasource-audit | ws-188 | ses_dcce45231ffehpQLYjhYzPvkse | completed/merged (audit) |
+| WS-189 | ws/189-core-security-audit | ws-189 | ses_dcce4522fffejXJHUO9S6KLaxk | completed/merged (audit) |
+| WS-190 | ws/190-core-listener-audit | ws-190 | ses_dcce45228ffe9XM4N4zTBqIbMf | completed/merged (audit) |
+| WS-191 | ws/191-core-command-audit | ws-191 | ses_dcce45226ffepANq7eWZnp56gn | completed/merged (audit) |
+| WS-192 | ws/192-settings-layout-audit | ws-192 | ses_dcce45224ffee0JpX4JAoVBbku | completed/merged (audit) |
+| WS-193 | ws/193-core-util-audit | ws-193 | ses_dcce45223ffeGB5ViGOvNhMQa6 | completed/merged (audit, fast-forward) |
+| WS-194 | ws/194-core-runtime-audit | ws-194 | ses_dcce45220ffecpQQgpaNXz2c7X | stopped at the 8-worker cap; no commit |
+| WS-195 | ws/195-test-dedup-audit | ws-195 | ses_dcce4521effewkrOqI6k21a1hl | stopped at the 8-worker cap; no commit |
+
+## Wave 10: audit-driven fixes (WS-196..215)
+
+Same hash convention as Wave 8. WS-204's session ID was not recorded. All rows are completed and
+merged; WS-205..209 are read-only audits. All are covered by `integration-final12.log`.
+
+| ID | Branch | Worktree | Session | Status |
+|---|---|---|---|---|
+| WS-196 | ws/196-command-fixes | ws-196 | ses_dccd13cb7ffeUrH2Yzn07h9FGA | completed/merged |
+| WS-197 | ws/197-message-util-fixes | ws-197 | ses_dccd13cb0ffeeM5MhxvLSmWfbj | completed/merged |
+| WS-198 | ws/198-security-fixes | ws-198 | ses_dcccb87c9ffe1hggvuCrbOwx6X | completed/merged |
+| WS-199 | ws/199-service-fixes | ws-199 | ses_dcccb87c4ffeuUuMjG1S7Pdb46 | completed/merged |
+| WS-200 | ws/200-process-fixes | ws-200 | ses_dccc728d8ffeLYZV5TxIAlT5zt | completed/merged |
+| WS-201 | ws/201-datasource-fixes | ws-201 | ses_dcc9fee52ffeRHA1pZRcBSExG8 | completed/merged |
+| WS-202 | ws/202-listener-fixes | ws-202 | ses_dccc0be30ffeFcwP3Az7Dezfc2 | completed/merged |
+| WS-203 | ws/203-runtime-cleanup | ws-203 | ses_dccbe251affez13aDW7eLkWU3S | completed/merged |
+| WS-204 | ws/204-settings-fixes | ws-204 | not recorded | completed/merged |
+| WS-205 | ws/205-data-permission-audit | ws-205 | ses_dcca3c053ffe26DjS5zwCJNmgp | completed/merged (audit) |
+| WS-206 | ws/206-api-audit | ws-206 | ses_dcca3c049ffeEbQ6vxteKJF70f | completed/merged (audit) |
+| WS-207 | ws/207-lifecycle-audit | ws-207 | ses_dcca3c042ffea3OGrGMqh76L26 | completed/merged (audit) |
+| WS-208 | ws/208-tools-audit | ws-208 | ses_dcc9a881cffecYW5CEK1tJTSXC | completed/merged (audit) |
+| WS-209 | ws/209-spigot-platform-audit | ws-209 | ses_dcc9a8813ffe4InljiR7Icn3Db | completed/merged (audit) |
+| WS-210 | ws/210-data-permission-fixes | ws-210 | ses_dcc97b81effeJyS5u2e6vTXNnx | completed/merged |
+| WS-211 | ws/211-api-contract-fixes | ws-211 | ses_dcc97b803ffetGhr1cpqYjmNGP | completed/merged |
+| WS-212 | ws/212-lifecycle-fixes | ws-212 | ses_dcc9294ecffeVT41g1aEQ2QlTL | completed/merged |
+| WS-213 | ws/213-command-cache-fixes | ws-213 | ses_dcc9032abffe615GkOIJt657NM | completed/merged |
+| WS-214 | ws/214-spigot-platform-fixes | ws-214 | ses_dcc81fa25ffeou3c9bwsKTV6Qw | completed/merged |
+| WS-215 | ws/215-tools-fixes | ws-215 | ses_dcc89d4baffeD36yNtf5MSWaqP | completed/merged |
+
+The pool is stopped at 0 active. The final reactor `integration-final12.log` ran at code state
+`7d73d4346` with `FINAL12_EXIT=0` and BUILD SUCCESS in 01:19; WS-216 is the docs-only finalization on
+`ws/216-final-docs` and inherits that evidence. No unmerged `ws/*` branch remains.

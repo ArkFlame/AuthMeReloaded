@@ -151,11 +151,35 @@ the full final reactor above. No test was deleted.
 - WS-155 is merged but partial: the geoip2 exclusions shipped, while the googleauth HTTP exclusion is
   BLOCKED because TOTP QR generation calls `URIBuilder`; the changes do not affect this reactor.
 
-## Fresh reactor: `integration-final10.log` (current)
+## Fresh reactor: `integration-final12.log` (current)
+
+- Code state `7d73d43463345c4c42538c4d1d33428685fac9c1` (test-only fix on top of the WS-210 merge
+  `e9d37449d`). All WS-186..WS-215 merges landed before the run; WS-194 and WS-195 were stopped at
+  the 8-worker cap with no commits, and the WS-216 docs-only finalization inherits this evidence.
+- Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+- Result: `FINAL12_EXIT=0`, exit 0, BUILD SUCCESS, total time 01:19 min; all eight reactor projects
+  SUCCESS; 0 failures and 0 errors.
+- Module test counts: API 61, Core 2,350 (58 skipped), Bungee 72, Velocity 89, Tools 23, Spigot 182
+  (1 skipped) — 2,777 tests total; the root and Spigot-1.8 modules have no tests.
+- Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/integration-final12.log`.
+- Package verification: `package-final12.log`, `PKG12_EXIT=0`; the shaded Spigot jar still bundles
+  relocated ConfigMe/Hikari/SLF4J, the SQLite/MySQL/MariaDB/PostgreSQL drivers, bcprov and geoip2,
+  and no test libraries.
+- Final11 regression history: `integration-final11.log` on `e9d37449d` failed with 2 Core errors in
+  `DistributedFilesPersistenceHandlerTest` because WS-210's defensive `LimboPlayer.getLocation()`
+  clone hit a mocked `Location.clone()` returning null; the test helper now returns a real `Location`
+  (`7d73d4346`, test-only), then final12 was green.
+- Wave summary: read-only audits WS-186..193, 205..209 drove the fixes WS-196..204 and WS-210..215
+  (TOTP QR exfiltration removed, command tab completion, copy-on-write auth caches, shutdown quit-save
+  executor, NOCASE SQLite email index, listener ordering, message caches, API contract restorations,
+  Spigot teleport/Folia shutdown fixes, tools JUnit suite, config migration); WS-203 cleaned up runtime
+  findings from the stopped WS-194.
+
+## Prior reactor: `integration-final10.log`
 
 - Code state `fdc1c9c6bdc5f06207ca1eebc36e0c9fb911b1c6` (WS-184 fast-forward). All WS-171..WS-184
-  merges landed before the run; WS-175 and WS-164 were never opened, and the WS-185 docs-only
-  finalization inherits this evidence.
+  merges landed before the run; WS-175 and WS-164 were never opened, and the historical WS-185
+  docs-only finalization inherited this evidence.
 - Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
 - Result: `FINAL10_EXIT=0`, exit 0, BUILD SUCCESS, total time 01:05 min; all eight reactor projects
   SUCCESS; 0 failures and 0 errors.

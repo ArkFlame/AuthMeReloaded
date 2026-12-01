@@ -1,17 +1,18 @@
 # Workstream registry
 
-Snapshot: final code state `fdc1c9c6b` (WS-184 fast-forward); verified by `integration-final10.log`
-(2,664 tests, 0 failures/errors, 58 skipped). This registry is current for the WS-185 docs-only
-finalization, which inherits that reactor.
+Snapshot: final code state `7d73d4346` (test-only fix on top of WS-210 merge `e9d37449d`); verified
+by `integration-final12.log` (2,777 tests, 0 failures/errors, 59 skipped). This registry is current for
+the WS-216 docs-only finalization, which inherits that reactor.
 Every hash below
 was checked with `git cat-file -t <hash>`; merged rows use the merge/first-landing commit on `master`
 (fast-forwards use the tip itself), and the outcome names the branch tip where it differs. `n/a`
-means no own commit. WS-158, WS-170 and WS-185 are docs-only, so the code evidence is unchanged.
+means no own commit. WS-158, WS-170, WS-185 and WS-216 are docs-only, so the code evidence is
+unchanged.
 
 Statuses: `verified` = merged and covered by the earlier authoritative reactor
 (`integration-final3.log`, FINAL3_EXIT=0); `merged` = landed and covered by an authoritative reactor
-(`integration-final4.log` for rows through WS-157, `integration-final10.log` at `fdc1c9c6b` for
-WS-159..WS-184), including docs-only rows; `audit` = read-only report merged with the same coverage;
+(`integration-final4.log` for rows through WS-157, `integration-final12.log` at `7d73d4346` for
+WS-159..WS-215), including docs-only rows; `audit` = read-only report merged with the same coverage;
 `reported` = commit/report on a branch, never merged; `planned` = never opened; `n/a` = opened but
 produced no own commit.
 
@@ -198,13 +199,58 @@ produced no own commit.
 | WS-183 | Velocity login trust | ws/183-velocity-trust | 158212496 | merged | Tip `c50b9281f`: pending premium across enrollment kick, logout clears verified premium, stale ACK ignored, reload-disabled autoLogin, malformed reload keeps the bridge usable. |
 | WS-184 | Bungee login trust | ws/184-bungee-trust | fdc1c9c6b | merged | Fast-forward of tip `fdc1c9c6b`: verified premium UUID reused on every auto-login retry, no auth mark for offline login message, handshake retry token released, reload reports success only when applied. |
 
+## Wave 9: final read-only audits (WS-186..195)
+
+All rows are read-only reports merged with the final12 coverage unless noted. WS-194 and WS-195 were
+stopped at the 8-worker cap and produced no commits.
+
+| ID | Scope | Branch | Hash | Status | Outcome |
+|---|---|---|---|---|---|
+| WS-186 | Core process audit | ws/186-core-process-audit | 5a3ee5fdb | audit | Tip `be2fa9b54`: read-only process audit. |
+| WS-187 | Core service audit | ws/187-core-service-audit | 46d28d633 | audit | Tip `6bf36e234`: read-only service audit. |
+| WS-188 | Core datasource audit | ws/188-core-datasource-audit | 5c7407bfa | audit | Tip `8d68982c9`: read-only datasource audit. |
+| WS-189 | Core security audit | ws/189-core-security-audit | a038fefd9 | audit | Tip `ff21d806e`: read-only security audit. |
+| WS-190 | Core listener audit | ws/190-core-listener-audit | a72debc03 | audit | Tip `3080e4da8`: read-only listener audit. |
+| WS-191 | Core command audit | ws/191-core-command-audit | 3efb0d198 | audit | Tip `ffebdadaa`: read-only command audit. |
+| WS-192 | Settings layout audit | ws/192-settings-layout-audit | 1bfbe1972 | audit | Tip `41a2ac86e`: read-only settings audit. |
+| WS-193 | Core util/message/output audit | ws/193-core-util-audit | c20c7fdf0 | audit | Fast-forward of tip `c20c7fdf0` (no separate merge): read-only util/message/output audit. |
+| WS-194 | Core runtime audit | ws/194-core-runtime-audit | 631d66e5a | stopped | No commit; stopped at the 8-worker cap; partial findings covered by WS-203. |
+| WS-195 | Test dedup audit | ws/195-test-dedup-audit | 631d66e5a | stopped | No commit; stopped at the 8-worker cap; partial findings covered by later audit/fix waves. |
+
+## Wave 10: audit-driven fixes (WS-196..215)
+
+All rows landed and are covered by `integration-final12.log` at `7d73d4346`.
+
+| ID | Scope | Branch | Hash | Status | Outcome |
+|---|---|---|---|---|---|
+| WS-196 | Command fixes | ws/196-command-fixes | 90c34c0d7 | merged | Tip `ebe4b47c6`: command tab completion and dispatch fixes. |
+| WS-197 | Message/util fixes | ws/197-message-util-fixes | a0831f200 | merged | Tip `cab40ce29`: message regex and cache fixes. |
+| WS-198 | Security fixes | ws/198-security-fixes | 90097757c | merged | Tip `6e9723157`: TOTP QR exfiltration path removed. |
+| WS-199 | Service fixes | ws/199-service-fixes | 4c5c4b0a0 | merged | Tip `bda741eb8`: async join claim leak fixed. |
+| WS-200 | Process fixes | ws/200-process-fixes | 7df9470b1 | merged | Tip `9b960b0e3`: shutdown quit-save executor fix. |
+| WS-201 | Datasource fixes | ws/201-datasource-fixes | d1d604c6c | merged | Tip `3e657adf3`: NOCASE SQLite email index. |
+| WS-202 | Listener fixes | ws/202-listener-fixes | e5ed0aa2f | merged | Tip `bff43b94c`: listener ordering and registration fixes. |
+| WS-203 | Runtime cleanup | ws/203-runtime-cleanup | 923e36438 | merged | Tip `6d1da6545`: session monitor and cache-poisoning fixes. |
+| WS-204 | Settings fixes | ws/204-settings-fixes | 37638e28f | merged | Tip `f5032adcf`: settings validation, docs and config migration. |
+| WS-205 | Data/permission audit | ws/205-data-permission-audit | f21453285 | audit | Tip `3a4623431`: read-only data/permission audit. |
+| WS-206 | API audit | ws/206-api-audit | 64af49a03 | audit | Tip `e26959f53`: read-only API audit. |
+| WS-207 | Lifecycle audit | ws/207-lifecycle-audit | 5194bd51c | audit | Tip `1a89a50ef`: read-only lifecycle audit. |
+| WS-208 | Tools/legacy audit | ws/208-tools-audit | 415d220b5 | audit | Tip `abd164a65`: read-only tools/legacy audit. |
+| WS-209 | Spigot platform audit | ws/209-spigot-platform-audit | 6742910ff | audit | Tip `6e5cdcc20`: read-only Spigot platform audit. |
+| WS-210 | Data/permission fixes | ws/210-data-permission-fixes | e9d37449d | merged | Tip `815a61b41`: copy-on-write auth cache and offline permission fallbacks. |
+| WS-211 | API contract fixes | ws/211-api-contract-fixes | ef18441ca | merged | Tip `257a3fcab`: API contract restorations. |
+| WS-212 | Lifecycle fixes | ws/212-lifecycle-fixes | dcad51523 | merged | Tip `f50680e51`: lifecycle fixes. |
+| WS-213 | Command cache fixes | ws/213-command-cache-fixes | 1a55de88b | merged | Tip `c03ea7f6d`: command cache fixes. |
+| WS-214 | Spigot platform fixes | ws/214-spigot-platform-fixes | 7e39e8e06 | merged | Tip `078e08ba1`: Spigot teleport and Folia shutdown fixes. |
+| WS-215 | Tools fixes | ws/215-tools-fixes | 598eea09d | merged | Tip `69af4ceff`: tools JUnit suite and reproducible docs. |
+
 WS-119's hash is the fast-forward merge on `master`; the branch's own docs commits are `554713d079`
 and `5b6ce72a1`. WS-120, WS-146 and WS-156 were fast-forwarded; WS-160 and WS-166 landed directly on
 `master` without a merge commit. WS-155 is merged but only partial because the googleauth HTTP
 exclusion is unsafe for TOTP QR generation (WS-159 then removed that dependency path instead).
-`fdc1c9c6b` is the final code state; the WS-185 docs-only finalization on `ws/185-final-docs`
-inherits `integration-final10.log`. WS-158 and WS-170 are docs-only, WS-175 and WS-164 were never
-opened, WS-184 landed by fast-forward, WS-171 landed directly on `master`, and no `ws/*` branch is
-unmerged.
+`7d73d4346` is the final code state; the WS-216 docs-only finalization on `ws/216-final-docs`
+inherits `integration-final12.log`. WS-158, WS-170 and WS-185 are docs-only, WS-175 and WS-164 were
+never opened, WS-184 landed by fast-forward, WS-171 landed directly on `master`, and no `ws/*` branch
+is unmerged.
 Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
 [sessions.md](sessions.md).
