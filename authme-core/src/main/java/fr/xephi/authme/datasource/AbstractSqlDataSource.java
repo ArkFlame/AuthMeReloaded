@@ -72,6 +72,14 @@ public abstract class AbstractSqlDataSource implements DataSource {
             + col.REGISTRATION_DATE + " IS NULL OR " + col.REGISTRATION_DATE + " < ?);";
     }
 
+    /**
+     * Returns the handler used by read-only lookups. MySQL and PostgreSQL share the write handler because their
+     * connections come from a pool; SQLite overrides this to use a dedicated read-only connection.
+     */
+    protected AuthMeColumnsHandler getReadColumnsHandler() {
+        return columnsHandler;
+    }
+
     protected String getFindAuthSql() {
         return findAuthSql;
     }
@@ -83,7 +91,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
     @Override
     public boolean isAuthAvailable(String user) {
         try {
-            return columnsHandler.retrieve(user, AuthMeColumns.NAME).rowExists();
+            return getReadColumnsHandler().retrieve(user, AuthMeColumns.NAME).rowExists();
         } catch (SQLException e) {
             logSqlException(e);
             return false;
@@ -93,7 +101,8 @@ public abstract class AbstractSqlDataSource implements DataSource {
     @Override
     public HashedPassword getPassword(String user) {
         try {
-            DataSourceValues values = columnsHandler.retrieve(user, AuthMeColumns.PASSWORD, AuthMeColumns.SALT);
+            DataSourceValues values =
+                getReadColumnsHandler().retrieve(user, AuthMeColumns.PASSWORD, AuthMeColumns.SALT);
             return values.rowExists()
                 ? new HashedPassword(values.get(AuthMeColumns.PASSWORD), values.get(AuthMeColumns.SALT))
                 : null;
@@ -167,7 +176,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
 
     @Override
     public int countAuthsByEmail(String email) {
-        return columnsHandler.count(eqIgnoreCase(AuthMeColumns.EMAIL, email));
+        return getReadColumnsHandler().count(eqIgnoreCase(AuthMeColumns.EMAIL, email));
     }
 
     @Override
@@ -207,7 +216,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
 
     @Override
     public int getAccountsRegistered() {
-        return columnsHandler.count(new AlwaysTruePredicate<>());
+        return getReadColumnsHandler().count(new AlwaysTruePredicate<>());
     }
 
     @Override
@@ -228,7 +237,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
     @Override
     public DataSourceValue<String> getEmail(String user) {
         try {
-            return columnsHandler.retrieve(user, AuthMeColumns.EMAIL);
+            return getReadColumnsHandler().retrieve(user, AuthMeColumns.EMAIL);
         } catch (SQLException e) {
             logSqlException(e);
             return DataSourceValueImpl.unknownRow();
@@ -238,7 +247,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
     /** Returns the names of all rows matching the given predicate, or an empty list on SQL errors. */
     private List<String> retrieveNames(Predicate<ColumnContext> predicate) {
         try {
-            return columnsHandler.retrieve(predicate, AuthMeColumns.NAME);
+            return getReadColumnsHandler().retrieve(predicate, AuthMeColumns.NAME);
         } catch (SQLException e) {
             logSqlException(e);
             return Collections.emptyList();
@@ -360,7 +369,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
     /** Returns whether the given integer flag column is set to 1 for the user. */
     private boolean isFlagSet(String user, DataSourceColumn<Integer> column) {
         try {
-            DataSourceValue<Integer> result = columnsHandler.retrieve(user, column);
+            DataSourceValue<Integer> result = getReadColumnsHandler().retrieve(user, column);
             return result.rowExists() && result.getValue() != null && result.getValue() == 1;
         } catch (SQLException e) {
             logSqlException(e);
