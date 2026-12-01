@@ -59,6 +59,10 @@ final class ProxyPremiumVerificationPacketListener extends PacketListenerAbstrac
             }
         } catch (RuntimeException e) {
             User user = event.getUser();
+            if (user == null) {
+                warningLogger.accept("Unhandled proxy premium verification error: " + e.getMessage());
+                return;
+            }
             String connectionKey = connectionKey(user);
             String username = loginVerifier.getPendingUsername(connectionKey);
             boolean pendingPremiumEnrollment = loginVerifier.isPendingPremiumEnrollment(connectionKey);
@@ -97,14 +101,18 @@ final class ProxyPremiumVerificationPacketListener extends PacketListenerAbstrac
 
     private void handleEncryptionResponse(PacketReceiveEvent event) {
         User user = event.getUser();
+        if (user == null) {
+            return;
+        }
         String connectionKey = connectionKey(user);
-        if (!loginVerifier.hasPending(connectionKey)) {
+        ProxyPremiumLoginVerifier.PendingVerification verification = loginVerifier.claimPending(connectionKey);
+        if (verification == null) {
             return;
         }
 
-        String username = loginVerifier.getPendingUsername(connectionKey);
-        UUID playerUuid = loginVerifier.getPendingPlayerUuid(connectionKey);
-        boolean pendingPremiumEnrollment = loginVerifier.isPendingPremiumEnrollment(connectionKey);
+        String username = verification.username();
+        UUID playerUuid = verification.playerUuid();
+        boolean pendingPremiumEnrollment = verification.pendingPremiumEnrollment();
         ClientVersion clientVersion = user.getClientVersion();
         WrapperLoginClientEncryptionResponse wrapper = new WrapperLoginClientEncryptionResponse(event);
 
@@ -135,16 +143,26 @@ final class ProxyPremiumVerificationPacketListener extends PacketListenerAbstrac
         }
         encryptedVerifyToken = encryptedVerifyToken.clone();
 
-        loginVerifier.completeVerification(connectionKey, sharedSecret, encryptedVerifyToken)
-            .thenAccept(maybeUuid -> {
-                onVerificationCompleted(username, maybeUuid, pendingPremiumEnrollment);
-                resumeLogin(user, username, clientVersion, playerUuid);
+        // handle runs once for both outcomes: chaining thenAccept + exceptionally would resume login twice
+        // if the success callback itself failed.
+        loginVerifier.completeVerification(verification, sharedSecret, encryptedVerifyToken)
+            .handle((maybeUuid, error) -> {
+                try {
+                    if (error != null) {
+                        warningLogger.accept("Unexpected proxy premium verification error for '" + username
+                            + "': " + error.getMessage());
+                        handlePendingVerificationFailure(username, pendingPremiumEnrollment);
+                    } else {
+                        onVerificationCompleted(username, maybeUuid, pendingPremiumEnrollment);
+                    }
+                } finally {
+                    resumeLogin(user, username, clientVersion, playerUuid);
+                }
+                return null;
             })
-            .exceptionally(ex -> {
-                warningLogger.accept("Unexpected proxy premium verification error for '" + username + "': "
-                    + ex.getMessage());
-                handlePendingVerificationFailure(username, pendingPremiumEnrollment);
-                resumeLogin(user, username, clientVersion, playerUuid);
+            .exceptionally(error -> {
+                warningLogger.accept("Failed to resume proxy premium login for '" + username + "': "
+                    + error.getMessage());
                 return null;
             });
     }
@@ -155,6 +173,7 @@ final class ProxyPremiumVerificationPacketListener extends PacketListenerAbstrac
         } else if (isNameConnected.test(username)) {
             warningLogger.accept("Discarding premium verification for '" + username
                 + "': a player with this name is already connected");
+            handlePendingVerificationFailure(username, pendingPremiumEnrollment);
         } else {
             loginVerifier.storeVerified(username, maybeUuid.get());
         }
@@ -226,8 +245,11 @@ final class ProxyPremiumVerificationPacketListener extends PacketListenerAbstrac
         }
     }
 
-    private static String connectionKey(User user) {
+    static String connectionKey(User user) {
         InetSocketAddress address = user.getAddress();
+        if (address == null || address.getAddress() == null) {
+            return "unknown:" + System.identityHashCode(user);
+        }
         return address.getAddress().getHostAddress() + ":" + address.getPort();
     }
 

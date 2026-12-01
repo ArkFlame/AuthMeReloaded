@@ -112,6 +112,11 @@ final class ProxyPremiumLoginVerifier {
         return pending.containsKey(connectionKey);
     }
 
+    /** Atomically takes a handshake so a duplicated packet cannot start a second verification. */
+    PendingVerification claimPending(String connectionKey) {
+        return pending.remove(connectionKey);
+    }
+
     String getPendingUsername(String connectionKey) {
         PendingVerification pendingVerification = pending.get(connectionKey);
         return pendingVerification != null ? pendingVerification.username() : null;
@@ -139,7 +144,11 @@ final class ProxyPremiumLoginVerifier {
 
     CompletableFuture<Optional<UUID>> completeVerification(
         String connectionKey, byte[] sharedSecret, byte[] encryptedVerifyToken) {
-        PendingVerification pendingVerification = pending.remove(connectionKey);
+        return completeVerification(pending.remove(connectionKey), sharedSecret, encryptedVerifyToken);
+    }
+
+    CompletableFuture<Optional<UUID>> completeVerification(
+        PendingVerification pendingVerification, byte[] sharedSecret, byte[] encryptedVerifyToken) {
         if (pendingVerification == null || clock.getAsLong() - pendingVerification.startedAt() > PENDING_TTL_MS) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
@@ -281,7 +290,7 @@ final class ProxyPremiumLoginVerifier {
         return builder.toString();
     }
 
-    private record PendingVerification(
+    record PendingVerification(
         String username, UUID playerUuid, byte[] verifyToken, long startedAt, boolean pendingPremiumEnrollment) {
     }
 

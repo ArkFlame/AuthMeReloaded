@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class ProxyPremiumLoginVerifierTest {
 
@@ -50,6 +51,17 @@ class ProxyPremiumLoginVerifierTest {
         now.addAndGet(-(TTL_MS + 1)); // rewind: a surviving entry would now look fresh and be returned
 
         assertNull(verifier.getVerifiedUuid("abandoned"));
+    }
+
+    @Test
+    void shouldClaimPendingVerificationOnlyOnce() {
+        verifier.startVerification("conn", "alice", null, false);
+
+        ProxyPremiumLoginVerifier.PendingVerification pending = verifier.claimPending("conn");
+
+        assertNotNull(pending);
+        assertEquals("alice", pending.username());
+        assertNull(verifier.claimPending("conn"));
     }
 
     @Test
