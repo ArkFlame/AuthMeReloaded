@@ -11,7 +11,7 @@ import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.HooksSettings;
 import fr.xephi.authme.settings.properties.SecuritySettings;
 import fr.xephi.authme.util.StringUtils;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -32,10 +32,10 @@ import static org.mockito.Mockito.mock;
  */
 class HashAlgorithmIntegrationTest {
 
-    private static Injector injector;
+    private Injector injector;
 
-    @BeforeAll
-    static void setUpConfigAndInjector() {
+    @BeforeEach
+    void setUpConfigAndInjector() {
         Settings settings = mock(Settings.class);
         given(settings.getProperty(HooksSettings.BCRYPT_LOG2_ROUND)).willReturn(8);
         given(settings.getProperty(SecuritySettings.DOUBLE_MD5_SALT_LENGTH)).willReturn(16);
