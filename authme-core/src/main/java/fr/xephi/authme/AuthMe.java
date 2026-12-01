@@ -28,6 +28,7 @@ import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.SettingsWarner;
 import fr.xephi.authme.settings.properties.SecuritySettings;
 import fr.xephi.authme.task.CleanupTask;
+import fr.xephi.authme.task.PeriodicTaskRegistry;
 import fr.xephi.authme.task.purge.PurgeService;
 import fr.xephi.authme.util.ExceptionUtils;
 import org.bukkit.Server;
@@ -88,6 +89,7 @@ public class AuthMe extends JavaPlugin {
     private OnShutdownPlayerSaver shutdownPlayerSaver;
     private CancellableTask cleanupTaskHandle;
     private CancellableTask recallEmailTaskHandle;
+    private PeriodicTaskRegistry taskRegistry;
     private final Set<Class<? extends Listener>> registeredListeners = new HashSet<>();
     private final AtomicBoolean disabling = new AtomicBoolean();
     private final AtomicBoolean reloading = new AtomicBoolean();
@@ -188,8 +190,12 @@ public class AuthMe extends JavaPlugin {
     private void finishStartup() {
         injector.getSingleton(SettingsWarner.class).logWarningsForMisconfigurations();
 
+        // The registry is owned by AuthMe: one keyed handle for the cleanup schedule, closed on disable.
+        // A repeated finishStartup() cannot start a second cleanup task.
+        taskRegistry = new PeriodicTaskRegistry(bukkitService);
         CleanupTask cleanupTask = injector.getSingleton(CleanupTask.class);
-        cleanupTaskHandle = bukkitService.runTaskTimerAsynchronously(cleanupTask, CLEANUP_INTERVAL, CLEANUP_INTERVAL);
+        cleanupTaskHandle = taskRegistry.registerAsync("cleanup", cleanupTask, CLEANUP_INTERVAL,
+            () -> CLEANUP_INTERVAL);
 
         backupService.doBackup(BackupService.BackupCause.START);
         OnStartupTasks.sendMetrics(this, settings);
@@ -473,6 +479,7 @@ public class AuthMe extends JavaPlugin {
         // no state survives the disable and a later enable always builds a fresh, complete set of services.
         CancellableTask cleanupHandle = cleanupTaskHandle;
         CancellableTask recallHandle = recallEmailTaskHandle;
+        PeriodicTaskRegistry registry = taskRegistry;
         OnShutdownPlayerSaver saver = shutdownPlayerSaver;
         BackupService backup = backupService;
         DataSource dataSource = database;
@@ -487,11 +494,16 @@ public class AuthMe extends JavaPlugin {
         shutdownPlayerSaver = null;
         cleanupTaskHandle = null;
         recallEmailTaskHandle = null;
+        taskRegistry = null;
         registeredListeners.clear();
 
         try {
-            // Stop recurring work before saving and closing the data source.
-            if (cleanupHandle != null) {
+            // Stop recurring work before saving and closing the data source. A completed startup owns
+            // its repeating tasks through the registry; the direct handle is the fallback for an
+            // aborted or test-constructed instance that never created one.
+            if (registry != null) {
+                registry.close();
+            } else if (cleanupHandle != null) {
                 cleanupHandle.cancel();
             }
             if (recallHandle != null) {

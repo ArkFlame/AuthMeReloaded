@@ -12,10 +12,12 @@ import fr.xephi.authme.listener.PlayerListener;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.EventRegistrationAdapter;
 import fr.xephi.authme.service.BackupService;
+import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CancellableTask;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.SettingsWarner;
 import fr.xephi.authme.settings.properties.SecuritySettings;
+import fr.xephi.authme.task.PeriodicTaskRegistry;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.command.Command;
@@ -43,6 +45,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
@@ -112,6 +116,23 @@ class AuthMeReloadTest {
         verify(backup, times(1)).shutdown();
         verify(dataSource, times(1)).closeConnection();
         verify(scheduler, times(1)).getActiveWorkers();
+    }
+
+    @Test
+    void shouldCancelKeyedTasksThroughRegistryOnDisable() {
+        given(server.getScheduler()).willReturn(scheduler);
+        BukkitService bukkitService = mock(BukkitService.class);
+        CancellableTask handle = mock(CancellableTask.class);
+        given(bukkitService.runTaskTimerAsynchronously(any(Runnable.class), anyLong(), anyLong()))
+            .willReturn(handle);
+        PeriodicTaskRegistry registry = new PeriodicTaskRegistry(bukkitService);
+        registry.registerAsync("cleanup", () -> { }, 10L, () -> 10L);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "taskRegistry", registry);
+
+        authMe.onDisable();
+        authMe.onDisable();
+
+        verify(handle, times(1)).cancel();
     }
 
     @Test
