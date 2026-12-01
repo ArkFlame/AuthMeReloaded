@@ -226,6 +226,17 @@ class PluginHookServiceTest {
         }
     }
 
+    @Test
+    void shouldReturnNullWhenMultiverseHasNoWorldManager() {
+        // given
+        MultiverseCore multiverse = mock(MultiverseCore.class, withSettings().mockMaker(MockMakers.INLINE));
+        setPluginAvailable(pluginManager, MULTIVERSE, multiverse);
+        PluginHookService pluginHookService = new PluginHookService(pluginManager);
+
+        // when / then
+        assertThat(pluginHookService.getMultiverseSpawn(mock(World.class)), nullValue());
+    }
+
     private static void setPluginAvailable(PluginManager managerMock, String pluginName,
                                            Class<? extends Plugin> pluginClass) {
         setPluginAvailable(managerMock, pluginName, mock(pluginClass));

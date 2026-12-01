@@ -15,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Locale;
 
 import static fr.xephi.authme.AuthMeMatchers.equalToHash;
@@ -23,6 +24,8 @@ import static org.hamcrest.Matchers.equalToIgnoringCase;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -91,6 +94,23 @@ class MigrationServiceTest {
         // then
         verify(settings).getProperty(SecuritySettings.PASSWORD_HASH);
         verifyNoMoreInteractions(settings, dataSource, sha256);
+    }
+
+    @Test
+    void shouldNotSwitchAlgorithmWhenUpdateFails() {
+        // given
+        PlayerAuth auth = authWithNickAndHash("bobby", "test");
+        given(dataSource.getAllAuths()).willReturn(Collections.singletonList(auth));
+        setSha256MockToUppercase(sha256);
+        given(settings.getProperty(SecuritySettings.PASSWORD_HASH)).willReturn(HashAlgorithm.PLAINTEXT);
+        doThrow(new IllegalStateException("database unavailable")).when(dataSource).updatePassword(auth);
+
+        // when
+        MigrationService.changePlainTextToSha256(settings, dataSource, sha256);
+
+        // then
+        verify(settings, never()).setProperty(SecuritySettings.PASSWORD_HASH, HashAlgorithm.SHA256);
+        verify(settings, never()).save();
     }
 
     private static PlayerAuth authWithNickAndHash(String nick, String hash) {

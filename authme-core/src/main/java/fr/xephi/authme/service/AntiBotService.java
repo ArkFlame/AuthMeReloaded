@@ -49,6 +49,8 @@ public class AntiBotService implements SettingsDependent {
             settings.getProperty(ProtectionSettings.ANTIBOT_INTERVAL) * 1000);
 
         stopProtection();
+        // A reload can happen while the status is LISTENING; stopProtection only cancels an active task
+        cancelDisableTask();
         antiBotStatus = AntiBotStatus.DISABLED;
 
         if (!settings.getProperty(ProtectionSettings.ENABLE_ANTIBOT)) {
@@ -81,9 +83,7 @@ public class AntiBotService implements SettingsDependent {
         if (antiBotStatus == AntiBotStatus.ACTIVE) {
             return; // Already activating/active
         }
-        if (disableTask != null) {
-            disableTask.cancel();
-        }
+        cancelDisableTask();
         // Schedule auto-disable
         disableTask = bukkitService.runTaskLaterOnGlobalRegion(this::stopProtection, duration * TICKS_PER_MINUTE);
         antiBotStatus = AntiBotStatus.ACTIVE;
@@ -103,13 +103,18 @@ public class AntiBotService implements SettingsDependent {
         flaggedCounter.reset();
 
         // Cancel auto-disable task; it may already have been cleared by a reload
-        if (disableTask != null) {
-            disableTask.cancel();
-            disableTask = null;
-        }
+        cancelDisableTask();
 
         // Inform admins
         notifyAdmins(MessageKey.ANTIBOT_AUTO_DISABLED_MESSAGE, Integer.toString(duration));
+    }
+
+    private void cancelDisableTask() {
+        CancellableTask task = disableTask;
+        if (task != null) {
+            task.cancel();
+            disableTask = null;
+        }
     }
 
     /**

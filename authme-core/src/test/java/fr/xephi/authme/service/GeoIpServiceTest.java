@@ -7,8 +7,10 @@ import com.maxmind.geoip2.DatabaseReader;
 import com.maxmind.geoip2.model.CountryResponse;
 import com.maxmind.geoip2.record.Continent;
 import com.maxmind.geoip2.record.Country;
+import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.ProtectionSettings;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,6 +43,7 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -63,6 +66,11 @@ class GeoIpServiceTest {
 
     @Mock
     private Settings settings;
+
+    @BeforeAll
+    static void initLogger() {
+        TestHelper.setupLogger();
+    }
 
     @BeforeEach
     void initializeGeoLiteApi() {
@@ -183,6 +191,26 @@ class GeoIpServiceTest {
         retryNotBefore.setLong(service, 0L);
         service.getCountryCode("24.45.167.89");
         verify(bukkitService, times(2)).runTaskAsynchronously(any());
+    }
+
+    @Test
+    void shouldClearDownloadStateWhenSchedulingFails() throws Exception {
+        // given
+        BukkitService bukkitService = mock(BukkitService.class);
+        given(settings.getProperty(ProtectionSettings.ENABLE_GEOIP)).willReturn(true);
+        doThrow(new IllegalStateException("scheduler shut down")).when(bukkitService).runTaskAsynchronously(any());
+        GeoIpService service = new GeoIpService(dataFolder, bukkitService, settings, null);
+
+        // when
+        assertThat(service.getCountryCode("24.45.167.89"), equalTo("--"));
+
+        // then: a rejected task must not leave lookups disabled until a restart
+        Field downloading = GeoIpService.class.getDeclaredField("downloading");
+        downloading.setAccessible(true);
+        assertThat(downloading.getBoolean(service), equalTo(false));
+        Field retryNotBefore = GeoIpService.class.getDeclaredField("retryNotBefore");
+        retryNotBefore.setAccessible(true);
+        assertThat(retryNotBefore.getLong(service) > System.currentTimeMillis(), equalTo(true));
     }
 
     @Test
