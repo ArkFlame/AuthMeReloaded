@@ -45,10 +45,25 @@ final class ViaVersionSupport {
                 return -1;
             }
             Object api = current.getApi.invoke(null);
+            if (api == null) {
+                // ViaVersion reported no API: treat it as unavailable and rediscover on a later probe.
+                reset();
+                return -1;
+            }
             return (int) current.getPlayerVersion.invoke(api, playerId);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            // A failing cached accessor means ViaVersion was unloaded or reloaded and its Method
+            // handles belong to a stale classloader. Clearing presence forces the next probe to
+            // re-check Bukkit; clearing the accessor forces a fresh resolve against the new loader.
+            reset();
             return -1;
         }
+    }
+
+    /** Drops all cached ViaVersion state; called on plugin shutdown/reload and on accessor failure. */
+    static void reset() {
+        viaVersionPresent = false;
+        accessor = null;
     }
 
     private static Accessor resolve() {
