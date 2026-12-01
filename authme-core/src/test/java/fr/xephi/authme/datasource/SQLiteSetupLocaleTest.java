@@ -14,6 +14,7 @@ import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.assertTimestampUs
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.withArabicLocale;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -33,6 +34,10 @@ class SQLiteSetupLocaleTest {
         given(connection.createStatement()).willReturn(statement);
         given(connection.getMetaData()).willReturn(metaData);
         given(metaData.getColumns(any(), any(), anyString(), anyString())).willReturn(mock(ResultSet.class));
+        ResultSet noIndexes = mock(ResultSet.class);
+        given(noIndexes.next()).willReturn(false);
+        given(metaData.getIndexInfo(any(), any(), anyString(), anyBoolean(), anyBoolean()))
+            .willReturn(noIndexes);
 
         withArabicLocale(() -> new SQLite(settings, new File("unused"), connection).setup());
 
