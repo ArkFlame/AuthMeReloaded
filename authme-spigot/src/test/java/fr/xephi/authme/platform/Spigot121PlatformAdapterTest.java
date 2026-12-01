@@ -1,18 +1,9 @@
 package fr.xephi.authme.platform;
 
-import fr.xephi.authme.listener.BlockListener;
-import fr.xephi.authme.listener.DoubleLoginFixListener;
-import fr.xephi.authme.listener.LoginLocationFixListener;
-import fr.xephi.authme.listener.EntityAirChangeListener;
-import fr.xephi.authme.listener.EntityListener;
-import fr.xephi.authme.listener.EntityPickupItemListener;
 import fr.xephi.authme.listener.LegacyPlayerLoginListener;
 import fr.xephi.authme.listener.LegacyPlayerSpawnLocationListener;
-import fr.xephi.authme.listener.PlayerListener;
 import fr.xephi.authme.listener.PlayerSignOpenListener;
 import fr.xephi.authme.listener.PlayerPickupArrowListener;
-import fr.xephi.authme.listener.PlayerSwapHandItemsListener;
-import fr.xephi.authme.listener.ServerListener;
 import fr.xephi.authme.process.register.RegisterSecondaryArgument;
 import fr.xephi.authme.process.register.RegistrationType;
 import net.md_5.bungee.api.dialog.MultiActionDialog;
@@ -25,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static fr.xephi.authme.platform.PlatformTestFixtures.expectedListeners;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,22 +53,11 @@ public class Spigot121PlatformAdapterTest {
 
     @Test
     public void getListenersContainsCoreAndSpigotListeners() {
-        List<Class<? extends Listener>> listeners = adapter.getListeners();
-
-        assertThat(listeners, containsInAnyOrder(
-            PlayerListener.class,
-            BlockListener.class,
-            EntityListener.class,
-            ServerListener.class,
-            DoubleLoginFixListener.class,
-            LoginLocationFixListener.class,
+        assertThat(adapter.getListeners(), containsInAnyOrder(expectedListeners(
             LegacyPlayerLoginListener.class,
             LegacyPlayerSpawnLocationListener.class,
-            PlayerSwapHandItemsListener.class,
-            EntityAirChangeListener.class,
-            EntityPickupItemListener.class,
             PlayerPickupArrowListener.class,
-            PlayerSignOpenListener.class));
+            PlayerSignOpenListener.class)));
     }
 
     @Test

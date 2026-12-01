@@ -1,7 +1,5 @@
 package fr.xephi.authme.bungee;
 
-import com.google.common.io.ByteStreams;
-import fr.xephi.authme.proxy.ProxyMessageSecurity;
 import fr.xephi.authme.bungee.events.AuthMeBungeeLoginEvent;
 import fr.xephi.authme.bungee.events.AuthMeBungeeLogoutEvent;
 import net.md_5.bungee.api.ProxyServer;
@@ -138,7 +136,7 @@ class BungeeProxyBridgeTest {
         bridge.onServerSwitch(serverSwitchEvent);
 
         verify(authServerInfo).sendData(eq(BungeeProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture(), eq(false));
-        assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
+        ProxyTestFixtures.assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
         verify(pluginMessageEvent).setCancelled(true);
     }
 
@@ -435,7 +433,7 @@ class BungeeProxyBridgeTest {
         bridge.onServerSwitch(serverSwitchEvent);
 
         verify(nonAuthServerInfo).sendData(eq(BungeeProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture(), eq(false));
-        assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
+        ProxyTestFixtures.assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
     }
 
     @Test
@@ -448,9 +446,7 @@ class BungeeProxyBridgeTest {
         bridge.broadcastProxyStartedHandshake();
 
         verify(authServerInfo).sendData(eq(BungeeProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture(), eq(false));
-        com.google.common.io.ByteArrayDataInput in = ByteStreams.newDataInput(payloadCaptor.getValue());
-        assertEquals("proxy.started", in.readUTF());
-        assertEquals("bungee", in.readUTF());
+        ProxyTestFixtures.assertProxyStartedPayload(payloadCaptor.getValue(), "bungee");
     }
 
     @Test
@@ -474,9 +470,7 @@ class BungeeProxyBridgeTest {
         bridge.onServerSwitch(serverSwitchEvent);
 
         verify(authServerInfo).sendData(eq(BungeeProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture(), eq(false));
-        com.google.common.io.ByteArrayDataInput in = ByteStreams.newDataInput(payloadCaptor.getValue());
-        assertEquals("proxy.started", in.readUTF());
-        assertEquals("bungee", in.readUTF());
+        ProxyTestFixtures.assertProxyStartedPayload(payloadCaptor.getValue(), "bungee");
     }
 
     @Test
@@ -496,7 +490,7 @@ class BungeeProxyBridgeTest {
         bridge.onPluginMessage(pluginMessageEvent);
 
         verify(nonAuthServerInfo).sendData(eq(BungeeProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture(), eq(false));
-        assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
+        ProxyTestFixtures.assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
     }
 
     @ParameterizedTest
@@ -603,15 +597,9 @@ class BungeeProxyBridgeTest {
         BungeeProxyBridge bridge = new BungeeProxyBridge(proxyServer, logger, ProxyTestFixtures.configuration(), new BungeeAuthenticationStore(), tempDir);
         bridge.onPluginMessage(pluginMessageEvent);
 
-        Path cacheFile = tempDir.resolve("premium_names.cache");
-        long deadline = System.currentTimeMillis() + 5000;
-        while (System.currentTimeMillis() < deadline) {
-            if (Files.exists(cacheFile) && Files.readString(cacheFile).contains("alice")) {
-                break;
-            }
-            Thread.sleep(50);
-        }
-        assertTrue(Files.exists(cacheFile), "premium cache file should be written");
+        ProxyTestFixtures.awaitFile(tempDir, "premium_names.cache", 5);
+        assertTrue(Files.readString(tempDir.resolve("premium_names.cache")).contains("alice"),
+            "premium cache file should contain the normalized name");
         bridge.shutdown();
 
         BungeeProxyBridge restarted = new BungeeProxyBridge(proxyServer, logger, ProxyTestFixtures.configuration(), new BungeeAuthenticationStore(), tempDir);
@@ -642,7 +630,7 @@ class BungeeProxyBridgeTest {
 
         verify(nonAuthServerInfo, times(1))
             .sendData(eq(BungeeProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture(), eq(false));
-        assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
+        ProxyTestFixtures.assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
         verify(proxyServer, times(2)).getPlayer("alice");
     }
 
@@ -752,14 +740,4 @@ class BungeeProxyBridgeTest {
         given(pluginMessageEvent.getSender()).willReturn(sourceServer);
     }
 
-    private static void assertPerformLoginPayload(byte[] payload, String expectedPlayerName, String sharedSecret) {
-        com.google.common.io.ByteArrayDataInput in = ByteStreams.newDataInput(payload);
-        assertEquals("perform.login", in.readUTF());
-        assertEquals(expectedPlayerName, in.readUTF());
-        long timestamp = in.readLong();
-        assertEquals("", in.readUTF());
-        String hmac = in.readUTF();
-        assertTrue(Math.abs(System.currentTimeMillis() - timestamp) < 5000L, "timestamp should be recent");
-        assertEquals(ProxyMessageSecurity.computeHmac(sharedSecret, expectedPlayerName, timestamp, null), hmac);
-    }
 }

@@ -1,21 +1,15 @@
 package fr.xephi.authme.platform;
 
-import fr.xephi.authme.listener.BlockListener;
 import org.mockito.MockMakers;
-import fr.xephi.authme.listener.DoubleLoginFixListener;
-import fr.xephi.authme.listener.LoginLocationFixListener;
 import fr.xephi.authme.listener.EntityAirChangeListener;
-import fr.xephi.authme.listener.EntityListener;
 import fr.xephi.authme.listener.EntityPickupItemListener;
 import fr.xephi.authme.listener.PaperChatListener;
 import fr.xephi.authme.listener.PaperDialogFlowListener;
 import fr.xephi.authme.listener.PaperProxyAutoLoginListener;
 import fr.xephi.authme.listener.PaperLoginValidationListener;
 import fr.xephi.authme.listener.PaperPlayerSpawnLocationListener;
-import fr.xephi.authme.listener.PlayerListener;
 import fr.xephi.authme.listener.PlayerOpenSignListener;
 import fr.xephi.authme.listener.PlayerSwapHandItemsListener;
-import fr.xephi.authme.listener.ServerListener;
 import fr.xephi.authme.process.register.RegisterSecondaryArgument;
 import fr.xephi.authme.process.register.RegistrationType;
 import net.kyori.adventure.text.Component;
@@ -31,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static fr.xephi.authme.platform.PlatformTestFixtures.expectedListeners;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
@@ -69,24 +64,13 @@ public class PaperPlatformAdapterTest {
 
     @Test
     public void getListenersContainsCoreAndPaperListeners() {
-        List<Class<? extends Listener>> listeners = adapter.getListeners();
-
-        assertThat(listeners, containsInAnyOrder(
-            PlayerListener.class,
-            BlockListener.class,
-            EntityListener.class,
-            ServerListener.class,
-            DoubleLoginFixListener.class,
-            LoginLocationFixListener.class,
-            PlayerSwapHandItemsListener.class,
-            EntityAirChangeListener.class,
-            EntityPickupItemListener.class,
+        assertThat(adapter.getListeners(), containsInAnyOrder(expectedListeners(
             PaperChatListener.class,
             PaperDialogFlowListener.class,
             PaperProxyAutoLoginListener.class,
             PaperPlayerSpawnLocationListener.class,
             PaperLoginValidationListener.class,
-            PlayerOpenSignListener.class));
+            PlayerOpenSignListener.class)));
     }
 
     @Test
