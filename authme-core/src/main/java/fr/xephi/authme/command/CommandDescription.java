@@ -1,11 +1,15 @@
 package fr.xephi.authme.command;
 
-import fr.xephi.authme.permission.PermissionNode;
 import com.google.common.collect.ImmutableList;
+import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
+import fr.xephi.authme.permission.PermissionNode;
 import fr.xephi.authme.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Arrays.asList;
@@ -21,6 +25,8 @@ import static java.util.Arrays.asList;
  */
 @SuppressWarnings("checkstyle:FinalClass") // Justification: class is mocked in multiple tests
 public class CommandDescription {
+
+    private static final ConsoleLogger LOGGER = ConsoleLoggerFactory.get(CommandDescription.class);
 
     /**
      * Defines the labels to execute the command. For example, if labels are "register" and "r" and the parent is
@@ -76,7 +82,7 @@ public class CommandDescription {
     private CommandDescription(List<String> labels, String description, String detailedDescription,
                                Class<? extends ExecutableCommand> executableCommand, CommandDescription parent,
                                List<CommandArgumentDescription> arguments, PermissionNode permission) {
-        this.labels = labels;
+        this.labels = ImmutableList.copyOf(labels);
         this.description = description;
         this.detailedDescription = detailedDescription;
         this.executableCommand = executableCommand;
@@ -240,13 +246,20 @@ public class CommandDescription {
             CommandDescription command = build();
 
             if (parent != null) {
+                Set<String> conflicting = new LinkedHashSet<>();
                 for (CommandDescription sibling : parent.children) {
                     for (String label : command.labels) {
                         if (sibling.hasLabel(label)) {
-                            throw new IllegalStateException("Command label '" + label + "' is already registered "
-                                + "for parent '" + parent.getLabels().get(0) + "'");
+                            conflicting.add(label);
                         }
                     }
+                }
+                if (!conflicting.isEmpty()) {
+                    // Keep the first registration: third-party commands may reuse a label, but must not take over
+                    // an existing command. One warning per rejected command lists every conflicting label.
+                    LOGGER.warning("Ignoring command with already registered label(s) " + conflicting
+                        + " for parent '" + parent.getLabels().get(0) + "'");
+                    return command;
                 }
                 parent.children.add(command);
             }

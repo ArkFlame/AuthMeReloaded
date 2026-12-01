@@ -34,36 +34,39 @@ public class CommandMapper {
     private static final String AUTHME_PREFIX = "authme:";
 
     private final PermissionsManager permissionsManager;
-    /** Case-insensitive base-label lookup, computed once instead of scanning all commands per invocation. */
-    private final Map<String, List<CommandDescription>> baseCommandsByLabel;
-    /** Case-insensitive child-label lookup per base command, computed once at construction. */
-    private final Map<CommandDescription, Map<String, List<CommandDescription>>> childrenByLabel;
+    /** Immutable case-insensitive base-label lookup, computed once instead of scanning all commands per invocation. */
+    private final Map<String, CommandDescription> baseCommandsByLabel;
+    /** Immutable case-insensitive child-label lookup per base command, computed once at construction. */
+    private final Map<CommandDescription, Map<String, CommandDescription>> childrenByLabel;
     /** All executable classes, computed once at construction. */
     private final Set<Class<? extends ExecutableCommand>> commandClasses;
 
     @Inject
     public CommandMapper(CommandInitializer commandInitializer, PermissionsManager permissionsManager) {
         this.permissionsManager = permissionsManager;
-        this.baseCommandsByLabel = new HashMap<>();
-        this.childrenByLabel = new HashMap<>();
+        Map<String, CommandDescription> bases = new HashMap<>();
+        Map<CommandDescription, Map<String, CommandDescription>> children = new HashMap<>();
         Set<Class<? extends ExecutableCommand>> classes = new HashSet<>();
         for (CommandDescription base : commandInitializer.getCommands()) {
             classes.add(base.getExecutableCommand());
-            registerLabels(baseCommandsByLabel, base.getLabels(), base);
-            Map<String, List<CommandDescription>> children = new HashMap<>();
+            registerFirstLabel(bases, base.getLabels(), base);
+            Map<String, CommandDescription> baseChildren = new HashMap<>();
             for (CommandDescription child : base.getChildren()) {
                 classes.add(child.getExecutableCommand());
-                registerLabels(children, child.getLabels(), child);
+                registerFirstLabel(baseChildren, child.getLabels(), child);
             }
-            childrenByLabel.put(base, children);
+            children.put(base, Collections.unmodifiableMap(baseChildren));
         }
+        this.baseCommandsByLabel = Collections.unmodifiableMap(bases);
+        this.childrenByLabel = Collections.unmodifiableMap(children);
         this.commandClasses = Collections.unmodifiableSet(classes);
     }
 
-    private static void registerLabels(Map<String, List<CommandDescription>> map, List<String> labels,
-                                       CommandDescription command) {
+    /** Registers a label only if absent, so the first registered command deterministically wins. */
+    private static void registerFirstLabel(Map<String, CommandDescription> map, List<String> labels,
+                                           CommandDescription command) {
         for (String label : labels) {
-            map.computeIfAbsent(label.toLowerCase(Locale.ROOT), key -> new ArrayList<>(1)).add(command);
+            map.putIfAbsent(label.toLowerCase(Locale.ROOT), command);
         }
     }
 
@@ -85,12 +88,15 @@ public class CommandMapper {
         CommandDescription childCommand = getSuitableChild(base, remainingParts);
         if (childCommand != null) {
             List<String> labels = parts.subList(0, 2);
-            List<String> arguments = parts.subList(2, parts.size());
+            List<String> arguments;
             if (HELP_COMMAND_CLASS == childCommand.getExecutableCommand()) {
                 // For "/authme help register" the arguments are [register], but the help command needs
                 // [authme, register] so that it can use the arguments as the path of the command to explain.
-                arguments = new ArrayList<>(arguments);
-                arguments.add(0, labels.get(0));
+                arguments = new ArrayList<>(parts.size() - 1);
+                arguments.add(labels.get(0));
+                arguments.addAll(parts.subList(2, parts.size()));
+            } else {
+                arguments = parts.subList(2, parts.size());
             }
             return createResult(sender, childCommand, labels, arguments);
         } else if (hasSuitableArgumentCount(base, remainingParts.size())) {
@@ -156,8 +162,7 @@ public class CommandMapper {
         }
         String baseLabel = label.regionMatches(true, 0, AUTHME_PREFIX, 0, AUTHME_PREFIX.length())
             ? label.substring(AUTHME_PREFIX.length()) : label;
-        List<CommandDescription> matches = baseCommandsByLabel.get(baseLabel.toLowerCase(Locale.ROOT));
-        return matches == null ? null : matches.get(0);
+        return baseCommandsByLabel.get(baseLabel.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -175,19 +180,10 @@ public class CommandMapper {
             return null;
         }
 
-        Map<String, List<CommandDescription>> children = childrenByLabel.get(baseCommand);
-        List<CommandDescription> matches = children == null ? null
+        Map<String, CommandDescription> children = childrenByLabel.get(baseCommand);
+        CommandDescription child = children == null ? null
             : children.get(parts.get(0).toLowerCase(Locale.ROOT));
-        if (matches == null) {
-            return null;
-        }
-        final int argumentCount = parts.size() - 1;
-        for (CommandDescription child : matches) {
-            if (hasSuitableArgumentCount(child, argumentCount)) {
-                return child;
-            }
-        }
-        return null;
+        return child != null && hasSuitableArgumentCount(child, parts.size() - 1) ? child : null;
     }
 
     private FoundCommandResult createResult(CommandSender sender, CommandDescription command,
