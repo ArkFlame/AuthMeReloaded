@@ -1,5 +1,6 @@
 package fr.xephi.authme.service;
 
+import javax.inject.Inject;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -32,6 +33,7 @@ public class PreJoinDialogService {
     private final LongSupplier clock;
     private volatile long lastSweepNanos;
 
+    @Inject
     public PreJoinDialogService() {
         this(System::nanoTime);
     }

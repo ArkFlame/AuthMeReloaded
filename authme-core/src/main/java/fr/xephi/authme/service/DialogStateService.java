@@ -2,6 +2,7 @@ package fr.xephi.authme.service;
 
 import org.bukkit.entity.Player;
 
+import javax.inject.Inject;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,6 +25,7 @@ public class DialogStateService {
     private final LongSupplier clock;
     private volatile long lastSweepNanos;
 
+    @Inject
     public DialogStateService() {
         this(System::nanoTime);
     }
