@@ -1,5 +1,6 @@
 package fr.xephi.authme;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Throwables;
 import fr.xephi.authme.output.LogLevel;
 import fr.xephi.authme.settings.Settings;
@@ -7,10 +8,12 @@ import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.settings.properties.SecuritySettings;
 import fr.xephi.authme.util.ExceptionUtils;
 
+import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.time.LocalDateTime;
@@ -33,8 +36,12 @@ public final class ConsoleLogger {
     private static volatile File logFile;
     private static volatile Logger logger;
 
-    // Shared state
-    private static volatile OutputStreamWriter fileWriter;
+    // Shared state: the writer is buffered and guarded by its own monitor, not by the class monitor
+    private static volatile Writer fileWriter;
+    private static int unflushedLines;
+
+    @VisibleForTesting
+    static final int FLUSH_EVERY_LINES = 32;
 
     // Individual state
     private final String name;
@@ -207,25 +214,47 @@ public final class ConsoleLogger {
 
     // Helpers
 
-    /** Closes the file writer. */
+    /** Flushes buffered lines and closes the file writer. */
     public static synchronized void closeFileWriter() {
-        OutputStreamWriter writer = fileWriter;
+        Writer writer = fileWriter;
         if (writer == null) {
             return;
         }
         fileWriter = null;
-        try {
-            writer.flush();
-        } catch (IOException ignored) {
-            // Closing below is still the best effort we can make
-        } finally {
+        unflushedLines = 0;
+        synchronized (writer) {
             try {
-                writer.close();
-            } catch (IOException e) {
-                Logger currentLogger = logger;
-                if (currentLogger != null) {
-                    currentLogger.log(Level.SEVERE, "Failed to close resource", e);
+                writer.flush();
+            } catch (IOException ignored) {
+                // Closing below is still the best effort we can make
+            } finally {
+                try {
+                    writer.close();
+                } catch (IOException e) {
+                    Logger currentLogger = logger;
+                    if (currentLogger != null) {
+                        currentLogger.log(Level.SEVERE, "Failed to close resource", e);
+                    }
                 }
+            }
+        }
+    }
+
+    /** Flushes buffered log lines to disk. Also happens automatically at the batch limit and on close. */
+    public static void flushFileWriter() {
+        Writer writer = fileWriter;
+        if (writer == null) {
+            return;
+        }
+        synchronized (writer) {
+            if (fileWriter != writer) {
+                return;
+            }
+            try {
+                writer.flush();
+                unflushedLines = 0;
+            } catch (IOException e) {
+                logWriteFailure(e);
             }
         }
     }
@@ -246,19 +275,31 @@ public final class ConsoleLogger {
      * @param message The message to write to the log
      */
     private static void writeLog(String message) {
-        if (fileWriter == null) {
+        Writer writer = fileWriter;
+        if (writer == null) {
             return;
         }
         String line = DATE_FORMAT.format(LocalDateTime.now()) + ": " + message + NEW_LINE;
-        synchronized (ConsoleLogger.class) {
-            if (fileWriter != null) {
-                try {
-                    fileWriter.write(line);
-                    fileWriter.flush();
-                } catch (IOException ignored) {
-                    // Nothing we can do if writing to the log file fails
-                }
+        synchronized (writer) {
+            if (fileWriter != writer) {
+                return;
             }
+            try {
+                writer.write(line);
+                if (++unflushedLines >= FLUSH_EVERY_LINES) {
+                    writer.flush();
+                    unflushedLines = 0;
+                }
+            } catch (IOException e) {
+                logWriteFailure(e);
+            }
+        }
+    }
+
+    private static void logWriteFailure(IOException e) {
+        Logger currentLogger = logger;
+        if (currentLogger != null) {
+            currentLogger.log(Level.WARNING, "Failed to write to AuthMe log file", e);
         }
     }
 
@@ -268,7 +309,9 @@ public final class ConsoleLogger {
     private static synchronized void initializeFileWriter() {
         if (fileWriter == null && logFile != null) {
             try {
-                fileWriter = new OutputStreamWriter(new FileOutputStream(logFile, true), StandardCharsets.UTF_8);
+                fileWriter = new BufferedWriter(
+                    new OutputStreamWriter(new FileOutputStream(logFile, true), StandardCharsets.UTF_8));
+                unflushedLines = 0;
             } catch (Exception e) {
                 Logger currentLogger = logger;
                 if (currentLogger != null) {

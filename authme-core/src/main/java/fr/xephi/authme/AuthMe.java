@@ -446,6 +446,8 @@ public class AuthMe extends JavaPlugin {
                 }
                 if (backup != null) {
                     backup.doBackup(BackupService.BackupCause.STOP);
+                    // Wait for the dispatched backup before the data source is closed
+                    backup.shutdown();
                 }
             } finally {
                 // Wait for tasks and close data source, even if saving or the backup failed

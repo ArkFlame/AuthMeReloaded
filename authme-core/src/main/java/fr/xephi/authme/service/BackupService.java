@@ -1,5 +1,6 @@
 package fr.xephi.authme.service;
 
+import com.google.common.annotations.VisibleForTesting;
 import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.datasource.DataSourceType;
 import fr.xephi.authme.initialization.DataFolder;
@@ -18,7 +19,11 @@ import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static fr.xephi.authme.util.Utils.logAndSendMessage;
 import static fr.xephi.authme.util.Utils.logAndSendWarning;
@@ -35,6 +40,8 @@ public class BackupService {
     private final File dataFolder;
     private final File backupFolder;
     private final Settings settings;
+    private final ExecutorService executor;
+    private final AtomicBoolean backupInProgress = new AtomicBoolean();
 
     /**
      * Constructor.
@@ -44,9 +51,19 @@ public class BackupService {
      */
     @Inject
     public BackupService(@DataFolder File dataFolder, Settings settings) {
+        this(dataFolder, settings, Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "authme-backup");
+            thread.setDaemon(true);
+            return thread;
+        }));
+    }
+
+    @VisibleForTesting
+    BackupService(File dataFolder, Settings settings, ExecutorService executor) {
         this.dataFolder = dataFolder;
         this.backupFolder = new File(dataFolder, "backups");
         this.settings = settings;
+        this.executor = executor;
     }
 
     /**
@@ -79,11 +96,47 @@ public class BackupService {
             return;
         }
 
-        if (doBackup()) {
-            logAndSendMessage(sender,
-                "A backup has been performed successfully. Cause of the backup: " + cause.name());
-        } else {
-            logAndSendWarning(sender, "Error while performing a backup! Cause of the backup: " + cause.name());
+        if (!backupInProgress.compareAndSet(false, true)) {
+            logger.warning("A backup is already in progress; ignoring request (cause: " + cause.name() + ")");
+            logAndSendWarning(sender,
+                "A backup is already in progress! Cause of the backup: " + cause.name());
+            return;
+        }
+        try {
+            executor.execute(() -> {
+                try {
+                    if (doBackup()) {
+                        logAndSendMessage(sender,
+                            "A backup has been performed successfully. Cause of the backup: " + cause.name());
+                    } else {
+                        logAndSendWarning(sender,
+                            "Error while performing a backup! Cause of the backup: " + cause.name());
+                    }
+                } finally {
+                    backupInProgress.set(false);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            backupInProgress.set(false);
+            logger.logException("Could not schedule the backup (cause: " + cause.name() + ")", e);
+            logAndSendWarning(sender, "Error while scheduling a backup! Cause of the backup: " + cause.name());
+        }
+    }
+
+    /**
+     * Stops the backup executor, waiting for an in-flight backup so it finishes before shutdown proceeds.
+     */
+    public void shutdown() {
+        executor.shutdown();
+        try {
+            if (!executor.awaitTermination(BACKUP_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+                executor.shutdownNow();
+                logger.warning("Backup did not finish within " + BACKUP_TIMEOUT_MINUTES + " minutes");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            executor.shutdownNow();
+            logger.logException("Interrupted while waiting for the backup to finish:", e);
         }
     }
 

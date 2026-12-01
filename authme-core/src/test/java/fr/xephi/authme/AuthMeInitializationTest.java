@@ -279,6 +279,7 @@ class AuthMeInitializationTest {
         verify(recallHandle).cancel();
         verify(saver).saveAllPlayers();
         verify(backupService).doBackup(BackupService.BackupCause.STOP);
+        verify(backupService).shutdown();
         verify(scheduler).getActiveWorkers();
         verify(dataSource).closeConnection();
         for (String field : List.of("injector", "settings", "database", "bukkitService", "commandHandler",
