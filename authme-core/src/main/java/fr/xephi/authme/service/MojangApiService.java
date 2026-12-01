@@ -28,6 +28,7 @@ public class MojangApiService {
         "https://sessionserver.mojang.com/session/minecraft/hasJoined";
     private static final Pattern UUID_PATTERN =
         Pattern.compile("\"id\"\\s*:\\s*\"([0-9a-fA-F]{32})\"");
+    private static final String UTF_8_NAME = StandardCharsets.UTF_8.name();
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(MojangApiService.class);
 
@@ -42,6 +43,10 @@ public class MojangApiService {
      * @return the Mojang online UUID, or empty if the account does not exist or an error occurred
      */
     public Optional<UUID> fetchUuidByName(String username) {
+        // A client-supplied name may be null or blank: reject it before building a request
+        if (isBlank(username)) {
+            return Optional.empty();
+        }
         return fetchUuid(PROFILE_URL + urlEncode(username), username, "Mojang profile API", "Mojang profile API", true);
     }
 
@@ -53,6 +58,9 @@ public class MojangApiService {
      * @return the Mojang online UUID on a valid session, or empty on any failure
      */
     public Optional<UUID> hasJoined(String username, String serverHash) {
+        if (isBlank(username) || serverHash == null || serverHash.isEmpty()) {
+            return Optional.empty();
+        }
         return fetchUuid(HAS_JOINED_URL + "?username=" + urlEncode(username) + "&serverId=" + serverHash,
             username, "Mojang hasJoined", "Mojang session server", false);
     }
@@ -86,10 +94,15 @@ public class MojangApiService {
         }
     }
 
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
     /** The name comes from a client packet: encode it so it cannot add query parameters or path segments. */
     private static String urlEncode(String value) {
+        // Reuse the charset name instead of formatting it on every request
         try {
-            return URLEncoder.encode(value, StandardCharsets.UTF_8.name());
+            return URLEncoder.encode(value, UTF_8_NAME);
         } catch (UnsupportedEncodingException e) {
             throw new IllegalStateException(e);
         }

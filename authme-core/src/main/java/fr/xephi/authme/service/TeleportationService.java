@@ -245,9 +245,13 @@ public class TeleportationService implements Reloadable {
         String normalizedName = normalizePlayerName(name);
         if (normalizedName != null) {
             // Connections kicked after pre-login never reach onPlayerJoin; cap the map so they cannot pile up.
-            // A dropped entry only costs the DB lookup the preload was meant to avoid.
+            // Evict a single pending entry: clearing the map would turn every later lookup into a DB call.
             if (preloadedAuthStatus.size() >= MAX_PRELOADED_STATUSES) {
-                preloadedAuthStatus.clear();
+                Iterator<String> iterator = preloadedAuthStatus.keySet().iterator();
+                if (iterator.hasNext()) {
+                    iterator.next();
+                    iterator.remove();
+                }
             }
             preloadedAuthStatus.put(normalizedName, isRegistered);
         }

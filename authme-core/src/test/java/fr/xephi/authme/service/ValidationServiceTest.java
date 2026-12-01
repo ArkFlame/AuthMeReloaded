@@ -28,6 +28,7 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Collections;
 import java.util.List;
@@ -44,6 +45,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.only;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -70,6 +72,39 @@ class ValidationServiceTest {
         given(settings.getProperty(RestrictionSettings.ALLOWED_EMAIL_REGEX)).willReturn(".*");
         given(settings.getProperty(RestrictionSettings.ENABLE_RESTRICTED_USERS)).willReturn(false);
         validationService.reload();
+    }
+
+    @Test
+    void shouldRejectNullPasswordWithoutThrowing() {
+        ValidationResult error = validationService.validatePassword(null, "player");
+
+        assertErrorEquals(error, MessageKey.PASSWORD_CHARACTERS_ERROR, "[a-zA-Z]+");
+    }
+
+    @Test
+    void shouldRejectNullUnrestrictedName() {
+        assertThat(validationService.isUnrestricted(null), equalTo(false));
+    }
+
+    @Test
+    void shouldFailClosedForMissingNameRestrictionInput() {
+        InetAddress address = InetAddress.getLoopbackAddress();
+
+        assertThat(validationService.fulfillsNameRestrictions(null, address), equalTo(false));
+        assertThat(validationService.fulfillsNameRestrictions("Bobby", null), equalTo(false));
+    }
+
+    @Test
+    void shouldReadCountryListsOnlyOncePerCheck() {
+        given(settings.getProperty(ProtectionSettings.COUNTRIES_WHITELIST))
+            .willReturn(Collections.singletonList("US"));
+        given(settings.getProperty(ProtectionSettings.COUNTRIES_BLACKLIST))
+            .willReturn(Collections.emptyList());
+        given(geoIpService.getCountryCode("1.2.3.4")).willReturn("US");
+
+        assertThat(validationService.isCountryAdmitted("1.2.3.4"), equalTo(true));
+        verify(settings, times(1)).getProperty(ProtectionSettings.COUNTRIES_WHITELIST);
+        verify(settings, times(1)).getProperty(ProtectionSettings.COUNTRIES_BLACKLIST);
     }
 
     @Test
