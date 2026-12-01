@@ -152,6 +152,46 @@ class PasswordSecurityTest {
         verify(method, never()).comparePassword(anyString(), any(HashedPassword.class), anyString());
     }
 
+    @Test
+    void shouldRejectBlankPasswordBeforeComparison() {
+        given(dataSource.getPassword("bobby")).willReturn(new HashedPassword("hash"));
+
+        assertThat(passwordSecurity.comparePassword("", "bobby"), equalTo(false));
+        assertThat(passwordSecurity.comparePassword("  ", "bobby"), equalTo(false));
+
+        verify(method, never()).comparePassword(anyString(), any(HashedPassword.class), anyString());
+    }
+
+    @Test
+    void shouldRejectBlankPlayerNameWithoutLookup() {
+        assertThat(passwordSecurity.comparePassword("secret", ""), equalTo(false));
+        assertThat(passwordSecurity.comparePassword("secret", null), equalTo(false));
+        assertThat(passwordSecurity.comparePassword("secret", new HashedPassword("hash"), "  "), equalTo(false));
+
+        verify(dataSource, never()).getPassword(any());
+        verify(method, never()).comparePassword(anyString(), any(HashedPassword.class), anyString());
+    }
+
+    @Test
+    void shouldSkipBlankStoredHashAndSalt() {
+        assertThat(passwordSecurity.comparePassword("secret", new HashedPassword(""), "bobby"), equalTo(false));
+        given(method.hasSeparateSalt()).willReturn(true);
+
+        assertThat(passwordSecurity.comparePassword("secret", new HashedPassword("hash", "  "), "bobby"),
+            equalTo(false));
+
+        verify(method, never()).comparePassword(anyString(), any(HashedPassword.class), anyString());
+    }
+
+    @Test
+    void shouldHandleBlankPlayerNameInComputeHash() {
+        HashedPassword hashedPassword = new HashedPassword("$T$est#Hash");
+        given(method.computeHash("secret", "")).willReturn(hashedPassword);
+
+        assertThat(passwordSecurity.computeHash("secret", null), equalTo(hashedPassword));
+        assertThat(passwordSecurity.computeHash("secret", "  "), equalTo(hashedPassword));
+    }
+
     private void withAlgorithms(HashAlgorithm algorithm, HashAlgorithm... legacy) {
         given(settings.getProperty(SecuritySettings.PASSWORD_HASH)).willReturn(algorithm);
         given(settings.getProperty(SecuritySettings.LEGACY_HASHES)).willReturn(newHashSet(legacy));
