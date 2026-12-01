@@ -135,7 +135,14 @@ public class GeoIpService {
         // set the downloading flag in order to fix race conditions outside
         downloading = true;
         // File is outdated or doesn't exist - download it on a cached Bukkit thread
-        bukkitService.runTaskAsynchronously(this::updateDatabase);
+        try {
+            bukkitService.runTaskAsynchronously(this::updateDatabase);
+        } catch (RuntimeException e) {
+            // A rejected task would otherwise leave every lookup blocked until a restart
+            downloading = false;
+            retryNotBefore = System.currentTimeMillis() + RETRY_COOLDOWN_MS;
+            logger.logException("Could not schedule GEO IP database download", e);
+        }
         return false;
     }
 
@@ -189,11 +196,21 @@ public class GeoIpService {
         }
     }
 
-    private void startReading() throws IOException {
-        databaseReader = new DatabaseReader.Builder(dataFile.toFile())
+    private synchronized void startReading() throws IOException {
+        DatabaseReader previous = databaseReader;
+        DatabaseReader reader = new DatabaseReader.Builder(dataFile.toFile())
             .withCache(new CHMCache())
             .fileMode(FileMode.MEMORY)
             .build();
+        databaseReader = reader;
+        if (previous != null) {
+            // FileMode.MEMORY keeps the database mapped: release the superseded reader
+            try {
+                previous.close();
+            } catch (IOException e) {
+                logger.warning("Failed to close the previous GEO IP database reader");
+            }
+        }
         // The data changed: previously unknown addresses may be resolvable now
         unknownCountries.invalidateAll();
         logger.info(LICENSE);

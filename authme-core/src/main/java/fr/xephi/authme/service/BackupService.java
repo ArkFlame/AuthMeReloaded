@@ -127,6 +127,7 @@ public class BackupService {
             runtimeProcess.getOutputStream().close();
             if (!runtimeProcess.waitFor(BACKUP_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
                 runtimeProcess.destroyForcibly();
+                runtimeProcess.waitFor();
                 logger.warning("The backup timed out after " + BACKUP_TIMEOUT_MINUTES + " minutes");
                 return false;
             }
@@ -135,7 +136,10 @@ public class BackupService {
                 return true;
             }
             logger.warning("Could not create the backup! (Using Windows = " + isUsingWindows + ")");
-        } catch (IOException | InterruptedException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logger.logException("Backup interrupted (using Windows = " + isUsingWindows + "):", e);
+        } catch (IOException e) {
             logger.logException("Error during backup (using Windows = " + isUsingWindows + "):", e);
         }
         return false;

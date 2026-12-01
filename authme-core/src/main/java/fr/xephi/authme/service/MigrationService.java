@@ -35,14 +35,29 @@ public final class MigrationService {
                 + " it will be changed and hashed now to the AuthMe default hashing method");
             logger.warning("Don't stop your server; wait for the conversion to have been completed!");
             List<PlayerAuth> allAuths = dataSource.getAllAuths();
+            int failures = 0;
             for (PlayerAuth auth : allAuths) {
-                String hash = auth.getPassword().getHash();
-                if (hash.startsWith("$SHA$")) {
+                String hash = auth.getPassword() == null ? null : auth.getPassword().getHash();
+                if (hash == null) {
+                    ++failures;
+                    logger.warning("Skipping conversion for " + auth.getNickname() + "; no password hash stored");
+                } else if (hash.startsWith("$SHA$")) {
                     logger.warning("Skipping conversion for " + auth.getNickname() + "; detected SHA hash");
                 } else {
-                    auth.setPassword(authmeSha256.computeHash(hash, auth.getNickname()));
-                    dataSource.updatePassword(auth);
+                    try {
+                        auth.setPassword(authmeSha256.computeHash(hash, auth.getNickname()));
+                        dataSource.updatePassword(auth);
+                    } catch (RuntimeException e) {
+                        ++failures;
+                        logger.logException("Could not migrate password for " + auth.getNickname(), e);
+                    }
                 }
+            }
+            if (failures > 0) {
+                // Half-migrated hashes are skipped on the next run; keep PLAINTEXT until every row is converted
+                logger.warning("Could not migrate " + failures + " of " + allAuths.size()
+                    + " accounts; leaving the password hash setting unchanged");
+                return;
             }
             settings.setProperty(SecuritySettings.PASSWORD_HASH, HashAlgorithm.SHA256);
             settings.save();

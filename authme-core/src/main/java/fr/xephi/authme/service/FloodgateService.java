@@ -20,6 +20,10 @@ public class FloodgateService {
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(FloodgateService.class);
 
+    // Floodgate is optional: resolve its reflective handles once, after the plugin has been detected.
+    private volatile Method getInstanceMethod;
+    private volatile Method isFloodgatePlayerMethod;
+
     @Inject
     private PluginManager pluginManager;
 
@@ -58,10 +62,16 @@ public class FloodgateService {
             return false;
         }
         try {
-            Class<?> apiClass = Class.forName("org.geysermc.floodgate.api.FloodgateApi");
-            Object api = apiClass.getMethod("getInstance").invoke(null);
-            Method isFloodgatePlayer = apiClass.getMethod("isFloodgatePlayer", UUID.class);
-            return (boolean) isFloodgatePlayer.invoke(api, playerId);
+            Method getInstance = getInstanceMethod;
+            Method isFloodgatePlayer = isFloodgatePlayerMethod;
+            if (getInstance == null || isFloodgatePlayer == null) {
+                Class<?> apiClass = Class.forName("org.geysermc.floodgate.api.FloodgateApi");
+                isFloodgatePlayer = apiClass.getMethod("isFloodgatePlayer", UUID.class);
+                getInstance = apiClass.getMethod("getInstance");
+                isFloodgatePlayerMethod = isFloodgatePlayer;
+                getInstanceMethod = getInstance;
+            }
+            return (boolean) isFloodgatePlayer.invoke(getInstance.invoke(null), playerId);
         } catch (ReflectiveOperationException | RuntimeException e) {
             logger.logException("Could not check Floodgate for player " + playerId + ":", e);
             return false;

@@ -23,6 +23,7 @@ import org.bukkit.entity.Player;
 import javax.annotation.PostConstruct;
 import javax.inject.Inject;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -56,6 +57,7 @@ public class TeleportationService implements Reloadable {
 
     private volatile Set<String> spawnOnLoginWorlds;
     private static final int MAX_PRELOADED_STATUSES = 1024;
+    private static final int MAX_ORIGINAL_JOIN_LOCATIONS = 1024;
     private final ConcurrentHashMap<String, Boolean> preloadedAuthStatus =new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Location> originalJoinLocations = new ConcurrentHashMap<>();
 
@@ -278,6 +280,14 @@ public class TeleportationService implements Reloadable {
             clearOriginalJoinLocation(normalizedName);
             return;
         }
+        // Players kicked before their join is finalized would otherwise leave entries forever
+        if (originalJoinLocations.size() >= MAX_ORIGINAL_JOIN_LOCATIONS) {
+            Iterator<String> iterator = originalJoinLocations.keySet().iterator();
+            if (iterator.hasNext()) {
+                iterator.next();
+                iterator.remove();
+            }
+        }
         originalJoinLocations.put(normalizedName, location.clone());
     }
 
@@ -409,8 +419,12 @@ public class TeleportationService implements Reloadable {
 
     private Location getFirstSpawnIfPrioritized() {
         String spawnPriority = settings.getProperty(RestrictionSettings.SPAWN_PRIORITY);
-        boolean useFirstSpawn = spawnPriority == null || spawnPriority.trim().isEmpty()
-            || "authme".equalsIgnoreCase(spawnPriority.split(",")[0].trim());
+        if (spawnPriority == null) {
+            return spawnLoader.getFirstSpawn();
+        }
+        int separator = spawnPriority.indexOf(',');
+        String firstPriority = (separator < 0 ? spawnPriority : spawnPriority.substring(0, separator)).trim();
+        boolean useFirstSpawn = spawnPriority.trim().isEmpty() || "authme".equalsIgnoreCase(firstPriority);
         return useFirstSpawn ? spawnLoader.getFirstSpawn() : null;
     }
 
