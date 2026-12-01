@@ -2,6 +2,8 @@ package fr.xephi.authme.service;
 
 import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.data.auth.PlayerAuth;
+import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.mail.EmailService;
 import fr.xephi.authme.message.MessageKey;
@@ -24,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -31,6 +34,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Tests for {@link PasswordRecoveryService}.
@@ -61,6 +65,12 @@ class PasswordRecoveryServiceTest {
 
     @Mock
     private Messages messages;
+
+    @Mock
+    private PlayerCache playerCache;
+
+    @Mock
+    private SessionService sessionService;
 
     @BeforeAll
     static void setUpLogger() {
@@ -152,6 +162,39 @@ class PasswordRecoveryServiceTest {
         // then
         verify(commonService).send(player, MessageKey.ERROR);
         verify(commonService, never()).send(player, MessageKey.RECOVERY_EMAIL_SENT_MESSAGE);
+    }
+
+    @Test
+    void shouldRevokeSessionAndRefreshCacheAfterPasswordChangeIsSaved() {
+        // given
+        HashedPassword hash = new HashedPassword("new-hash");
+        Player player = givenNewPasswordSetup(true, hash);
+        given(dataSource.updatePassword(NAME, hash)).willReturn(true);
+        PlayerAuth cachedAuth = PlayerAuth.builder().name(NAME).build();
+        given(playerCache.getAuth("carl")).willReturn(cachedAuth);
+
+        // when
+        recoveryService.generateAndSendNewPassword(player, EMAIL);
+
+        // then
+        verify(playerCache).getAuth("carl");
+        verify(playerCache).updatePlayerIfPresent(cachedAuth);
+        assertThat(cachedAuth.getPassword(), sameInstance(hash));
+        verify(sessionService).revokeSession("carl");
+    }
+
+    @Test
+    void shouldKeepSessionAndCacheWhenPasswordCannotBeSaved() {
+        // given
+        HashedPassword hash = new HashedPassword("new-hash");
+        Player player = givenNewPasswordSetup(true, hash);
+        given(dataSource.updatePassword(NAME, hash)).willReturn(false);
+
+        // when
+        recoveryService.generateAndSendNewPassword(player, EMAIL);
+
+        // then
+        verifyNoInteractions(playerCache, sessionService);
     }
 
     @Test

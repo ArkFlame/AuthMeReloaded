@@ -7,6 +7,7 @@ import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.security.PasswordSecurity;
+import fr.xephi.authme.security.crypts.HashedPassword;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.PasswordRecoveryService;
@@ -57,10 +58,12 @@ public class EmailSetPasswordCommand extends PlayerCommand {
 
         // The password hash is deliberately slow: keep it and the database write off the server thread
         bukkitService.runTaskOptionallyAsync(() -> {
-            if (!dataSource.updatePassword(name, passwordSecurity.computeHash(password, name))) {
+            HashedPassword newHash = passwordSecurity.computeHash(password, name);
+            if (!dataSource.updatePassword(name, newHash)) {
                 commonService.send(player, MessageKey.ERROR);
                 return;
             }
+            recoveryService.applyPasswordChange(name, newHash);
             recoveryService.removeFromSuccessfulRecovery(player);
             logger.info("Player '" + name + "' has changed their password from recovery");
             commonService.send(player, MessageKey.PASSWORD_CHANGED_SUCCESS);
