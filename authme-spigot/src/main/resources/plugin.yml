@@ -27,6 +27,7 @@ libraries:
   - com.mysql:mysql-connector-j:${dependencies.mysql-connector-j.version}
   - org.mariadb.jdbc:mariadb-java-client:${dependencies.mariadb-java-client.version}
   - org.postgresql:postgresql:${dependencies.postgresql.version}
+  - org.xerial:sqlite-jdbc:${dependencies.sqlite.version}
   - org.bouncycastle:bcprov-jdk18on:${dependencies.bcprov.version}
   - com.warrenstrange:googleauth:${dependencies.googleauth.version}
   - ch.jalu:configme:${dependencies.configme.version}
