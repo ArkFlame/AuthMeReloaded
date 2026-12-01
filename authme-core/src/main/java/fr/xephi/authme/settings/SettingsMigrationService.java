@@ -91,6 +91,11 @@ public class SettingsMigrationService extends PlainMigrationService {
     protected boolean performMigrations(PropertyReader reader, ConfigurationData configurationData) {
         boolean changes = false;
 
+        // Report impossible values before migrations may resave the file; never modify them here.
+        for (String error : SettingsValidator.validate(reader)) {
+            logger.warning("CONFIGURATION ERROR: " + error);
+        }
+
         if ("[a-zA-Z0-9_?]*".equals(reader.getString(ALLOWED_NICKNAME_CHARACTERS.getPath()))) {
             configurationData.setValue(ALLOWED_NICKNAME_CHARACTERS, "[a-zA-Z0-9_]*");
             changes = true;

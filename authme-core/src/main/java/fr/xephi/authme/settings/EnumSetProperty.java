@@ -58,6 +58,15 @@ public class EnumSetProperty<E extends Enum<E>> extends BaseProperty<Set<E>> {
         return constantsByName.get(str.toLowerCase(Locale.ROOT));
     }
 
+    /**
+     * Returns the enum type of this property's entries.
+     *
+     * @return the enum class
+     */
+    public Class<E> getEnumClass() {
+        return enumClass;
+    }
+
     @Override
     public Object toExportValue(Set<E> value) {
         List<String> names = new ArrayList<>(value.size());
