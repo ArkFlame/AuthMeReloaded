@@ -97,6 +97,18 @@ public class CommandHandler {
         }
     }
 
+    /**
+     * Returns command label suggestions for the given input. Delegates to the immutable lookup held by
+     * {@link CommandMapper}, so no command tree is traversed for each keystroke.
+     *
+     * @param sender the command sender, or null if no permission check should be made
+     * @param parts  the command parts entered so far, with the partial label last
+     * @return immutable list of suggestions, possibly empty but never null
+     */
+    public List<String> getTabCompletions(CommandSender sender, List<String> parts) {
+        return commandMapper.getTabCompletions(sender, parts);
+    }
+
     private boolean processFilteredCommand(CommandSender sender, List<String> parts) {
         FoundCommandResult result = commandMapper.mapPartsToCommand(sender, parts);
         handleCommandResult(sender, result);
@@ -152,7 +164,10 @@ public class CommandHandler {
                 CommandUtils.constructCommandPath(command));
         }
 
-        messages.send(sender, MessageKey.COMMAND_SEE_HELP, result.getLabels().get(0) + " help");
+        List<String> labels = result.getLabels();
+        if (!labels.isEmpty()) {
+            messages.send(sender, MessageKey.COMMAND_SEE_HELP, labels.get(0) + " help");
+        }
     }
 
     private void sendImproperArgumentsMessage(CommandSender sender, FoundCommandResult result) {
@@ -172,6 +187,9 @@ public class CommandHandler {
         helpProvider.outputHelp(sender, result, HelpProvider.SHOW_ARGUMENTS);
 
         List<String> labels = result.getLabels();
+        if (labels.isEmpty()) {
+            return;
+        }
         String childLabel = labels.size() >= 2 ? labels.get(1) : "";
         String cmdPath = labels.get(0) + " help" + (childLabel.isEmpty() ? "" : " " + childLabel);
         messages.send(sender, MessageKey.COMMAND_DETAILED_HELP, cmdPath);
