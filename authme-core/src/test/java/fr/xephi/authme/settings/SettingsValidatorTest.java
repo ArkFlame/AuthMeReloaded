@@ -3,11 +3,12 @@ package fr.xephi.authme.settings;
 import ch.jalu.configme.resource.YamlFileResource;
 import com.google.common.io.Files;
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.process.register.RegistrationType;
 import fr.xephi.authme.settings.properties.AuthMeSettingsRetriever;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -16,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.logging.Logger;
 
-import static fr.xephi.authme.TestHelper.getJarFile;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
@@ -27,21 +27,17 @@ import static org.mockito.Mockito.verify;
 /**
  * Tests for {@link SettingsValidator} and the startup errors it produces.
  */
+@ExtendWith(StartupTestExtension.class)
 class SettingsValidatorTest {
 
     @TempDir
     File dataFolder;
 
-    @BeforeAll
-    static void setUpLogger() {
-        TestHelper.setupLogger();
-    }
-
     @Test
     void shouldLoadOldKeyLayoutWithoutValidationErrors() throws IOException {
         // given: an old config with only legacy keys (combined timeout, email registration, lowercase backend)
-        File configFile = new File(dataFolder, "config.yml");
-        Files.copy(getJarFile(TestHelper.PROJECT_ROOT + "settings/config-old.yml"), configFile);
+        File configFile = TestConfigFiles.copyFromJar(
+            TestHelper.PROJECT_ROOT + "settings/config-old.yml", dataFolder, "config.yml");
         YamlFileResource resource = new YamlFileResource(configFile);
 
         // when

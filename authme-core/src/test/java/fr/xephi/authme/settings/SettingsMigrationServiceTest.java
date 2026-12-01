@@ -8,14 +8,15 @@ import com.google.common.io.Files;
 import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.initialization.DataFolder;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.output.LogLevel;
 import fr.xephi.authme.process.register.RegisterSecondaryArgument;
 import fr.xephi.authme.process.register.RegistrationType;
 import fr.xephi.authme.security.HashAlgorithm;
 import fr.xephi.authme.settings.properties.AuthMeSettingsRetriever;
 import fr.xephi.authme.settings.properties.SecuritySettings;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -54,17 +55,13 @@ import static org.hamcrest.Matchers.equalTo;
 /**
  * Test for {@link SettingsMigrationService}.
  */
+@ExtendWith(StartupTestExtension.class)
 class SettingsMigrationServiceTest {
 
     private static final String OLD_CONFIG_FILE = TestHelper.PROJECT_ROOT + "settings/config-old.yml";
 
     @TempDir
     File dataFolder;
-
-    @BeforeAll
-    static void setUpLogger() {
-        TestHelper.setupLogger();
-    }
 
     /*
      * When settings are loaded, test that migrations are applied and immediately available in memory;
@@ -75,7 +72,7 @@ class SettingsMigrationServiceTest {
     @ValueSource(booleans = {false, true})
     void shouldPerformMigrationsAndOptionallyPersistToDisk(boolean persist) throws IOException {
         // given
-        File configFile = copyOldConfigFile();
+        File configFile = TestConfigFiles.copyFromJar(OLD_CONFIG_FILE, dataFolder, "config.yml");
         TestMigrationServiceExtension migrationService = new TestMigrationServiceExtension(dataFolder);
         ConfigurationData configurationData = AuthMeSettingsRetriever.buildConfigurationData();
 
@@ -97,7 +94,7 @@ class SettingsMigrationServiceTest {
     @Test
     void shouldKeepOldOtherAccountsSettings() throws IOException {
         // given
-        File configFile = copyOldConfigFile();
+        File configFile = TestConfigFiles.copyFromJar(OLD_CONFIG_FILE, dataFolder, "config.yml");
         PropertyResource resource = new YamlFileResource(configFile);
         SettingsMigrationService migrationService = new SettingsMigrationService(dataFolder);
 
@@ -136,12 +133,6 @@ class SettingsMigrationServiceTest {
         assertThat(changed, equalTo(true));
         assertThat(SecuritySettings.LEGACY_HASHES.getDefaultValue(), equalTo(originalDefaults));
         assertThat(configurationData.getValue(SecuritySettings.LEGACY_HASHES), hasItem(HashAlgorithm.SHA1));
-    }
-
-    private File copyOldConfigFile() throws IOException {
-        File configFile = new File(dataFolder, "config.yml");
-        Files.copy(getJarFile(OLD_CONFIG_FILE), configFile);
-        return configFile;
     }
 
     private void verifyHasUpToDateSettings(Settings settings) throws IOException {

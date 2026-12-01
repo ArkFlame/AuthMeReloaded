@@ -1,12 +1,12 @@
 package fr.xephi.authme.task.purge;
 
-import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.permission.PlayerStatePermission;
 import fr.xephi.authme.service.CancellableTask;
 import org.bukkit.OfflinePlayer;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import static com.google.common.collect.Sets.newHashSet;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,12 +21,8 @@ import static org.mockito.Mockito.verify;
  * Regression test: a failure while executing a purge must not leave the service permanently
  * marked as purging, which would reject every later purge request.
  */
+@ExtendWith(StartupTestExtension.class)
 class PurgeTaskFailureTest {
-
-    @BeforeAll
-    static void initLogger() {
-        TestHelper.setupLogger();
-    }
 
     @Test
     void shouldResetPurgingStateWhenExecutePurgeFails() {

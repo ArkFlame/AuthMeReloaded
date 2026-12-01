@@ -1,7 +1,7 @@
 package fr.xephi.authme.task.purge;
 
 import fr.xephi.authme.ReflectionTestUtils;
-import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.permission.PermissionNode;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.permission.PlayerStatePermission;
@@ -14,7 +14,7 @@ import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,7 +52,7 @@ import static org.mockito.hamcrest.MockitoHamcrest.argThat;
 /**
  * Test for {@link PurgeTask}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class PurgeTaskTest {
 
     private static final PermissionNode BYPASS_NODE = PlayerStatePermission.BYPASS_PURGE;
@@ -71,9 +71,9 @@ class PurgeTaskTest {
     @Captor
     private ArgumentCaptor<Collection<String>> namesCaptor;
 
-    @BeforeAll
-    static void initLogger() {
-        TestHelper.setupLogger();
+    @AfterEach
+    void resetBukkitServer() {
+        ReflectionTestUtils.setField(Bukkit.class, null, "server", null);
     }
 
     @Test
@@ -219,11 +219,8 @@ class PurgeTaskTest {
         PurgeTask task = new PurgeTask(purgeService, permissionsManager, null, newHashSet("alpha"),
             new OfflinePlayer[0]);
         task.setTaskHandle(taskHandle);
-        try {
-            task.run();
-        } finally {
-            ReflectionTestUtils.setField(Bukkit.class, null, "server", null);
-        }
+
+        task.run();
 
         verify(purgeService, never()).executePurge(anyCollection(), anyCollection());
         verify(purgeService).setPurging(false);

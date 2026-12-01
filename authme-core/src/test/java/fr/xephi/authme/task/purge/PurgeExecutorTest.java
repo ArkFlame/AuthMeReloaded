@@ -1,6 +1,6 @@
 package fr.xephi.authme.task.purge;
 
-import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.service.PluginHookService;
@@ -8,7 +8,6 @@ import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.PurgeSettings;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -37,7 +36,7 @@ import static org.mockito.Mockito.verify;
 /**
  * Test for the file and permission purges of {@link PurgeExecutor}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class PurgeExecutorTest {
 
     @InjectMocks
@@ -56,11 +55,6 @@ class PurgeExecutorTest {
 
     @TempDir
     File tempDir;
-
-    @BeforeAll
-    static void initLogger() {
-        TestHelper.setupLogger();
-    }
 
     private static OfflinePlayer playerWithId(UUID id) {
         OfflinePlayer player = mock(OfflinePlayer.class);

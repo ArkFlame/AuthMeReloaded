@@ -9,10 +9,11 @@ import ch.jalu.configme.resource.YamlFileResource;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.io.Files;
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.settings.properties.TestConfiguration;
 import fr.xephi.authme.settings.properties.TestEnum;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -28,6 +29,7 @@ import static org.hamcrest.Matchers.equalTo;
 /**
  * Integration test for {@link Settings} (ConfigMe integration).
  */
+@ExtendWith(StartupTestExtension.class)
 class SettingsIntegrationTest {
 
     /** File name of the sample config including all {@link TestConfiguration} values. */
@@ -41,15 +43,11 @@ class SettingsIntegrationTest {
     @TempDir
     File testPluginFolder;
 
-    @BeforeAll
-    static void setUpLogger() {
-        TestHelper.setupLogger();
-    }
-
     @Test
     void shouldLoadAndReadAllProperties() throws IOException {
         // given
-        PropertyResource resource = new YamlFileResource(copyFileFromResources(COMPLETE_FILE));
+        PropertyResource resource = new YamlFileResource(
+            TestConfigFiles.copyFromJar(COMPLETE_FILE, testPluginFolder, "fileFromJar"));
         // Pass another, non-existent file to check if the settings had to be rewritten
         File newFile = TestHelper.createFile(testPluginFolder, "newfile");
 
@@ -74,7 +72,7 @@ class SettingsIntegrationTest {
     @Test
     void shouldWriteMissingProperties() {
         // given/when
-        File file = copyFileFromResources(INCOMPLETE_FILE);
+        File file = TestConfigFiles.copyFromJar(INCOMPLETE_FILE, testPluginFolder, "fileFromJar");
         PropertyResource resource = new YamlFileResource(file);
         // Expectation: File is rewritten to since it does not have all configurations
         createSettings(resource);
@@ -123,17 +121,6 @@ class SettingsIntegrationTest {
         for (Map.Entry<Property<?>, Object> entry : expectedValues.entrySet()) {
             assertThat("Property '" + entry.getKey().getPath() + "' has expected value",
                 settings.getProperty(entry.getKey()), equalTo(entry.getValue()));
-        }
-    }
-
-    private File copyFileFromResources(String path) {
-        try {
-            File source = getJarFile(path);
-            File destination = TestHelper.createFile(testPluginFolder, "fileFromJar");
-            Files.copy(source, destination);
-            return destination;
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not copy test file", e);
         }
     }
 

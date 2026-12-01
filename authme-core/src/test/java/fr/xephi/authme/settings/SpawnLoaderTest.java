@@ -1,7 +1,7 @@
 package fr.xephi.authme.settings;
 
-import com.google.common.io.Files;
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.platform.BukkitCompatibilityAdapter;
 import fr.xephi.authme.platform.TeleportAdapter;
 import fr.xephi.authme.service.PluginHookService;
@@ -12,7 +12,6 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,7 +26,6 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -50,7 +48,7 @@ import static org.mockito.Mockito.mockStatic;
 /**
  * Test for {@link SpawnLoader}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class SpawnLoaderTest {
 
     private SpawnLoader spawnLoader;
@@ -70,17 +68,10 @@ class SpawnLoaderTest {
     @TempDir
     File testFolder;
 
-    @BeforeAll
-    static void setUpLogger() {
-        TestHelper.setupLogger();
-    }
-
     @BeforeEach
-    void setup() throws IOException {
+    void setup() {
         // Copy test config into a new temporary folder
-        File source = TestHelper.getJarFile(TestHelper.PROJECT_ROOT + "settings/spawn-firstspawn.yml");
-        File destination = new File(testFolder, "spawn.yml");
-        Files.copy(source, destination);
+        TestConfigFiles.copyFromJar(TestHelper.PROJECT_ROOT + "settings/spawn-firstspawn.yml", testFolder, "spawn.yml");
 
         // Create a settings mock with default values
         given(settings.getProperty(RestrictionSettings.SPAWN_PRIORITY))
