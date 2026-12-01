@@ -1,6 +1,7 @@
 package fr.xephi.authme.service;
 
 import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.HooksSettings;
@@ -16,19 +17,30 @@ import java.util.UUID;
  * <p>
  * Floodgate is accessed by reflection so that it stays an optional, runtime-only dependency.
  */
-public class FloodgateService {
+public class FloodgateService implements SettingsDependent {
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(FloodgateService.class);
+    private final PluginManager pluginManager;
 
     // Floodgate is optional: resolve its reflective handles once, after the plugin has been detected.
     private volatile Method getInstanceMethod;
     private volatile Method isFloodgatePlayerMethod;
 
-    @Inject
-    private PluginManager pluginManager;
+    // Read on every login; refresh only on reload instead of querying the settings each time.
+    private volatile boolean autoLogin;
+    private volatile boolean autoRegister;
 
     @Inject
-    private Settings settings;
+    FloodgateService(PluginManager pluginManager, Settings settings) {
+        this.pluginManager = pluginManager;
+        reload(settings);
+    }
+
+    @Override
+    public void reload(Settings settings) {
+        autoLogin = settings.getProperty(HooksSettings.FLOODGATE_AUTO_LOGIN);
+        autoRegister = settings.getProperty(HooksSettings.FLOODGATE_AUTO_REGISTER);
+    }
 
     /**
      * Returns whether the player can be logged in automatically: the auto-login option is enabled
@@ -38,7 +50,7 @@ public class FloodgateService {
      * @return true if the player should be logged in without a password
      */
     public boolean canAutoLogin(UUID playerId) {
-        return settings.getProperty(HooksSettings.FLOODGATE_AUTO_LOGIN) && isFloodgatePlayer(playerId);
+        return autoLogin && isFloodgatePlayer(playerId);
     }
 
     /**
@@ -48,7 +60,7 @@ public class FloodgateService {
      * @return true if the player should be registered and logged in without a password
      */
     public boolean canAutoRegister(UUID playerId) {
-        return settings.getProperty(HooksSettings.FLOODGATE_AUTO_REGISTER) && canAutoLogin(playerId);
+        return autoRegister && canAutoLogin(playerId);
     }
 
     /**
