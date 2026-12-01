@@ -25,6 +25,7 @@ import org.mockito.Mock;
 import java.util.Arrays;
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.BDDMockito.given;
@@ -71,7 +72,7 @@ public class ChangePasswordCommandTest {
     @Test
     public void shouldRejectNonPlayerSender() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.emptyList());

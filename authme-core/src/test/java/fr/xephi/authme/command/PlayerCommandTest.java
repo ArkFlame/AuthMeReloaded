@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -50,9 +51,9 @@ class PlayerCommandTest {
 
     private static Stream<Arguments> commands() {
         return Stream.of(
-            Arguments.of(new PlayerCommandImpl(), mock(CommandSender.class), Collections.emptyList(),
+            Arguments.of(new PlayerCommandImpl(), mockSender(), Collections.emptyList(),
                 MessageKey.PLAYER_COMMAND_ONLY, null),
-            Arguments.of(new PlayerCommandWithAlt(), mock(CommandSender.class), Collections.emptyList(),
+            Arguments.of(new PlayerCommandWithAlt(), mockSender(), Collections.emptyList(),
                 MessageKey.PLAYER_COMMAND_ONLY_WITH_ALTERNATIVE, "/authme test <command>"),
             Arguments.of(new PlayerCommandImpl(), mock(Player.class), Arrays.asList("arg1", "testarg2"), null, null));
     }

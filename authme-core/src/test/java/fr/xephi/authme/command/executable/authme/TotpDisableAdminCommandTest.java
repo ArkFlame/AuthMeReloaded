@@ -14,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -71,7 +72,7 @@ class TotpDisableAdminCommandTest extends AbstractTotpAdminCommandTest {
     }
 
     private CommandSender executeFor(String name) {
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         command.executeCommand(sender, Collections.singletonList(name));
         return sender;
     }

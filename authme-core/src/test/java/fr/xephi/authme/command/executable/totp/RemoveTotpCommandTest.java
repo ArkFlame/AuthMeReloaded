@@ -4,6 +4,8 @@ import org.mockito.quality.Strictness;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.BeforeEach;
+import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
+import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
 import static java.util.Collections.singletonList;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -45,11 +48,11 @@ public class RemoveTotpCommandTest {
     @Mock
     private Messages messages;
     @Mock
-    private fr.xephi.authme.service.BukkitService bukkitService;
+    private BukkitService bukkitService;
 
-    @org.junit.jupiter.api.BeforeEach
-    public void runTasksImmediately() {
-        fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
+    @BeforeEach
+    public void configureBukkitService() {
+        runTasksImmediately(bukkitService);
     }
 
     @BeforeAll

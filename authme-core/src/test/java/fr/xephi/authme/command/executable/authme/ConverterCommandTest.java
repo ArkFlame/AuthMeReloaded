@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -68,7 +69,7 @@ class ConverterCommandTest {
     @MethodSource("invalidArguments")
     void shouldShowAvailableConvertersForInvalidInput(String caseName, List<String> arguments) {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, arguments);
@@ -117,7 +118,7 @@ class ConverterCommandTest {
         if (converterFails) {
             doThrow(IllegalStateException.class).when(converter).execute(any(CommandSender.class));
         }
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         setBukkitServiceToRunTaskAsynchronously(bukkitService);
 
         // when

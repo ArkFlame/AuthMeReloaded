@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Collections.emptyList;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -31,7 +32,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -74,7 +74,7 @@ class DebugCommandTest {
     @Test
     void shouldListAllAvailableDebugSections() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         given(permissionsManager.hasPermission(eq(sender), any(PermissionNode.class))).willReturn(false);
         given(permissionsManager.hasPermission(sender, DebugSectionPermissions.INPUT_VALIDATOR)).willReturn(true);
         given(permissionsManager.hasPermission(sender, DebugSectionPermissions.DATA_STATISTICS)).willReturn(true);
@@ -98,7 +98,7 @@ class DebugCommandTest {
     @Test
     void shouldNotListAnyDebugSection() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         given(permissionsManager.hasPermission(eq(sender), any(PermissionNode.class))).willReturn(false);
 
         // when
@@ -124,7 +124,7 @@ class DebugCommandTest {
         // Mockito throws a runtime error if below we use the usual "given(factory.newInstance(...)).willReturn(...)"
         doReturn(section).when(debugSectionFactory).newInstance(InputValidator.class);
 
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         given(permissionsManager.hasPermission(sender, section.getRequiredPermission())).willReturn(true);
         List<String> arguments = Arrays.asList(section.getName().toUpperCase(Locale.ROOT), "test", "toast");
 
@@ -143,7 +143,7 @@ class DebugCommandTest {
         // Mockito throws a runtime error if below we use the usual "given(factory.newInstance(...)).willReturn(...)"
         doReturn(section).when(debugSectionFactory).newInstance(InputValidator.class);
 
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         given(permissionsManager.hasPermission(sender, section.getRequiredPermission())).willReturn(false);
         List<String> arguments = Arrays.asList(section.getName().toUpperCase(Locale.ROOT), "test");
 

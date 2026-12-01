@@ -20,6 +20,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSenderWithName;
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
@@ -59,7 +61,7 @@ class LastLoginCommandTest {
         // given
         String player = "tester";
         given(dataSource.getAuth(player)).willReturn(null);
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.singletonList(player));
@@ -73,7 +75,7 @@ class LastLoginCommandTest {
     void shouldDisplayLastLoginOfUser() {
         // given
         String player = "SomePlayer";
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when - then
         assertLastLoginDisplayed(sender, Collections.singletonList(player), player);
@@ -83,8 +85,7 @@ class LastLoginCommandTest {
     void shouldDisplayLastLoginOfCommandSender() {
         // given
         String name = "CommandSender";
-        CommandSender sender = mock(CommandSender.class);
-        given(sender.getName()).willReturn(name);
+        CommandSender sender = mockSenderWithName(name);
 
         // when - then
         assertLastLoginDisplayed(sender, Collections.emptyList(), name);
@@ -112,7 +113,7 @@ class LastLoginCommandTest {
             .lastIp("123.45.67.89")
             .build();
         given(dataSource.getAuth(name)).willReturn(auth);
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         command.executeCommand(sender, Collections.singletonList(name));

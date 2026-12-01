@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Collections;
 import java.util.stream.Stream;
 
+import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
@@ -89,8 +90,7 @@ class RecoverEmailCommandTest {
     void shouldShowErrorForAuthenticatedUser() {
         // given
         String name = "Bobby";
-        Player sender = mock(Player.class);
-        given(sender.getName()).willReturn(name);
+        Player sender = mockPlayerWithName(name);
         given(emailService.hasAllInformation()).willReturn(true);
         given(playerCache.isAuthenticated(name)).willReturn(true);
 
@@ -191,8 +191,7 @@ class RecoverEmailCommandTest {
     }
 
     private Player initSender(String name) {
-        Player sender = mock(Player.class);
-        given(sender.getName()).willReturn(name);
+        Player sender = mockPlayerWithName(name);
         given(emailService.hasAllInformation()).willReturn(true);
         given(playerCache.isAuthenticated(name)).willReturn(false);
         return sender;

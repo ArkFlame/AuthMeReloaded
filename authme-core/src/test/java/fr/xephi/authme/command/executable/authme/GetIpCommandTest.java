@@ -1,5 +1,6 @@
 package fr.xephi.authme.command.executable.authme;
 
+import org.junit.jupiter.api.BeforeEach;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.service.BukkitService;
@@ -15,6 +16,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Collections;
 import java.util.Locale;
 
+import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static org.hamcrest.Matchers.both;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
@@ -32,9 +35,9 @@ class GetIpCommandTest {
     @InjectMocks
     private GetIpCommand command;
 
-    @org.junit.jupiter.api.BeforeEach
-    void runTasksImmediately() {
-        fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
+    @BeforeEach
+    void configureBukkitService() {
+        runTasksImmediately(bukkitService);
     }
 
     @Mock
@@ -107,7 +110,7 @@ class GetIpCommandTest {
     }
 
     private CommandSender executeAndVerifyLookup(String playerName) {
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         command.executeCommand(sender, Collections.singletonList(playerName));
         verify(bukkitService).getPlayerExact(playerName);
         verify(dataSource).getAuth(playerName.toLowerCase(Locale.ROOT));

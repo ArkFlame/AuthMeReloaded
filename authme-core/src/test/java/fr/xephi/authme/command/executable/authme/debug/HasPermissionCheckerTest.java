@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -61,7 +62,7 @@ class HasPermissionCheckerTest {
     @Test
     void shouldShowUsageInfo() {
         // given
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         hasPermissionChecker.execute(sender, emptyList());
@@ -81,7 +82,7 @@ class HasPermissionCheckerTest {
         given(bukkitService.getPlayerExact(name)).willReturn(player);
         PermissionNode permission = AdminPermission.CHANGE_EMAIL;
         given(permissionsManager.hasPermission(player, permission)).willReturn(true);
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         // when
         hasPermissionChecker.execute(sender, asList(name, permission.getNode()));

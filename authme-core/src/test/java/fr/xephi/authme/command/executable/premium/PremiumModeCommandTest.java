@@ -1,5 +1,6 @@
 package fr.xephi.authme.command.executable.premium;
 
+import fr.xephi.authme.command.ExecutableCommand;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.message.Messages;
 import fr.xephi.authme.service.PremiumService;
@@ -8,6 +9,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -43,29 +46,22 @@ class PremiumModeCommandTest {
     @Mock
     private Messages messages;
 
-    @Test
-    void shouldEnablePremium() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldTogglePremiumMode(boolean premium) {
         // given
-        Player player = mockPlayerWithName("PremiumPlayer");
+        Player player = mockPlayerWithName(premium ? "PremiumPlayer" : "FreemiumPlayer");
 
         // when
-        premiumCommand.executeCommand(player, Collections.emptyList());
+        ExecutableCommand command = premium ? premiumCommand : freemiumCommand;
+        command.executeCommand(player, Collections.emptyList());
 
         // then
-        verify(premiumService).enablePremium(player);
-        verifyNoInteractions(messages);
-    }
-
-    @Test
-    void shouldDisablePremium() {
-        // given
-        Player player = mockPlayerWithName("FreemiumPlayer");
-
-        // when
-        freemiumCommand.executeCommand(player, Collections.emptyList());
-
-        // then
-        verify(premiumService).disablePremium(player);
+        if (premium) {
+            verify(premiumService).enablePremium(player);
+        } else {
+            verify(premiumService).disablePremium(player);
+        }
         verifyNoInteractions(messages);
     }
 

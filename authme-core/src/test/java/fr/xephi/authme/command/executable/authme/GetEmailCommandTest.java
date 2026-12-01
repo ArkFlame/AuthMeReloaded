@@ -1,6 +1,8 @@
 package fr.xephi.authme.command.executable.authme;
 
 import ch.jalu.datasourcecolumns.data.DataSourceValueImpl;
+import org.junit.jupiter.api.BeforeEach;
+import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.service.CommonService;
@@ -13,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
@@ -26,13 +29,13 @@ class GetEmailCommandTest {
     @InjectMocks
     private GetEmailCommand command;
 
-    @org.junit.jupiter.api.BeforeEach
-    void runTasksImmediately() {
-        fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
+    @BeforeEach
+    void configureBukkitService() {
+        runTasksImmediately(bukkitService);
     }
 
     @Mock
-    private fr.xephi.authme.service.BukkitService bukkitService;
+    private BukkitService bukkitService;
 
     @Mock
     private DataSource dataSource;

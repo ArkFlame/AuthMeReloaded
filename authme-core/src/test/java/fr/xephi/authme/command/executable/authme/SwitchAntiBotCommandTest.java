@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
 import static java.util.Arrays.asList;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.BDDMockito.given;
@@ -48,7 +49,7 @@ class SwitchAntiBotCommandTest {
     @Test
     void shouldReturnAntiBotState() {
         given(antiBot.getAntiBotStatus()).willReturn(AntiBotService.AntiBotStatus.ACTIVE);
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         command.executeCommand(sender, Collections.emptyList());
 
@@ -58,7 +59,7 @@ class SwitchAntiBotCommandTest {
     @ParameterizedTest
     @CsvSource({"on, true, ANTIBOT_OVERRIDE_ENABLED", "Off, false, ANTIBOT_OVERRIDE_DISABLED"})
     void shouldOverrideAntiBotState(String input, boolean expectedStatus, MessageKey expectedMessage) {
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
 
         command.executeCommand(sender, Collections.singletonList(input));
 
@@ -68,7 +69,7 @@ class SwitchAntiBotCommandTest {
 
     @Test
     void shouldShowHelpForUnknownState() {
-        CommandSender sender = mock(CommandSender.class);
+        CommandSender sender = mockSender();
         FoundCommandResult foundCommandResult = mock(FoundCommandResult.class);
         given(commandMapper.mapPartsToCommand(sender, asList("authme", "antibot"))).willReturn(foundCommandResult);
 
