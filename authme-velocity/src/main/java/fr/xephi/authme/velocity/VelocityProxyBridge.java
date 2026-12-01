@@ -566,6 +566,8 @@ final class VelocityProxyBridge {
         notifiedAuthServers.clear();
         cancelHandshakeRetries();
         premiumVerificationManager.shutdown();
+        // Flush before the retry scheduler is gone: a pending cache write must not be discarded.
+        premiumNames.shutdown();
         retryScheduler.shutdownNow();
         if (channelsRegistered) {
             ChannelRegistrar registrar = channelRegistrar;

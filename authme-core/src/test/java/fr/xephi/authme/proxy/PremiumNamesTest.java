@@ -2,28 +2,29 @@ package fr.xephi.authme.proxy;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.ArgumentCaptor;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 
-/** Contract tests for chunked premium-list parsing and malformed/empty payload handling. */
+/** Contract tests for chunked premium-list parsing, persistence and malformed/empty payload handling. */
 class PremiumNamesTest {
+
+    private static final Path CACHE = Path.of("premium_names.cache");
 
     @Test
     void shouldReplaceNamesFromSingleChunk() {
@@ -68,18 +69,65 @@ class PremiumNamesTest {
 
     @Test
     void shouldCoalesceRapidMutationsIntoOneScheduledFlush(@TempDir Path dir) {
-        ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
+        ControlledExecutor executor = new ControlledExecutor();
         PremiumNames names = new PremiumNamesFixture().newNames(dir, executor);
 
         for (int i = 0; i < 100; ++i) {
             names.add("name" + i);
         }
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(executor, times(1)).execute(task.capture());
+        assertEquals(1, executor.queuedCount(), "mutations must be coalesced into one flush task");
 
-        task.getValue().run(); // completes the flush and releases the scheduling guard
+        executor.runOne();
         names.remove("name1");
-        verify(executor, times(2)).execute(any(Runnable.class));
+        assertEquals(1, executor.queuedCount(), "a later mutation must schedule a fresh flush task");
+        names.shutdown();
+    }
+
+    @Test
+    void shouldFlushFinalStateOnShutdownWithoutRunningQueuedTasks(@TempDir Path dir) throws Exception {
+        ControlledExecutor executor = new ControlledExecutor();
+        PremiumNames names = new PremiumNamesFixture().newNames(dir, executor);
+
+        names.add("zoe");
+        names.add("amy");
+        assertEquals(1, executor.queuedCount());
+        assertTrue(Files.notExists(dir.resolve(CACHE)), "no disk I/O should happen on the proxy thread");
+
+        names.shutdown();
+
+        assertTrue(executor.isShutdown(), "dedicated flush executor must be closed");
+        assertTrue(executor.awaitTimeoutNanos > 0
+            && executor.awaitTimeoutNanos <= TimeUnit.SECONDS.toNanos(10), "shutdown wait must be bounded");
+        assertEquals(Set.of("amy", "zoe"), Set.copyOf(readCache(dir)));
+    }
+
+    @Test
+    void shouldNotLoseFinalAddOrRemoveOnShutdown(@TempDir Path dir) throws Exception {
+        ControlledExecutor executor = new ControlledExecutor();
+        PremiumNames names = new PremiumNamesFixture().newNames(dir, executor);
+
+        names.add("alice");
+        names.add("bob");
+        names.remove("bob");
+        names.add("carol");
+        names.shutdown();
+
+        assertEquals(Set.of("alice", "carol"), Set.copyOf(readCache(dir)));
+        assertTrue(names.contains("carol"));
+        assertFalse(names.contains("bob"));
+    }
+
+    @Test
+    void shouldCloseOnlyOnce(@TempDir Path dir) throws Exception {
+        ControlledExecutor executor = new ControlledExecutor();
+        PremiumNames names = new PremiumNamesFixture().newNames(dir, executor);
+        names.add("alice");
+
+        names.shutdown();
+        names.shutdown();
+
+        assertEquals(1, executor.shutdownCalls, "shutdown must be idempotent");
+        assertEquals(List.of("alice"), readCache(dir));
     }
 
     @Test
@@ -108,6 +156,67 @@ class PremiumNamesTest {
         }
         for (int i = 0; i < 200; ++i) {
             assertEquals(i % 2 != 0, names.contains("p" + i));
+        }
+    }
+
+    private static List<String> readCache(Path dir) throws Exception {
+        return Files.readAllLines(dir.resolve(CACHE), StandardCharsets.UTF_8);
+    }
+
+    /** Records tasks instead of running them, so flush and shutdown ordering is deterministic. */
+    private static final class ControlledExecutor extends AbstractExecutorService {
+        private final List<Runnable> queued = new ArrayList<>();
+        private int shutdownCalls;
+        private boolean shutdown;
+        private boolean terminated;
+        private long awaitTimeoutNanos = -1;
+
+        @Override
+        public void execute(Runnable command) {
+            if (shutdown) {
+                throw new RejectedExecutionException("executor closed");
+            }
+            queued.add(command);
+        }
+
+        @Override
+        public void shutdown() {
+            ++shutdownCalls;
+            shutdown = true;
+            terminated = true;
+        }
+
+        @Override
+        public List<Runnable> shutdownNow() {
+            shutdown = true;
+            terminated = true;
+            List<Runnable> pending = new ArrayList<>(queued);
+            queued.clear();
+            return pending;
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return shutdown;
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return terminated;
+        }
+
+        @Override
+        public boolean awaitTermination(long timeout, TimeUnit unit) {
+            awaitTimeoutNanos = unit.toNanos(timeout);
+            return terminated;
+        }
+
+        void runOne() {
+            queued.remove(0).run();
+        }
+
+        int queuedCount() {
+            return queued.size();
         }
     }
 }

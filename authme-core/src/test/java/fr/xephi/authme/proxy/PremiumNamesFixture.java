@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ExecutorService;
 import java.util.function.Function;
 
 /**
@@ -25,8 +25,8 @@ final class PremiumNamesFixture {
         return new PremiumNames(null, logger, null, normalizer);
     }
 
-    PremiumNames newNames(Path dataDirectory, ScheduledExecutorService executor) {
-        return new PremiumNames(dataDirectory, logger, executor, LOWER_CASE);
+    PremiumNames newNames(Path dataDirectory, ExecutorService flushExecutor) {
+        return new PremiumNames(dataDirectory, logger, LOWER_CASE, flushExecutor);
     }
 
     List<String> warnings() {
