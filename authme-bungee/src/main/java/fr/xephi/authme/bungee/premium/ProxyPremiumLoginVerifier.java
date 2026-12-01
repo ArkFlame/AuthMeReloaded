@@ -22,14 +22,16 @@ import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
@@ -52,10 +54,13 @@ final class ProxyPremiumLoginVerifier {
     private final Consumer<String> warningLogger;
     private static final int VERIFICATION_THREADS = 4;
     private static final int VERIFICATION_QUEUE_CAPACITY = 64;
+    private static final long SHUTDOWN_AWAIT_MS = 250L;
 
     private final ExecutorService verificationExecutor;
+    private final Set<CompletableFuture<Optional<UUID>>> outstanding = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<String, PendingVerification> pending = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, VerifiedSession> verified = new ConcurrentHashMap<>();
+    private volatile boolean shuttingDown;
 
     private final LongSupplier clock;
     private long lastSweepAt;
@@ -174,7 +179,7 @@ final class ProxyPremiumLoginVerifier {
 
     private CompletableFuture<Optional<UUID>> supplyVerification(
         PendingVerification pendingVerification, byte[] sharedSecret, byte[] encryptedVerifyToken) {
-        return CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<Optional<UUID>> future = CompletableFuture.supplyAsync(() -> {
             try {
                 byte[] decryptedToken = decryptData(encryptedVerifyToken);
                 if (!Arrays.equals(decryptedToken, pendingVerification.verifyToken())) {
@@ -190,6 +195,18 @@ final class ProxyPremiumLoginVerifier {
                 return Optional.empty();
             }
         }, verificationExecutor);
+        // Track every returned future so shutdown can break the wait of a login whose queued task gets discarded.
+        outstanding.add(future);
+        future.whenComplete((result, error) -> outstanding.remove(future));
+        if (shuttingDown) {
+            // shutdown may have swept the set between task submission and registration above.
+            future.completeExceptionally(cancelled());
+        }
+        return future;
+    }
+
+    private static CancellationException cancelled() {
+        return new CancellationException("Proxy premium verifier shut down");
     }
 
     void storeVerified(String username, UUID mojangUuid) {
@@ -224,7 +241,21 @@ final class ProxyPremiumLoginVerifier {
     }
 
     void shutdown() {
-        verificationExecutor.shutdownNow();
+        shuttingDown = true;
+        verificationExecutor.shutdown();
+        try {
+            if (!verificationExecutor.awaitTermination(SHUTDOWN_AWAIT_MS, TimeUnit.MILLISECONDS)) {
+                verificationExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            verificationExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+        // Tasks dropped by shutdownNow never run, so their supplyAsync futures would never complete.
+        for (CompletableFuture<Optional<UUID>> future : outstanding) {
+            future.completeExceptionally(cancelled());
+        }
+        outstanding.clear();
         pending.clear();
         verified.clear();
     }
