@@ -79,6 +79,7 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        ConsoleLoggerFactoryReset.reset();
         enabled = false;
         if (channelRegistered) {
             Messenger messenger = plugin.getServer().getMessenger();
