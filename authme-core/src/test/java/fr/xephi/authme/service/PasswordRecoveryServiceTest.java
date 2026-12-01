@@ -21,6 +21,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,7 +29,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -77,7 +77,7 @@ class PasswordRecoveryServiceTest {
     @Test
     void shouldSendRecoveryCode() {
         // given
-        Player player = mockPlayer();
+        Player player = mockPlayerWithName(NAME);
         String code = "qwerty";
         given(codeService.generateCode(NAME)).willReturn(code);
         given(emailService.sendRecoveryCode(NAME, EMAIL, code)).willReturn(true);
@@ -93,7 +93,7 @@ class PasswordRecoveryServiceTest {
 
     @Test
     void shouldDiscardRecoveryCodeWhenMailFails() {
-        Player player = mockPlayer();
+        Player player = mockPlayerWithName(NAME);
         String code = "qwerty";
         given(codeService.generateCode(NAME)).willReturn(code);
         given(emailService.sendRecoveryCode(NAME, EMAIL, code)).willReturn(false);
@@ -157,9 +157,9 @@ class PasswordRecoveryServiceTest {
     @Test
     void shouldKeepTrackOfSuccessfulRecoversByIp() {
         // given
-        Player bobby = mockPlayer("bobby", "192.168.8.8");
-        Player bobby2 = mockPlayer("bobby", "127.0.0.1");
-        Player other = mockPlayer("other", "192.168.8.8");
+        Player bobby = TestPlayerFactory.mockPlayerWithNameAndIp("bobby", "192.168.8.8");
+        Player bobby2 = TestPlayerFactory.mockPlayerWithNameAndIp("bobby", "127.0.0.1");
+        Player other = TestPlayerFactory.mockPlayerWithNameAndIp("other", "192.168.8.8");
 
         // when
         recoveryService.addSuccessfulRecovery(bobby);
@@ -173,10 +173,10 @@ class PasswordRecoveryServiceTest {
     @Test
     void shouldRemovePlayerFromSuccessfulRecovers() {
         // given
-        Player bobby = mockPlayer("bobby", "192.168.8.8");
+        Player bobby = TestPlayerFactory.mockPlayerWithNameAndIp("bobby", "192.168.8.8");
         recoveryService.addSuccessfulRecovery(bobby);
 
-        Player other = mockPlayer("other", "8.8.8.8");
+        Player other = TestPlayerFactory.mockPlayerWithNameAndIp("other", "8.8.8.8");
         recoveryService.addSuccessfulRecovery(other);
 
         // when
@@ -188,23 +188,11 @@ class PasswordRecoveryServiceTest {
     }
 
     private Player givenNewPasswordSetup(boolean mailSent, HashedPassword hash) {
-        Player player = mockPlayer();
+        Player player = mockPlayerWithName(NAME);
         given(commonService.getProperty(EmailSettings.RECOVERY_PASSWORD_LENGTH)).willReturn(12);
         given(passwordSecurity.computeHash(anyString(), eq(NAME))).willReturn(hash);
         given(emailService.sendPasswordMail(eq(NAME), eq(EMAIL), anyString())).willReturn(mailSent);
         return player;
     }
 
-    private Player mockPlayer() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn(NAME);
-        return player;
-    }
-
-    private static Player mockPlayer(String name, String ip) {
-        Player player = mock(Player.class);
-        TestHelper.mockIpAddressToPlayer(player, ip);
-        given(player.getName()).willReturn(name);
-        return player;
-    }
 }

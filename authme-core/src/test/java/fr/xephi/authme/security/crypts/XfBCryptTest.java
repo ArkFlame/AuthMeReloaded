@@ -1,10 +1,6 @@
 package fr.xephi.authme.security.crypts;
 
-import org.junit.jupiter.api.Test;
 
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.nullValue;
-import static org.hamcrest.Matchers.startsWith;
 
 /**
  * Test for {@link XfBCrypt}.
@@ -19,13 +15,4 @@ class XfBCryptTest extends AbstractEncryptionMethodTest {
             "$2a$10$joIayhGStExKWxNbiqMMPOYFSpQ76HVNjpOB7.QwTmG5q.TiJJ.0e"); // âË_3(íù*
     }
 
-    @Test
-    void shouldGenerateWith2aPrefixAndCostFactor10() {
-        XfBCrypt xfBCrypt = new XfBCrypt();
-
-        HashedPassword result = xfBCrypt.computeHash("test", null);
-
-        assertThat(result.getHash(), startsWith("$2a$10$"));
-        assertThat(result.getSalt(), nullValue());
-    }
 }

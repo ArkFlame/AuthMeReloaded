@@ -2,29 +2,20 @@ package fr.xephi.authme.service.bungeecord;
 
 import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
-import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.ProxySessionManager;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.process.Management;
 import fr.xephi.authme.security.HashUtils;
-import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.ProxyLoginRequestValidator;
-import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.HooksSettings;
 import fr.xephi.authme.settings.properties.PremiumSettings;
-import org.bukkit.Server;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.messaging.Messenger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.MockMakers;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 
 import java.util.List;
 import java.util.UUID;
@@ -43,18 +34,12 @@ import static org.mockito.Mockito.withSettings;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-@ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.WARN)
-class BungeeReceiverTest {
+class BungeeReceiverTest extends BungeeTestFixture {
 
     private static final String SHARED_SECRET = "test-secret";
     private static final String PLAYER_NAME = "Bobby";
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private AuthMe plugin;
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private BukkitService bukkitService;
 
     @Mock(mockMaker = MockMakers.INLINE)
     private ProxySessionManager proxySessionManager;
@@ -71,14 +56,8 @@ class BungeeReceiverTest {
     @Mock(mockMaker = MockMakers.INLINE)
     private ProxyLoginRequestValidator proxyLoginRequestValidator;
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Settings settings;
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Server server;
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Messenger messenger;
 
     @BeforeAll
     static void initLogger() {
@@ -86,9 +65,7 @@ class BungeeReceiverTest {
     }
 
     @BeforeEach
-    void setUp() {
-        given(plugin.getServer()).willReturn(server);
-        given(server.getMessenger()).willReturn(messenger);
+    void enablePremium() {
         given(settings.getProperty(PremiumSettings.ENABLE_PREMIUM)).willReturn(true);
     }
 
