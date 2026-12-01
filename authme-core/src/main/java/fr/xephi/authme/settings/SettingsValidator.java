@@ -17,8 +17,10 @@ import fr.xephi.authme.settings.properties.SecuritySettings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static fr.xephi.authme.util.StringUtils.isBlank;
 
@@ -73,6 +75,15 @@ public final class SettingsValidator {
         LimboSettings.RESTORE_ALLOW_FLIGHT, LimboSettings.RESTORE_FLY_SPEED,
         LimboSettings.RESTORE_WALK_SPEED);
 
+    private static final List<Property<String>> SQL_REQUIRED_STRINGS = Arrays.asList(
+        DatabaseSettings.MYSQL_DATABASE, DatabaseSettings.MYSQL_TABLE);
+
+    private static final List<Property<String>> MAIL_STRINGS = Arrays.asList(
+        EmailSettings.SMTP_HOST, EmailSettings.MAIL_ACCOUNT, EmailSettings.MAIL_PASSWORD, EmailSettings.MAIL_ADDRESS);
+
+    private static final List<Property<String>> MAIL_ACCOUNT_STRINGS = Arrays.asList(
+        EmailSettings.MAIL_ACCOUNT, EmailSettings.MAIL_PASSWORD, EmailSettings.MAIL_ADDRESS);
+
     private SettingsValidator() {
     }
 
@@ -114,7 +125,7 @@ public final class SettingsValidator {
     }
 
     private static void validateRequiredStrings(PropertyReader reader, List<String> errors) {
-        for (Property<String> property : Arrays.asList(DatabaseSettings.MYSQL_DATABASE, DatabaseSettings.MYSQL_TABLE)) {
+        for (Property<String> property : SQL_REQUIRED_STRINGS) {
             String value = reader.getString(property.getPath());
             if (value != null && isBlank(value)) {
                 errors.add("Invalid value for '" + property.getPath() + "': must not be empty with a SQL database");
@@ -124,10 +135,14 @@ public final class SettingsValidator {
         String registrationType = reader.getString(RegistrationSettings.REGISTRATION_TYPE.getPath());
         boolean mailRequired = registrationType != null
             && RegistrationType.EMAIL.name().equalsIgnoreCase(registrationType.trim());
-        boolean partiallyConfigured = isPartiallyConfiguredMail(reader);
-        for (Property<String> property : Arrays.asList(EmailSettings.SMTP_HOST, EmailSettings.MAIL_ACCOUNT,
-            EmailSettings.MAIL_PASSWORD, EmailSettings.MAIL_ADDRESS)) {
-            String value = reader.getString(property.getPath());
+        // Read each mail key once; both checks below reuse the same values.
+        Map<Property<String>, String> mailValues = new LinkedHashMap<>();
+        for (Property<String> property : MAIL_STRINGS) {
+            mailValues.put(property, reader.getString(property.getPath()));
+        }
+        boolean partiallyConfigured = isPartiallyConfiguredMail(mailValues);
+        for (Property<String> property : MAIL_STRINGS) {
+            String value = mailValues.get(property);
             if (value == null) {
                 continue;
             }
@@ -137,10 +152,9 @@ public final class SettingsValidator {
         }
     }
 
-    private static boolean isPartiallyConfiguredMail(PropertyReader reader) {
-        for (Property<String> property : Arrays.asList(EmailSettings.MAIL_ACCOUNT, EmailSettings.MAIL_PASSWORD,
-            EmailSettings.MAIL_ADDRESS)) {
-            if (!isBlank(reader.getString(property.getPath()))) {
+    private static boolean isPartiallyConfiguredMail(Map<Property<String>, String> mailValues) {
+        for (Property<String> property : MAIL_ACCOUNT_STRINGS) {
+            if (!isBlank(mailValues.get(property))) {
                 return true;
             }
         }

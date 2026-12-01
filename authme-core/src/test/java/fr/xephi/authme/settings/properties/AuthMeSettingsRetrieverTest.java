@@ -4,6 +4,7 @@ import ch.jalu.configme.SettingsManager;
 import ch.jalu.configme.SettingsManagerBuilder;
 import ch.jalu.configme.configurationdata.ConfigurationData;
 import ch.jalu.configme.properties.Property;
+import fr.xephi.authme.ReflectionTestUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -15,9 +16,11 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.closeTo;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.stringContainsInOrder;
@@ -38,6 +41,28 @@ class AuthMeSettingsRetrieverTest {
         // If this test fails, replace the first argument in closeTo() with the new number of properties
         assertThat((double) configurationData.getProperties().size(),
             closeTo(217, 10));
+    }
+
+    @Test
+    void shouldIncludeEveryPluginSettingsPropertyInGeneratedConfig() {
+        // given: every property path declared in PluginSettings
+        Set<String> expected = Arrays.stream(PluginSettings.class.getDeclaredFields())
+            .filter(field -> Property.class.isAssignableFrom(field.getType()))
+            .map(field -> (Property<?>) ReflectionTestUtils.getFieldValue(PluginSettings.class, null, field.getName()))
+            .map(Property::getPath)
+            .collect(Collectors.toSet());
+
+        // when: paths present in the generated config template
+        Set<String> actual = AuthMeSettingsRetriever.buildConfigurationData().getProperties().stream()
+            .map(Property::getPath)
+            .collect(Collectors.toSet());
+
+        // then: no declared property is missing, with a readable list when the template drifts
+        List<String> missing = expected.stream()
+            .filter(path -> !actual.contains(path))
+            .sorted()
+            .collect(Collectors.toList());
+        assertThat("Missing config keys for PluginSettings: " + missing, missing, empty());
     }
 
     @Test
