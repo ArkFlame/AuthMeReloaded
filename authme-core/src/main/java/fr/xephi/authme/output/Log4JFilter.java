@@ -42,7 +42,11 @@ public class Log4JFilter extends AbstractFilter {
 
     @Override
     public Result filter(Logger logger, Level level, Marker marker, String msg, Object... params) {
-        return validateMessage(msg);
+        if (params == null || params.length == 0) {
+            return validateMessage(msg);
+        }
+        return validateMessage(new org.apache.logging.log4j.message.ParameterizedMessage(msg, params)
+            .getFormattedMessage());
     }
 
     @Override

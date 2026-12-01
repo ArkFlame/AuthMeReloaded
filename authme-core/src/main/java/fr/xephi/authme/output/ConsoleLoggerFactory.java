@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class ConsoleLoggerFactory {
 
-    private static final Map<String, ConsoleLogger> consoleLoggers = new ConcurrentHashMap<>();
+    private static final Map<Class<?>, ConsoleLogger> consoleLoggers = new ConcurrentHashMap<>();
     private static volatile Settings settings;
 
     /**
@@ -21,8 +21,9 @@ public final class ConsoleLoggerFactory {
      * @return logger for the given class
      */
     public static ConsoleLogger get(Class<?> owningClass) {
-        return consoleLoggers.computeIfAbsent(owningClass.getCanonicalName(), name -> {
-            ConsoleLogger logger = new ConsoleLogger(name);
+        return consoleLoggers.computeIfAbsent(owningClass, clazz -> {
+            String name = clazz.getCanonicalName();
+            ConsoleLogger logger = new ConsoleLogger(name != null ? name : clazz.getName());
             if (settings != null) {
                 logger.initializeSettings(settings);
             }

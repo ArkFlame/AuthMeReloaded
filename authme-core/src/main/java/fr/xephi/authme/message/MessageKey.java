@@ -709,7 +709,7 @@ public enum MessageKey {
      * @return List of tags
      */
     public String[] getTags() {
-        return tags;
+        return tags.clone();
     }
 
     @Override

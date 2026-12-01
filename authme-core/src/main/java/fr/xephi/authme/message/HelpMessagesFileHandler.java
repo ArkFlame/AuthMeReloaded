@@ -42,13 +42,18 @@ public class HelpMessagesFileHandler extends AbstractMessageFileHandler {
             + getFilename() + "' or run /authme messages help");
         FileConfiguration fallback = defaultConfiguration;
         if (fallback == null) {
-            fallback = loadDefaultConfiguration();
-            defaultConfiguration = fallback;
+            synchronized (this) {
+                fallback = defaultConfiguration;
+                if (fallback == null) {
+                    fallback = loadDefaultConfiguration();
+                    defaultConfiguration = fallback;
+                }
+            }
         }
         return fallback.getString(key, "Error retrieving message '" + key + "'");
     }
 
-    private FileConfiguration loadDefaultConfiguration() {
+    FileConfiguration loadDefaultConfiguration() {
         String defaultPath = createFilePath(DEFAULT_LANGUAGE);
         InputStream stream = FileUtils.getResourceFromJar(defaultPath);
         if (stream == null) {
