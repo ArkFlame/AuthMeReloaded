@@ -37,6 +37,15 @@ class AuthMeApiContractTest {
     }
 
     @Test
+    void handlerListIsStableAcrossCalls() throws Exception {
+        for (Class<?> eventClass : CONCRETE_EVENTS) {
+            Object first = eventClass.getMethod("getHandlerList").invoke(null);
+            Object second = eventClass.getMethod("getHandlerList").invoke(null);
+            assertThat(eventClass.getSimpleName(), first, sameInstance(second));
+        }
+    }
+
+    @Test
     void everyEventTypeIsPublicApi() {
         for (Class<?> eventClass : ApiEventsConsistencyTest.events()) {
             assertThat(eventClass.getSimpleName(), Modifier.isPublic(eventClass.getModifiers()), equalTo(true));

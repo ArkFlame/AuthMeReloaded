@@ -7,13 +7,12 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.sameInstance;
-import static org.mockito.Mockito.mock;
 
 /** Focused checks for inventory protection and restoration events. */
 class InventoryEventTest {
 
-    private final ItemStack[] contents = { mock(ItemStack.class) };
-    private final ItemStack[] armor = { mock(ItemStack.class) };
+    private final ItemStack[] contents = { EventTestFixtures.itemStack() };
+    private final ItemStack[] armor = { EventTestFixtures.itemStack() };
 
     @Test
     void protectEventSnapshotsInventoryAndArmor() {
@@ -25,6 +24,16 @@ class InventoryEventTest {
         assertThat(event.getStoredArmor(), sameInstance(armor));
         assertThat(event.isAsynchronous(), equalTo(true));
         assertThat(event.isCancelled(), equalTo(false));
+    }
+
+    @Test
+    void snapshotsAreReturnedAsIsOnEveryRead() {
+        ProtectInventoryEvent event = new ProtectInventoryEvent(EventTestFixtures.playerWithInventory(contents, armor), false);
+
+        assertThat(event.getStoredInventory(), sameInstance(contents));
+        assertThat(event.getStoredInventory(), sameInstance(contents));
+        assertThat(event.getStoredArmor(), sameInstance(armor));
+        assertThat(event.getStoredArmor(), sameInstance(armor));
     }
 
     @Test

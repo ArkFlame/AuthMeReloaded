@@ -5,6 +5,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
+import java.net.InetAddress;
+
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -20,6 +22,14 @@ final class EventTestFixtures {
 
     static Location location() {
         return mock(Location.class);
+    }
+
+    static InetAddress inetAddress() {
+        return mock(InetAddress.class);
+    }
+
+    static ItemStack itemStack() {
+        return mock(ItemStack.class);
     }
 
     static Player playerAt(Location origin) {
