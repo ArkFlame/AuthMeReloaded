@@ -226,7 +226,7 @@ public class OnJoinVerifier implements Reloadable {
     public String getServerFullKickMessageIfDenied(String playerName) {
         if (permissionsManager.hasPermissionOffline(playerName, PlayerStatePermission.IS_VIP)) {
             Collection<Player> onlinePlayers = bukkitService.getOnlinePlayers();
-            if (onlinePlayers.size() < server.getMaxPlayers()) {
+            if (onlinePlayers == null || onlinePlayers.size() < server.getMaxPlayers()) {
                 return null;
             }
             Player nonVipPlayer = null;
@@ -297,7 +297,11 @@ public class OnJoinVerifier implements Reloadable {
             return;
         }
 
-        for (Player player : bukkitService.getOnlinePlayers()) {
+        Collection<Player> onlinePlayers = bukkitService.getOnlinePlayers();
+        if (onlinePlayers == null) {
+            return;
+        }
+        for (Player player : onlinePlayers) {
             if (player.getName().equalsIgnoreCase(name)) {
                 throw new FailedVerificationException(MessageKey.USERNAME_ALREADY_ONLINE_ERROR);
             }

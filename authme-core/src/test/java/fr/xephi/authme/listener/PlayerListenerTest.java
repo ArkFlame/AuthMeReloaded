@@ -896,6 +896,36 @@ class PlayerListenerTest {
         }
     }
 
+    @Test
+    void shouldKickPreLoginHighestUnresolvedHostname() {
+        @SuppressWarnings("ConstantConditions")
+        AsyncPlayerPreLoginEvent event = inlineSpy(
+            new AsyncPlayerPreLoginEvent(TEST_PLAYER_NAME, null, TEST_PLAYER_UUID));
+        given(messages.retrieveSingle(TEST_PLAYER_NAME, MessageKey.KICK_UNRESOLVED_HOSTNAME))
+            .willReturn("Unresolved hostname");
+
+        listener.onAsyncPlayerPreLoginEventHighest(event);
+
+        verify(event).disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, "Unresolved hostname");
+        verifyNoInteractions(onJoinVerifier, dataSource, validationService);
+    }
+
+    @Test
+    void shouldCloseNonPlayerHumanEntityOnUnauthorizedInventoryOpen() {
+        HumanEntity nonPlayer = mock(HumanEntity.class, withSettings().mockMaker(MockMakers.INLINE));
+        InventoryView view = mock(InventoryView.class, withSettings().mockMaker(MockMakers.INLINE));
+        InventoryOpenEvent event = new InventoryOpenEvent(view);
+        given(event.getPlayer()).willReturn(nonPlayer);
+        given(listenerService.shouldCancelEvent(nonPlayer)).willReturn(true);
+        given(settings.getProperty(RestrictionSettings.UNRESTRICTED_INVENTORIES)).willReturn(Collections.emptySet());
+        setBukkitServiceToScheduleSyncDelayedTaskWithEntityAndDelay(bukkitService);
+
+        listener.onPlayerInventoryOpen(event);
+
+        assertThat(event.isCancelled(), equalTo(true));
+        verify(bukkitService).scheduleSyncDelayedTask(eq(nonPlayer), any(Runnable.class), eq(1L));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("joinMessageCases")
     void shouldHandleJoinMessage(String description, boolean removeMessage, String customMessage,

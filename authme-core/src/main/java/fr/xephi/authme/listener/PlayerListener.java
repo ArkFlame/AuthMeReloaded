@@ -154,6 +154,14 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
             return;
         }
         final String name = event.getName();
+        // getAddress() may be null during login; the checks below dereference it, so reject early
+        // just like the LOWEST phase does instead of throwing inside the async login handler.
+        final InetAddress address = event.getAddress();
+        if (address == null) {
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
+                messages.retrieveSingle(name, MessageKey.KICK_UNRESOLVED_HOSTNAME));
+            return;
+        }
 
         if (validationService.isUnrestricted(name)) {
             return;
@@ -167,8 +175,6 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
         try {
             final PlayerAuth auth = dataSource.getAuth(name);
             final boolean isAuthAvailable = auth != null;
-            // The address is immutable for this event: read it once instead of twice.
-            final InetAddress address = event.getAddress();
             onJoinVerifier.checkNameRestrictions(name, address);
             onJoinVerifier.checkKickNonRegistered(isAuthAvailable);
             onJoinVerifier.checkAntibot(name, isAuthAvailable);
@@ -587,7 +593,7 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
              * @note little hack cause InventoryOpenEvent cannot be cancelled for
              * real, cause no packet is sent to server by client for the main inv
              */
-            bukkitService.scheduleSyncDelayedTask((Player) player, player::closeInventory, 1);
+            bukkitService.scheduleSyncDelayedTask(player, player::closeInventory, 1);
         }
     }
 

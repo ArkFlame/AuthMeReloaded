@@ -147,6 +147,22 @@ class OnJoinVerifierTest {
     }
 
     @Test
+    void shouldAllowVipWhenOnlinePlayersAreUnavailable() {
+        Player player = mock(Player.class);
+        PlayerLoginEvent event = createFullServerEvent(player);
+        given(player.getName()).willReturn("VipPlayer");
+        given(permissionsManager.hasPermissionOffline("VipPlayer", PlayerStatePermission.IS_VIP)).willReturn(true);
+        given(bukkitService.getOnlinePlayers()).willReturn(null);
+
+        boolean result = onJoinVerifier.refusePlayerForFullServer(event);
+
+        assertThat(result, equalTo(false));
+        assertThat(event.getResult(), equalTo(PlayerLoginEvent.Result.ALLOWED));
+        verify(bukkitService).getOnlinePlayers();
+        verifyNoInteractions(messages);
+    }
+
+    @Test
     void shouldKickVipPlayerIfNoPlayerCanBeKicked() {
         Player player = mock(Player.class);
         PlayerLoginEvent event = createFullServerEvent(player);
@@ -321,6 +337,16 @@ class OnJoinVerifierTest {
     void shouldAcceptNameThatIsNotOnline() throws FailedVerificationException {
         given(settings.getProperty(RestrictionSettings.FORCE_SINGLE_SESSION)).willReturn(true);
         given(bukkitService.getOnlinePlayers()).willReturn(Collections.emptyList());
+
+        onJoinVerifier.checkSingleSession("bobby");
+
+        verify(bukkitService).getOnlinePlayers();
+    }
+
+    @Test
+    void shouldAcceptSingleSessionWhenOnlinePlayersAreUnavailable() throws FailedVerificationException {
+        given(settings.getProperty(RestrictionSettings.FORCE_SINGLE_SESSION)).willReturn(true);
+        given(bukkitService.getOnlinePlayers()).willReturn(null);
 
         onJoinVerifier.checkSingleSession("bobby");
 
