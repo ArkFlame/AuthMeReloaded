@@ -3,7 +3,6 @@ package fr.xephi.authme.events;
 import org.bukkit.event.HandlerList;
 
 import java.net.InetAddress;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -51,10 +50,10 @@ public class PreJoinDialogEvent extends AbstractCancellableEvent {
     public PreJoinDialogEvent(String playerName, UUID playerId, InetAddress address, DialogType dialogType,
                               boolean registered, boolean isAsync) {
         super(isAsync);
-        this.playerName = Objects.requireNonNull(playerName, "playerName");
+        this.playerName = playerName;
         this.playerId = playerId;
         this.address = address;
-        this.dialogType = Objects.requireNonNull(dialogType, "dialogType");
+        this.dialogType = dialogType;
         this.registered = registered;
     }
 

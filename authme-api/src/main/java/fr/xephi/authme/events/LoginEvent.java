@@ -3,7 +3,6 @@ package fr.xephi.authme.events;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 
-import java.util.Objects;
 
 /**
  * Event fired when a player has successfully logged in or registered.
@@ -17,7 +16,7 @@ public class LoginEvent extends CustomEvent {
      * @param player the player, never {@code null}
      */
     public LoginEvent(Player player) {
-        this.player = Objects.requireNonNull(player, "player");
+        this.player = player;
     }
 
     /**
