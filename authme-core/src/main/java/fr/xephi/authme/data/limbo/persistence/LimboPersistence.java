@@ -37,6 +37,8 @@ public class LimboPersistence implements SettingsDependent {
     private static final int MAX_CACHED_PLAYERS = 256;
     private static final int WRITE_QUEUE_CAPACITY = 1024;
     private static final long SHUTDOWN_TIMEOUT_SECONDS = 10L;
+    /** Bounded wait for a queued load so a saturated writer cannot stall the joining thread. */
+    private static final long LOAD_TIMEOUT_MILLIS = 500L;
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(LimboPersistence.class);
 
@@ -54,6 +56,7 @@ public class LimboPersistence implements SettingsDependent {
     private final Object writeLock = new Object();
     private final Map<Player, PendingWrite> pendingWrites = new ConcurrentHashMap<>();
     private final Set<Player> writeScheduled = ConcurrentHashMap.newKeySet();
+    private final Set<Player> pendingDeletions = ConcurrentHashMap.newKeySet();
     /** Invalidates write tasks queued before a reload so they cannot touch the new handler's state. */
     private volatile long writeGeneration;
     private final ThreadPoolExecutor writer = createWriter();
@@ -111,7 +114,7 @@ public class LimboPersistence implements SettingsDependent {
      */
     private LimboPlayer loadIntoCache(Player player, UUID uuid) {
         CountDownLatch loaded = new CountDownLatch(1);
-        execute(() -> {
+        boolean queued = executeLoad(() -> {
             try {
                 LimboPlayer fromDisk = readFromDisk(player);
                 if (fromDisk != null) {
@@ -123,8 +126,12 @@ public class LimboPersistence implements SettingsDependent {
                 loaded.countDown();
             }
         });
+        if (!queued) {
+            // Queue saturated or shutting down: serve the cache/empty limbo instead of blocking.
+            return readCache(uuid);
+        }
         try {
-            if (!loaded.await(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            if (!loaded.await(LOAD_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
                 logger.warning("Timed out loading limbo data for '" + player.getName() + "'");
             }
         } catch (InterruptedException e) {
@@ -150,7 +157,7 @@ public class LimboPersistence implements SettingsDependent {
             pendingWrites.put(player, new PendingWrite(player, limbo));
             if (writeScheduled.add(player)) {
                 long generation = writeGeneration;
-                execute(() -> writePending(player, generation));
+                scheduleWrite(player, generation);
             }
         }
     }
@@ -166,17 +173,18 @@ public class LimboPersistence implements SettingsDependent {
         synchronized (writeLock) {
             pendingWrites.remove(player);
         }
-        Runnable deletion = () -> {
-            try {
-                handler.removeLimboPlayer(player);
-            } catch (Exception e) {
-                logger.logException("Could not remove LimboPlayer for '" + player.getName() + "'", e);
-            }
-        };
         if (shuttingDown) {
-            deletion.run();
+            removeFromDisk(player);
         } else {
-            execute(deletion);
+            scheduleDeletion(player);
+        }
+    }
+
+    private void removeFromDisk(Player player) {
+        try {
+            handler.removeLimboPlayer(player);
+        } catch (Exception e) {
+            logger.logException("Could not remove LimboPlayer for '" + player.getName() + "'", e);
         }
     }
 
@@ -185,12 +193,18 @@ public class LimboPersistence implements SettingsDependent {
      */
     public void flush() {
         Collection<PendingWrite> toFlush;
+        Collection<Player> toDelete;
         synchronized (writeLock) {
             toFlush = new ArrayList<>(pendingWrites.values());
             pendingWrites.clear();
+            toDelete = new ArrayList<>(pendingDeletions);
+            pendingDeletions.clear();
         }
         for (PendingWrite write : toFlush) {
             writeToDisk(write);
+        }
+        for (Player player : toDelete) {
+            removeFromDisk(player);
         }
         if (writer.isShutdown()) {
             return;
@@ -253,6 +267,7 @@ public class LimboPersistence implements SettingsDependent {
             writeGeneration++;
             pendingWrites.clear();
             writeScheduled.clear();
+            pendingDeletions.clear();
         }
         handler = handlerFactory.newInstance(persistenceType.getImplementationClass());
     }
@@ -289,12 +304,33 @@ public class LimboPersistence implements SettingsDependent {
         }
     }
 
-    private void execute(Runnable task) {
+    private boolean executeLoad(Runnable task) {
         try {
             writer.execute(task);
+            return true;
         } catch (RejectedExecutionException e) {
-            // Executor is already shutting down: run on the caller thread rather than lose the change.
-            task.run();
+            return false;
+        }
+    }
+
+    private void scheduleWrite(Player player, long generation) {
+        try {
+            writer.execute(() -> writePending(player, generation));
+        } catch (RejectedExecutionException e) {
+            // Queue saturated or shutting down: keep the snapshot in pendingWrites for flush()/shutdown().
+            synchronized (writeLock) {
+                if (generation == writeGeneration) {
+                    writeScheduled.remove(player);
+                }
+            }
+        }
+    }
+
+    private void scheduleDeletion(Player player) {
+        try {
+            writer.execute(() -> removeFromDisk(player));
+        } catch (RejectedExecutionException e) {
+            pendingDeletions.add(player);
         }
     }
 
@@ -323,8 +359,7 @@ public class LimboPersistence implements SettingsDependent {
             return thread;
         };
         return new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<>(WRITE_QUEUE_CAPACITY), factory,
-            new ThreadPoolExecutor.CallerRunsPolicy());
+            new ArrayBlockingQueue<>(WRITE_QUEUE_CAPACITY), factory);
     }
 
     private static final class PendingWrite {

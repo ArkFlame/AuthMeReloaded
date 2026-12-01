@@ -19,10 +19,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.UUID;import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.lessThan;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
@@ -254,6 +255,81 @@ class LimboPersistenceWriteBehindTest {
         // shutdown waits for the writer, so the queued deletion has run by the time it returns.
         assertThat(deletionSeen.getCount(), is(0L));
         verify(handler, times(1)).removeLimboPlayer(player);
+    }
+
+    @Test
+    void shouldRetainRejectedWritesForFlushInsteadOfRunningOnCaller() throws InterruptedException {
+        Player blocker = mockPlayer(UUID.randomUUID());
+        CountDownLatch writerBusy = new CountDownLatch(1);
+        CountDownLatch releaseWriter = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            writerBusy.countDown();
+            releaseWriter.await(3, TimeUnit.SECONDS);
+            return null;
+        }).when(handler).getLimboPlayer(blocker);
+
+        Thread loader = new Thread(() -> persistence.preload(blocker), "test-saturated-load");
+        loader.setDaemon(true);
+        loader.start();
+        assertThat(writerBusy.await(3, TimeUnit.SECONDS), is(true));
+
+        // Fill the 1024-slot queue and then overflow it while the writer is busy.
+        Map<Player, LimboPlayer> saved = new LinkedHashMap<>();
+        for (int i = 0; i < 1100; i++) {
+            Player player = mockPlayer(UUID.randomUUID());
+            LimboPlayer limbo = mock(LimboPlayer.class);
+            saved.put(player, limbo);
+            persistence.saveLimboPlayer(player, limbo);
+        }
+
+        // Rejected writes must never run on the calling thread while the queue is saturated.
+        verify(handler, never()).saveLimboPlayer(any(Player.class), any(LimboPlayer.class));
+
+        Map<Player, ?> pendingWrites = ReflectionTestUtils.getFieldValue(
+            LimboPersistence.class, persistence, "pendingWrites");
+        Set<Player> writeScheduled = ReflectionTestUtils.getFieldValue(
+            LimboPersistence.class, persistence, "writeScheduled");
+        Player rejected = pendingWrites.keySet().stream()
+            .filter(player -> !writeScheduled.contains(player))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("Expected a rejected write to be retained"));
+        LimboPlayer rejectedLimbo = saved.get(rejected);
+
+        releaseWriter.countDown();
+        loader.join(3000);
+        persistence.flush();
+
+        verify(handler).saveLimboPlayer(rejected, rejectedLimbo);
+    }
+
+    @Test
+    void shouldFallBackToEmptyLimboWhenLoadExceedsBoundedWait() throws InterruptedException {
+        Player blocker = mockPlayer(UUID.randomUUID());
+        CountDownLatch writerBusy = new CountDownLatch(1);
+        CountDownLatch releaseWriter = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            writerBusy.countDown();
+            releaseWriter.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(handler).getLimboPlayer(blocker);
+
+        Thread loader = new Thread(() -> persistence.preload(blocker), "test-timeout-load");
+        loader.setDaemon(true);
+        loader.start();
+        assertThat(writerBusy.await(3, TimeUnit.SECONDS), is(true));
+
+        Player player = mockPlayer(UUID.randomUUID());
+        long start = System.nanoTime();
+        LimboPlayer result = persistence.getLimboPlayer(player);
+        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+
+        assertThat(result, nullValue());
+        assertThat(elapsedMillis, lessThan(5000L));
+        // The blocking load task was still holding the writer, so the wait was bounded, not the full timeout.
+        assertThat(releaseWriter.getCount(), is(1L));
+
+        releaseWriter.countDown();
+        loader.join(3000);
     }
 
     @Test
