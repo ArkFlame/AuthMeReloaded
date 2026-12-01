@@ -49,6 +49,9 @@ final class VelocityProxyBridge {
 
     private static final String PROXY_IDENTITY = "velocity";
     private static final int MAX_RETRIES = 3;
+    private static final int MAX_PENDING_AUTO_LOGINS = 256;
+    private static final int MAX_TRACKED_AUTH_SERVERS = 256;
+    private static final int MAX_PENDING_PREMIUM_USERS = 256;
     // The handshake identity is constant, so serialize it once instead of on every deferred send.
     private static final byte[] PROXY_STARTED_PAYLOAD = ProxyMessages.proxyStarted(PROXY_IDENTITY);
 
@@ -90,6 +93,11 @@ final class VelocityProxyBridge {
 
     void reload(VelocityProxyConfiguration configuration) {
         this.configuration = configuration;
+        if (!configuration.allServersAreAuthServers()) {
+            Set<String> authServerNames = configuration.authServers();
+            notifiedAuthServers.removeIf(name -> !authServerNames.contains(name));
+            handshakeRetriesPending.removeIf(name -> !authServerNames.contains(name));
+        }
         logger.info("Configuration reloaded");
     }
 
@@ -131,6 +139,11 @@ final class VelocityProxyBridge {
                 continue;
             }
             String serverName = server.getServerInfo().getName();
+            if (notifiedAuthServers.size() >= MAX_TRACKED_AUTH_SERVERS
+                && !notifiedAuthServers.contains(serverName)) {
+                logger.warn("Too many tracked auth servers; skipping handshake for '{}'", serverName);
+                continue;
+            }
             if (server.sendPluginMessage(AUTHME_CHANNEL, payload)) {
                 notifiedAuthServers.add(serverName);
                 notified++;
@@ -154,6 +167,11 @@ final class VelocityProxyBridge {
         }
         String serverName = server.getServerInfo().getName();
         if (!handshakeRetriesPending.add(serverName)) {
+            return;
+        }
+        if (handshakeRetriesPending.size() > MAX_TRACKED_AUTH_SERVERS) {
+            handshakeRetriesPending.remove(serverName);
+            logger.warn("Too many deferred handshakes; dropping retry for '{}'", serverName);
             return;
         }
         retryScheduler.schedule(() -> {
@@ -189,6 +207,9 @@ final class VelocityProxyBridge {
     }
 
     void onPluginMessage(PluginMessageEvent event) {
+        if (shutdown) {
+            return;
+        }
         if (!event.getResult().isAllowed()) {
             return;
         }
@@ -280,6 +301,11 @@ final class VelocityProxyBridge {
             premiumVerificationManager.clearVerifiedPremium(playerName);
             logger.debug("Premium disabled for '{}' (proxy cache updated)", playerName);
         } else if (type == ProxyMessageType.PREMIUM_PENDING_SET) {
+            if (pendingPremiumUsernames.size() >= MAX_PENDING_PREMIUM_USERS
+                && !pendingPremiumUsernames.contains(playerName)) {
+                logger.warn("Too many pending premium verifications; ignoring '{}'", playerName);
+                return;
+            }
             pendingPremiumUsernames.add(playerName);
             premiumVerificationManager.clearVerifiedPremium(playerName);
             logger.debug("Pending premium verification started for '{}'", playerName);
@@ -347,14 +373,18 @@ final class VelocityProxyBridge {
         if (!authenticationStore.isAuthenticated(normalizedName) && !isPremiumJoin) {
             return;
         }
+        // Config-phase and ServerConnected callbacks can fire for the same join; only the first
+        // one may send perform.login and own the retry counter.
+        if (!beginAutoLogin(normalizedName)) {
+            return;
+        }
         String serverName = server.getServer().getServerInfo().getName();
         boolean sent = sendPerformLoginMessage(server, normalizedName, verifiedPremiumUuid);
         if (sent) {
             logger.info("Sent config-phase auto-login to {}server '{}' for player {} (verifiedPremiumUuid={})",
                 authServerOnly ? "auth " : "", serverName, normalizedName, verifiedPremiumUuid);
-            initiatePendingLogin(normalizedName);
         } else {
-            logger.debug("Config-phase auto-login send to '{}' for {} returned false; onServerConnected will retry",
+            logger.debug("Config-phase auto-login send to '{}' for {} returned false; retry will resend",
                 serverName, normalizedName);
         }
     }
@@ -394,11 +424,13 @@ final class VelocityProxyBridge {
                 normalizedName, newServer, verifiedPremiumUuid);
         }
 
+        if (!beginAutoLogin(normalizedName)) {
+            return;
+        }
         Optional<ServerConnection> currentServer = player.getCurrentServer();
         if (currentServer.isEmpty()) {
-            // Velocity hasn't registered the new connection yet; let the retry mechanism handle it
-            logger.debug("Player {} has no active server connection in ServerConnectedEvent; scheduling auto-login retry", normalizedName);
-            initiatePendingLogin(normalizedName);
+            // Velocity hasn't registered the new connection yet; the retry scheduled above handles it.
+            logger.debug("Player {} has no active server connection in ServerConnectedEvent; auto-login retry pending", normalizedName);
             return;
         }
 
@@ -409,9 +441,8 @@ final class VelocityProxyBridge {
             logger.info("Sending auto-login request to server '{}' for player {} (verifiedPremiumUuid={})",
                 serverName, normalizedName, verifiedPremiumUuid);
         } else {
-            logger.warn("Failed to send auto-login request to server '{}' for player {}; scheduling retry", serverName, normalizedName);
+            logger.warn("Failed to send auto-login request to server '{}' for player {}; retry is pending", serverName, normalizedName);
         }
-        initiatePendingLogin(normalizedName);
     }
 
     void onPreLogin(PreLoginEvent event) {
@@ -506,6 +537,10 @@ final class VelocityProxyBridge {
         // Set before cancelling tasks so an in-flight event cannot schedule more work.
         shutdown = true;
         logger.info("Shutting down retry scheduler");
+        pendingAutoLogins.clear();
+        pendingPremiumUsernames.clear();
+        notifiedAuthServers.clear();
+        handshakeRetriesPending.clear();
         premiumVerificationManager.shutdown();
         retryScheduler.shutdownNow();
         if (channelsRegistered) {
@@ -534,16 +569,19 @@ final class VelocityProxyBridge {
             // Still on auth server — normal flow, ServerConnectedEvent will handle it on switch
             return;
         }
-        // Race condition: player already switched before login message arrived at the proxy
+        // Race condition: player already switched before login message arrived at the proxy.
+        // Another callback may already own this player's pending login; never send a second packet.
+        if (!beginAutoLogin(normalizedName)) {
+            return;
+        }
         String currentServerName = currentServer.getServerInfo().getName();
         logger.info("Player {} already on server '{}' when login message arrived — sending auto-login immediately",
             normalizedName, currentServerName);
         UUID verifiedPremiumUuid = premiumVerificationManager.getVerifiedPremiumUuid(normalizedName);
         boolean sent = sendPerformLoginMessage(currentConn.get(), normalizedName, verifiedPremiumUuid);
-        if (sent) {
-            initiatePendingLogin(normalizedName);
-        } else {
-            logger.warn("Failed to send auto-login to '{}' for {} (race condition path)", currentServerName, normalizedName);
+        if (!sent) {
+            logger.warn("Failed to send auto-login to '{}' for {} (race condition path); retry is pending",
+                currentServerName, normalizedName);
         }
     }
 
@@ -575,13 +613,23 @@ final class VelocityProxyBridge {
         }
     }
 
-    private void initiatePendingLogin(String normalizedName) {
+    /** Starts the single pending login for a player and returns true only for the winning caller. */
+    private boolean beginAutoLogin(String normalizedName) {
         if (shutdown) {
-            return;
+            return false;
         }
         AtomicInteger attempts = new AtomicInteger(0);
-        pendingAutoLogins.put(normalizedName, attempts);
+        if (pendingAutoLogins.putIfAbsent(normalizedName, attempts) != null) {
+            logger.debug("Skipping duplicate auto-login request for {}", normalizedName);
+            return false;
+        }
+        if (pendingAutoLogins.size() > MAX_PENDING_AUTO_LOGINS) {
+            pendingAutoLogins.remove(normalizedName, attempts);
+            logger.warn("Too many pending auto-logins; dropping request for {}", normalizedName);
+            return false;
+        }
         scheduleRetry(normalizedName, attempts);
+        return true;
     }
 
     private void scheduleRetry(String normalizedName, AtomicInteger attempts) {
@@ -594,14 +642,14 @@ final class VelocityProxyBridge {
             }
             Optional<Player> playerOpt = proxyServer.getPlayer(normalizedName);
             if (playerOpt.isEmpty()) {
-                pendingAutoLogins.remove(normalizedName);
+                pendingAutoLogins.remove(normalizedName, attempts);
                 logger.debug("Auto-login retry cancelled for {} (player no longer online)", normalizedName);
                 return;
             }
             Optional<ServerConnection> serverOpt = playerOpt.get().getCurrentServer();
             int attempt = attempts.getAndIncrement();
             if (attempt >= MAX_RETRIES) {
-                pendingAutoLogins.remove(normalizedName);
+                pendingAutoLogins.remove(normalizedName, attempts);
                 if (serverOpt.isEmpty()) {
                     logger.warn("No server connection for {} after {} deferred retries; giving up on auto-login",
                         normalizedName, MAX_RETRIES);
