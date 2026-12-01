@@ -58,7 +58,7 @@ public class AsyncChangePassword implements AsynchronousProcess {
                 return;
             }
 
-            updateCachedPassword(auth, hashedPassword);
+            updateCachedPassword(name, hashedPassword);
             sessionService.revokeSession(name);
             commonService.send(player, MessageKey.PASSWORD_CHANGED_SUCCESS);
             logger.info(playerName + " changed his password");
@@ -76,7 +76,7 @@ public class AsyncChangePassword implements AsynchronousProcess {
      */
     public void changePasswordAsAdmin(CommandSender sender, String playerName, String newPassword) {
         String lowerCaseName = playerName.toLowerCase(Locale.ROOT);
-        // getAuth is the single source of truth for an authenticated player; reuse the object below.
+        // Only used to determine whether the user exists; never reused for the cache update below.
         PlayerAuth cachedAuth = playerCache.getAuth(lowerCaseName);
         if (cachedAuth == null && !dataSource.isAuthAvailable(lowerCaseName)) {
             if (sender == null) {
@@ -89,7 +89,7 @@ public class AsyncChangePassword implements AsynchronousProcess {
 
         HashedPassword hashedPassword = passwordSecurity.computeHash(newPassword, lowerCaseName);
         if (dataSource.updatePassword(lowerCaseName, hashedPassword)) {
-            updateCachedPassword(cachedAuth, hashedPassword);
+            updateCachedPassword(lowerCaseName, hashedPassword);
             sessionService.revokeSession(lowerCaseName);
             if (sender != null) {
                 commonService.send(sender, MessageKey.PASSWORD_CHANGED_SUCCESS);
@@ -105,10 +105,19 @@ public class AsyncChangePassword implements AsynchronousProcess {
         }
     }
 
-    private void updateCachedPassword(PlayerAuth auth, HashedPassword hashedPassword) {
-        if (auth != null) {
-            auth.setPassword(hashedPassword);
-            playerCache.updatePlayerIfPresent(auth);
+    /**
+     * Applies the new hash to the auth object that is in the cache at the time of the successful write.
+     * Re-reading avoids mutating a stale capture that a concurrent quit/join may have replaced, and
+     * {@link PlayerCache#updatePlayerIfPresent(PlayerAuth)} leaves the cache untouched if the player left.
+     *
+     * @param name the player's lowercase name
+     * @param hashedPassword the password hash that was persisted
+     */
+    private void updateCachedPassword(String name, HashedPassword hashedPassword) {
+        PlayerAuth currentAuth = playerCache.getAuth(name);
+        if (currentAuth != null) {
+            currentAuth.setPassword(hashedPassword);
+            playerCache.updatePlayerIfPresent(currentAuth);
         }
     }
 }

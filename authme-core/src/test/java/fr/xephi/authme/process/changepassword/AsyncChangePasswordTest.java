@@ -23,10 +23,21 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.verification.VerificationMode;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
@@ -140,6 +151,52 @@ class AsyncChangePasswordTest {
         verify(passwordSecurity).computeHash("passPass", player);
         verify(dataSource).updatePassword(player, hashedPassword);
         verify(sessionService, saveSuccessful ? times(1) : never()).revokeSession(player);
+    }
+
+    @Test
+    void shouldCacheNewPasswordWhenJoinOccursDuringAdminChange() throws Exception {
+        String name = "bobby";
+        HashedPassword newHash = new HashedPassword("new_hash");
+        PlayerAuth staleAuth = PlayerAuth.builder().name(name)
+            .password(new HashedPassword("old_hash")).build();
+        PlayerAuth freshAuth = PlayerAuth.builder().name(name)
+            .password(new HashedPassword("db_hash_before_write")).build();
+        AtomicReference<PlayerAuth> cached = new AtomicReference<>(staleAuth);
+        CountDownLatch writeStarted = new CountDownLatch(1);
+        CountDownLatch releaseWrite = new CountDownLatch(1);
+
+        given(playerCache.getAuth(name)).willAnswer(inv -> cached.get());
+        willAnswer(inv -> {
+            PlayerAuth updated = inv.getArgument(0);
+            if (cached.get() != null) {
+                cached.set(updated);
+            }
+            return null;
+        }).given(playerCache).updatePlayerIfPresent(any(PlayerAuth.class));
+        given(passwordSecurity.computeHash("newPass", name)).willReturn(newHash);
+        given(dataSource.updatePassword(name, newHash)).willAnswer(inv -> {
+            writeStarted.countDown();
+            releaseWrite.await();
+            return true;
+        });
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<?> change = executor.submit(() -> asyncChangePassword.changePasswordAsAdmin(sender, name, "newPass"));
+        try {
+            assertTrue(writeStarted.await(5, TimeUnit.SECONDS), "DB write was not reached");
+            // Concurrent quit + join swaps in a fresh session object that still holds the pre-write password.
+            cached.set(freshAuth);
+            releaseWrite.countDown();
+            change.get(5, TimeUnit.SECONDS);
+        } finally {
+            releaseWrite.countDown();
+            executor.shutdownNow();
+        }
+
+        assertSame(freshAuth, cached.get(), "must update the current cache entry, not a stale capture");
+        assertEquals(newHash, cached.get().getPassword(), "new password must be cached");
+        verify(sessionService).revokeSession(name);
+        verify(commonService).send(sender, MessageKey.PASSWORD_CHANGED_SUCCESS);
     }
 
     private static Stream<Arguments> changePasswordCases() {
