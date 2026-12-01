@@ -36,4 +36,10 @@ final class PlatformTestFixtures {
         expected.addAll(Arrays.asList(platformSpecific));
         return expected.toArray(new Class<?>[0]);
     }
+
+    /** Dialog spec used by both 1.21 platform adapter tests. */
+    static DialogWindowSpec dialog() {
+        return new DialogWindowSpec("Title", List.of(new DialogInputSpec("password", "Password", 100)),
+            "Submit", "Cancel", false, false, null);
+    }
 }

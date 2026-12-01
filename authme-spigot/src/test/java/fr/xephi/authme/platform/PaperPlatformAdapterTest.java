@@ -38,13 +38,7 @@ import static org.mockito.Mockito.verify;
 public class PaperPlatformAdapterTest {
 
     private final PaperPlatformAdapter adapter = new PaperPlatformAdapter();
-    private final DialogWindowSpec dialog = new DialogWindowSpec("Title",
-        List.of(new DialogInputSpec("password", "Password", 100)),
-        "Submit",
-        "Cancel",
-        false,
-        false,
-        null);
+    private final DialogWindowSpec dialog = PlatformTestFixtures.dialog();
 
     @Test
     public void getPlatformNameReturnsExpectedValue() {

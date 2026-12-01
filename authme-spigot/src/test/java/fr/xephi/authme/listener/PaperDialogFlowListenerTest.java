@@ -26,7 +26,6 @@ import fr.xephi.authme.service.FloodgateService;
 import fr.xephi.authme.service.PreJoinDialogService;
 import fr.xephi.authme.service.PremiumLoginVerifier;
 import fr.xephi.authme.service.SessionService;
-import fr.xephi.authme.service.ValidationService;
 import fr.xephi.authme.settings.properties.PremiumSettings;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
@@ -95,17 +94,12 @@ public class PaperDialogFlowListenerTest {
 
     @Test
     public void shouldShowErrorDialogAndKeepFutureOpenForEmptyPasswordSubmission() throws Exception {
-        PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        CommonService commonService = mock(CommonService.class, withSettings().mockMaker(MockMakers.INLINE));
-        Messages messages = mock(Messages.class, withSettings().mockMaker(MockMakers.INLINE));
-        ValidationService validationService = mock(ValidationService.class, withSettings().mockMaker(MockMakers.INLINE));
-        DialogWindowService dialogWindowService = mock(DialogWindowService.class, withSettings().mockMaker(MockMakers.INLINE));
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
-        setField(listener, "commonService", commonService);
-        setField(listener, "messages", messages);
-        setField(listener, "validationService", validationService);
-        setField(listener, "dialogWindowService", dialogWindowService);
-        setField(listener, "preJoinDialogService", preJoinDialogService);
+        PaperDialogFlowFixture fixture = PaperDialogFlowFixture.create();
+        PaperDialogFlowListener listener = fixture.listener;
+        CommonService commonService = fixture.commonService;
+        Messages messages = fixture.messages;
+        DialogWindowService dialogWindowService = fixture.dialogWindowService;
+        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
 
         given(commonService.getProperty(RegistrationSettings.REGISTRATION_TYPE)).willReturn(RegistrationType.PASSWORD);
         given(commonService.getProperty(RegistrationSettings.REGISTER_SECOND_ARGUMENT))

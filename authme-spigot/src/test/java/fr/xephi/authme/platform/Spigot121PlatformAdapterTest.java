@@ -10,10 +10,7 @@ import net.md_5.bungee.api.dialog.MultiActionDialog;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Listener;
 import org.junit.jupiter.api.Test;
-
-import java.util.List;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static fr.xephi.authme.platform.PlatformTestFixtures.expectedListeners;
@@ -27,13 +24,7 @@ import static org.mockito.Mockito.verify;
 public class Spigot121PlatformAdapterTest {
 
     private final Spigot121PlatformAdapter adapter = new Spigot121PlatformAdapter();
-    private final DialogWindowSpec dialog = new DialogWindowSpec("Title",
-        List.of(new DialogInputSpec("password", "Password", 100)),
-        "Submit",
-        "Cancel",
-        false,
-        false,
-        null);
+    private final DialogWindowSpec dialog = PlatformTestFixtures.dialog();
 
     @Test
     public void getPlatformNameReturnsExpectedValue() {
