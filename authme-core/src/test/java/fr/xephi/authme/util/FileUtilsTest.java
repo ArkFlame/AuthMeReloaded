@@ -2,6 +2,7 @@ package fr.xephi.authme.util;
 
 import com.google.common.io.Files;
 import fr.xephi.authme.TestHelper;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -82,6 +83,25 @@ class FileUtilsTest {
         assertThat(file3.exists(), equalTo(false));
         assertThat(file4.exists(), equalTo(true));
         assertThat(new File(temporaryFolder, "a").exists(), equalTo(true));
+    }
+
+    @Test
+    void shouldNotFollowSymbolicLinksOutsidePurgedDirectory() throws IOException {
+        File outside = new File(temporaryFolder, "outside.txt");
+        assertThat(outside.createNewFile(), equalTo(true));
+        File folder = new File(temporaryFolder, "a");
+        assertThat(folder.mkdirs(), equalTo(true));
+        File link = new File(folder, "link.txt");
+        try {
+            java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath());
+        } catch (UnsupportedOperationException | java.nio.file.FileSystemException e) {
+            Assumptions.abort("Symbolic links are not supported on this file system");
+        }
+
+        FileUtils.purgeDirectory(folder);
+
+        assertThat(outside.exists(), equalTo(true));
+        assertThat(java.nio.file.Files.exists(link.toPath()), equalTo(false));
     }
 
     @Test

@@ -22,7 +22,7 @@ import static fr.xephi.authme.util.Utils.logAndSendMessage;
  * Initiates purge tasks.
  */
 public class PurgeService {
-    
+
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(PurgeService.class);
 
     @Inject
@@ -73,18 +73,32 @@ public class PurgeService {
      * @param until The last login threshold in milliseconds
      */
     public void runPurge(CommandSender sender, long until) {
-        if (isPurging) {
-            logAndSendMessage(sender, "Purge is already in progress! Aborting purge request");
+        // Claim the purge before leaving the calling thread: two commands arriving at the same time
+        // must not both schedule a lookup and start overlapping purge tasks.
+        if (!beginPurge(sender)) {
             return;
         }
-        bukkitService.runTaskAsynchronously(() -> {
-            Set<String> toPurge = dataSource.getRecordsToPurge(until);
-            if (toPurge.isEmpty()) {
-                logAndSendMessage(sender, "No players to purge");
-                return;
-            }
-            purgePlayers(sender, toPurge, bukkitService.getOfflinePlayers());
-        });
+        try {
+            bukkitService.runTaskAsynchronously(() -> {
+                try {
+                    Set<String> toPurge = dataSource.getRecordsToPurge(until);
+                    if (toPurge.isEmpty()) {
+                        logAndSendMessage(sender, "No players to purge");
+                        setPurging(false);
+                        return;
+                    }
+                    startPurgeTask(sender, toPurge, bukkitService.getOfflinePlayers());
+                } catch (RuntimeException e) {
+                    logger.logException("Could not determine the accounts to purge", e);
+                    logAndSendMessage(sender, "Purge could not be started");
+                    setPurging(false);
+                }
+            });
+        } catch (RuntimeException e) {
+            logger.logException("Could not schedule the purge task", e);
+            logAndSendMessage(sender, "Purge could not be started");
+            setPurging(false);
+        }
     }
 
     /**
@@ -95,13 +109,24 @@ public class PurgeService {
      * @param players Collection of OfflinePlayers (including those with the given names)
      */
     public void purgePlayers(CommandSender sender, Set<String> names, OfflinePlayer[] players) {
+        if (beginPurge(sender)) {
+            startPurgeTask(sender, names, players);
+        }
+    }
+
+    /** Atomically claims the purge slot, rejecting a concurrent request. */
+    private boolean beginPurge(CommandSender sender) {
         synchronized (this) {
             if (isPurging) {
                 logAndSendMessage(sender, "Purge is already in progress! Aborting purge request");
-                return;
+                return false;
             }
             isPurging = true;
+            return true;
         }
+    }
+
+    private void startPurgeTask(CommandSender sender, Set<String> names, OfflinePlayer[] players) {
         PurgeTask purgeTask = new PurgeTask(this, permissionsManager, sender, names, players);
         CancellableTask taskHandle = bukkitService.runTaskTimerAsynchronously(purgeTask, 0, 1);
         purgeTask.setTaskHandle(taskHandle);

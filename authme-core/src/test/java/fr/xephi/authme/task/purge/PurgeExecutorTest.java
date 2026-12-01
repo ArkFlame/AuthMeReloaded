@@ -1,6 +1,7 @@
 package fr.xephi.authme.task.purge;
 
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.service.PluginHookService;
 import fr.xephi.authme.settings.Settings;
@@ -22,10 +23,13 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.UUID;
+import java.util.function.Function;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -45,6 +49,8 @@ class PurgeExecutorTest {
     private PermissionsManager permissionsManager;
     @Mock
     private PluginHookService pluginHookService;
+    @Mock
+    private DataSource dataSource;
     @Mock
     private Server server;
 
@@ -128,5 +134,57 @@ class PurgeExecutorTest {
 
         verify(permissionsManager).removeAllGroups(loaded);
         verify(permissionsManager, never()).removeAllGroups(failed);
+    }
+
+    @Test
+    void shouldMatchNameKeyedFilesCaseInsensitively() throws IOException {
+        File matching = touch(tempDir, "Alpha");
+        File other = touch(tempDir, "bravo");
+
+        int deleted = executor.deleteFilesMatching(tempDir, Collections.singletonList("ALPHA"),
+            Function.identity());
+
+        assertThat(deleted, equalTo(1));
+        assertThat(matching.exists(), equalTo(false));
+        assertThat(other.exists(), equalTo(true));
+    }
+
+    @Test
+    void shouldExtractOwnerFromInventoryFileName() throws IOException {
+        File matching = touch(tempDir, "alpha_creative.yml");
+        File other = touch(tempDir, "bravo.yml");
+
+        int deleted = executor.deleteFilesMatching(tempDir, Collections.singletonList("Alpha"),
+            PurgeExecutor::inventoryOwner);
+
+        assertThat(deleted, equalTo(1));
+        assertThat(matching.exists(), equalTo(false));
+        assertThat(other.exists(), equalTo(true));
+    }
+
+    @Test
+    void shouldNotDeleteDirectoriesDuringNameKeyedPurge() throws IOException {
+        File matchingDirectory = new File(tempDir, "alpha");
+        assertThat(matchingDirectory.mkdirs(), equalTo(true));
+        File inside = touch(matchingDirectory, "keep.txt");
+
+        int deleted = executor.deleteFilesMatching(tempDir, Collections.singletonList("alpha"),
+            Function.identity());
+
+        assertThat(deleted, equalTo(0));
+        assertThat(inside.exists(), equalTo(true));
+    }
+
+    @Test
+    void shouldContinueWithOtherTargetsWhenAccountPurgeFails() {
+        OfflinePlayer player = mock(OfflinePlayer.class);
+        given(settings.getProperty(PurgeSettings.REMOVE_PERMISSIONS)).willReturn(true);
+        given(permissionsManager.loadUserData(player)).willReturn(true);
+        doThrow(new IllegalStateException("database unavailable"))
+            .when(dataSource).purgeRecords(anyCollection());
+
+        executor.executePurge(Collections.singletonList(player), Collections.singletonList("alpha"));
+
+        verify(permissionsManager).removeAllGroups(player);
     }
 }
