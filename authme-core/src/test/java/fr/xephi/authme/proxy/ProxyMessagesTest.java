@@ -1,6 +1,7 @@
 package fr.xephi.authme.proxy;
 
 import com.google.common.io.ByteArrayDataInput;
+import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,6 +13,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** Contract tests for the shared proxy wire format; the payload layout must not drift. */
 class ProxyMessagesTest {
@@ -19,8 +21,8 @@ class ProxyMessagesTest {
     @ParameterizedTest(name = "perform.login with {0}")
     @MethodSource("performLoginCases")
     void shouldEncodePerformLoginWithExactWireLayout(String label, String name, long timestamp,
-                                                     UUID uuid, String hmac,
-                                                     String encodedUuid, String encodedHmac) {
+                                                      UUID uuid, String hmac,
+                                                      String encodedUuid, String encodedHmac) {
         byte[] payload = ProxyMessages.performLogin(
             ProxyMessageType.PERFORM_LOGIN.id(), name, timestamp, uuid, hmac);
 
@@ -36,7 +38,7 @@ class ProxyMessagesTest {
         UUID uuid = UUID.fromString("11111111-2222-3333-4444-555555555555");
         return Stream.of(
             Arguments.of("all fields", "Notch", 1234L, uuid, "abc123", uuid.toString(), "abc123"),
-            Arguments.of("null uuid and hmac", "Jeb_", 0L, null, null, "", ""));
+            Arguments.of("null uuid", "Jeb_", 0L, null, "abc123", "", "abc123"));
     }
 
     @Test
@@ -47,5 +49,56 @@ class ProxyMessagesTest {
         assertEquals("proxy.started", input.readUTF());
         assertEquals("bungee-1", input.readUTF());
         assertNotNull(payload);
+    }
+
+    @Test
+    void shouldRejectMissingHmacWhenBuildingPerformLogin() {
+        String type = ProxyMessageType.PERFORM_LOGIN.id();
+        assertThrows(IllegalArgumentException.class,
+            () -> ProxyMessages.performLogin(type, "Notch", 1234L, null, null));
+        assertThrows(IllegalArgumentException.class,
+            () -> ProxyMessages.performLogin(type, "Notch", 1234L, null, ""));
+        assertThrows(IllegalArgumentException.class,
+            () -> ProxyMessages.performLogin(type, "Notch", 1234L, null, "   "));
+    }
+
+    @Test
+    void shouldRejectEmptyPlayerNameWhenBuildingPerformLogin() {
+        String type = ProxyMessageType.PERFORM_LOGIN.id();
+        assertThrows(IllegalArgumentException.class,
+            () -> ProxyMessages.performLogin(type, "", 1234L, null, "abc123"));
+        assertThrows(IllegalArgumentException.class,
+            () -> ProxyMessages.performLogin(type, "  ", 1234L, null, "abc123"));
+        assertThrows(IllegalArgumentException.class,
+            () -> ProxyMessages.performLogin(type, null, 1234L, null, "abc123"));
+    }
+
+    @Test
+    void shouldRejectBlankProxyIdentity() {
+        assertThrows(IllegalArgumentException.class, () -> ProxyMessages.proxyStarted(null));
+        assertThrows(IllegalArgumentException.class, () -> ProxyMessages.proxyStarted(""));
+    }
+
+    @Test
+    void shouldRejectBlankFieldsWhenParsingPerformLogin() {
+        assertThrows(IllegalArgumentException.class, () -> ProxyMessages.parsePerformLogin(
+            payloadWithFields("Notch", "")));
+        assertThrows(IllegalArgumentException.class, () -> ProxyMessages.parsePerformLogin(
+            payloadWithFields("", "abc123")));
+    }
+
+    @Test
+    void shouldRejectMalformedPayload() {
+        assertThrows(IllegalArgumentException.class, () -> ProxyMessages.parsePerformLogin(new byte[0]));
+    }
+
+    private static byte[] payloadWithFields(String name, String hmac) {
+        ByteArrayDataOutput output = ByteStreams.newDataOutput();
+        output.writeUTF(ProxyMessageType.PERFORM_LOGIN.id());
+        output.writeUTF(name);
+        output.writeLong(1234L);
+        output.writeUTF("");
+        output.writeUTF(hmac);
+        return output.toByteArray();
     }
 }
