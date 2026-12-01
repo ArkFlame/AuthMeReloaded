@@ -94,6 +94,7 @@ class ConsoleLoggerTest {
         // then
         verify(logger, times(2)).info(anyString());
         verifyNoMoreInteractions(logger);
+        ConsoleLogger.flushFileWriter();
         List<String> loggedLines = Files.readAllLines(logFile.toPath(), StandardCharsets.UTF_8);
         assertThat(loggedLines, hasSize(2));
         assertThat(loggedLines.get(0), containsString("[FINE] Logging a FINE message"));
@@ -136,6 +137,7 @@ class ConsoleLoggerTest {
         verify(logger).info("Info text");
         verify(logger).warning("Exception occurred: [IllegalStateException]: Test exception message");
         verifyNoMoreInteractions(logger);
+        ConsoleLogger.flushFileWriter();
         List<String> loggedLines = Files.readAllLines(logFile.toPath(), StandardCharsets.UTF_8);
         assertThat(loggedLines.size(), greaterThan(3));
         assertThat(loggedLines.get(0), containsString("[INFO] Info text"));
@@ -165,6 +167,7 @@ class ConsoleLoggerTest {
         verify(logger).info("[DEBUG] Too little too late");
         verifyNoMoreInteractions(logger);
 
+        ConsoleLogger.flushFileWriter();
         List<String> loggedLines = Files.readAllLines(logFile.toPath(), StandardCharsets.UTF_8);
         assertThat(loggedLines, contains(
             containsString("[DEBUG] Got 17 entries"),
@@ -201,6 +204,7 @@ class ConsoleLoggerTest {
         given(settings.getProperty(SecuritySettings.USE_LOGGING)).willReturn(true);
         ConsoleLogger.initializeSharedSettings(settings);
         consoleLogger.info("Before shutdown");
+        ConsoleLogger.flushFileWriter();
         assertThat(new File(tempFolder, "authme.log").length(), greaterThan(0L));
 
         // when
@@ -214,6 +218,39 @@ class ConsoleLoggerTest {
         consoleLogger.warning("After shutdown");
         verify(logger).info("Before shutdown");
         verifyNoMoreInteractions(logger);
+    }
+
+    @Test
+    void shouldBufferLinesUntilFlush() throws IOException {
+        // given
+        Settings settings = newSettings(true, LogLevel.FINE);
+        ConsoleLogger.initializeSharedSettings(settings);
+        consoleLogger.initializeSettings(settings);
+        // when
+        consoleLogger.info("A buffered line");
+        // then - the line stays in the buffer until an explicit flush or shutdown
+        assertThat(logFile.length(), equalTo(0L));
+        ConsoleLogger.flushFileWriter();
+        List<String> loggedLines = Files.readAllLines(logFile.toPath(), StandardCharsets.UTF_8);
+        assertThat(loggedLines, hasSize(1));
+        assertThat(loggedLines.get(0), containsString("[INFO] A buffered line"));
+    }
+
+    @Test
+    void shouldFlushAfterBatchLimit() throws IOException {
+        // given
+        Settings settings = newSettings(true, LogLevel.FINE);
+        ConsoleLogger.initializeSharedSettings(settings);
+        consoleLogger.initializeSettings(settings);
+        // when
+        for (int i = 0; i < ConsoleLogger.FLUSH_EVERY_LINES; ++i) {
+            consoleLogger.info("Message " + i);
+        }
+        // then - no explicit flush is needed once the batch limit is reached
+        List<String> loggedLines = Files.readAllLines(logFile.toPath(), StandardCharsets.UTF_8);
+        assertThat(loggedLines, hasSize(ConsoleLogger.FLUSH_EVERY_LINES));
+        assertThat(loggedLines.get(ConsoleLogger.FLUSH_EVERY_LINES - 1),
+            containsString("Message " + (ConsoleLogger.FLUSH_EVERY_LINES - 1)));
     }
 
     private static Settings newSettings(boolean logToFile, LogLevel logLevel) {
