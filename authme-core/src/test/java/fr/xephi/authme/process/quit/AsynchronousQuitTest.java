@@ -34,12 +34,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -96,6 +98,18 @@ class AsynchronousQuitTest {
     }
 
     @Test
+    void shouldUseSingleCacheLookupAndSkipDatasourceWorkForUnauthenticatedQuit() {
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("Bobby");
+
+        asynchronousQuit.processQuit(player);
+
+        verify(playerCache, times(1)).getAuth("bobby");
+        verify(playerCache, never()).isAuthenticated(anyString());
+        verify(database, never()).invalidateCache("bobby");
+    }
+
+    @Test
     void shouldUnauthenticatePlayerEvenIfSessionUpdateFails() {
         Player player = mockLoggedInPlayer();
         given(service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(false);
@@ -124,7 +138,6 @@ class AsynchronousQuitTest {
     void shouldKeepSessionUpdateWhenAddressIsAlreadyGone() {
         Player player = mockPlayerWithName("Bobby");
         given(player.getAddress()).willReturn(null);
-        given(playerCache.isAuthenticated("bobby")).willReturn(true);
         given(playerCache.getAuth("bobby")).willReturn(
             PlayerAuth.builder().name("bobby").lastIp("203.0.113.5").build());
         given(service.getProperty(PluginSettings.SESSIONS_ENABLED)).willReturn(true);
@@ -182,7 +195,8 @@ class AsynchronousQuitTest {
 
     private Player mockLoggedInPlayer() {
         Player player = mockPlayer("Bobby", "203.0.113.5");
-        given(playerCache.isAuthenticated("bobby")).willReturn(true);
+        lenient().when(playerCache.isAuthenticated("bobby")).thenReturn(true);
+        lenient().when(playerCache.getAuth("bobby")).thenReturn(PlayerAuth.builder().name("bobby").build());
         lenient().when(service.getProperty(PluginSettings.SESSIONS_ENABLED)).thenReturn(true);
         return player;
     }

@@ -31,6 +31,7 @@ public class SessionService implements Reloadable {
     private final PendingPremiumCache pendingPremiumCache;
 
     private volatile boolean isEnabled;
+    private volatile int sessionsTimeout;
 
     @Inject
     SessionService(CommonService service, BukkitService bukkitService, DataSource database,
@@ -113,7 +114,7 @@ public class SessionService implements Reloadable {
         // Reject future or invalid (negative) timestamps before subtracting so the elapsed time
         // cannot overflow, and treat a session created at the current instant as still valid.
         if (lastLogin >= 0 && lastLogin <= now
-            && now - lastLogin < service.getProperty(PluginSettings.SESSIONS_TIMEOUT) * MILLIS_PER_MINUTE) {
+            && now - lastLogin < sessionsTimeout * MILLIS_PER_MINUTE) {
             return ipAddress.equals(auth.getLastIp()) ? SessionState.VALID : SessionState.IP_CHANGED;
         }
         return SessionState.OUTDATED;
@@ -132,6 +133,7 @@ public class SessionService implements Reloadable {
     @Override
     public void reload() {
         this.isEnabled = service.getProperty(PluginSettings.SESSIONS_ENABLED);
+        this.sessionsTimeout = service.getProperty(PluginSettings.SESSIONS_TIMEOUT);
     }
 
     /** Possible outcomes of checking a player's stored session against their current login. */

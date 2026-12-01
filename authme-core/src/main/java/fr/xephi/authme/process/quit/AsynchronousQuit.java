@@ -99,13 +99,15 @@ public class AsynchronousQuit implements AsynchronousProcess {
             dialogStateService.clearDialogOpen(player);
             proxySessionManager.removeLoginRequest(name);
             premiumLoginVerifier.removeVerified(name);
-            boolean wasLoggedIn = playerCache.isAuthenticated(name);
+            // One lookup supplies both the logged-in flag and the address fallback.
+            PlayerAuth cachedAuth = playerCache.getAuth(name);
+            boolean wasLoggedIn = cachedAuth != null;
 
             try {
                 if (wasLoggedIn) {
                     // One auth for both updates: neither datasource method reads the other's columns.
                     PlayerAuth auth = PlayerAuth.builder().name(name).realName(realName)
-                        .lastIp(quitIp(player, name)).lastLogin(System.currentTimeMillis()).build();
+                        .lastIp(quitIp(player, cachedAuth)).lastLogin(System.currentTimeMillis()).build();
                     if (service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)) {
                         try {
                             auth.setQuitLocation(spawnLoader.getPlayerLocationOrSpawn(player));
@@ -135,7 +137,10 @@ public class AsynchronousQuit implements AsynchronousProcess {
                             syncProcessManager.processSyncPlayerQuit(player, wasLoggedIn);
                         }
                     } finally {
-                        database.invalidateCache(name);
+                        // An unauthenticated quit touches no datasource state, so there is nothing to drop.
+                        if (wasLoggedIn) {
+                            database.invalidateCache(name);
+                        }
                     }
                 }
             }
@@ -145,12 +150,11 @@ public class AsynchronousQuit implements AsynchronousProcess {
     }
 
     /** The address can already be gone at quit time: keep the IP the player logged in with instead of failing. */
-    private String quitIp(Player player, String name) {
+    private static String quitIp(Player player, PlayerAuth cachedAuth) {
         if (player.getAddress() != null && player.getAddress().getAddress() != null) {
             return PlayerUtils.getPlayerIp(player);
         }
-        PlayerAuth cached = playerCache.getAuth(name);
-        return cached == null ? null : cached.getLastIp();
+        return cachedAuth == null ? null : cachedAuth.getLastIp();
     }
 
 }
