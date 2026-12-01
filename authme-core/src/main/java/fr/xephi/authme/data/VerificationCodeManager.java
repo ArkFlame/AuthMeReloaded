@@ -31,6 +31,18 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
 
     private static final int MAX_WRONG_ATTEMPTS = 5;
 
+    /** Outcome of a verification code check. */
+    public enum Result {
+        /** The code was correct, consumed and the player verified. */
+        SUCCESS,
+        /** An active code exists but the supplied value does not match it. */
+        WRONG,
+        /** No active code exists: it expired, was never issued or was locked out. */
+        EXPIRED,
+        /** The player is already verified, so the code was consumed by an earlier check. */
+        CONSUMED
+    }
+
     private final ExpiringMap<String, String> verificationCodes;
     private final TimedCounter<String> failedAttempts;
     /** Serializes validation so the same code cannot be consumed by two concurrent requests. */
@@ -153,27 +165,46 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
      *
      * @param name the name of the player to check
      * @param code the supplied code
-     * @return true if the code matches, false otherwise
+     * @return true if the code matches and was consumed by this call, false otherwise
      */
     public boolean checkCode(String name, String code) {
+        return checkCodeDetailed(name, code) == Result.SUCCESS;
+    }
+
+    /**
+     * Checks the given code and reports why it was accepted or rejected. A correct code is consumed exactly once:
+     * a benign retry by an already verified player is reported as {@link Result#CONSUMED} and never counts as a
+     * failed attempt, while a still-active but incorrect code is reported as {@link Result#WRONG}.
+     *
+     * @param name the name of the player to check
+     * @param code the supplied code
+     * @return the outcome of the check
+     */
+    public Result checkCodeDetailed(String name, String code) {
         String key = normalize(name);
         synchronized (codeLock) {
+            if (verifiedPlayers.contains(key)) {
+                return Result.CONSUMED;
+            }
             String savedCode = verificationCodes.get(key);
-            if (savedCode == null || !savedCode.equals(code)) {
+            if (savedCode == null) {
+                return Result.EXPIRED;
+            }
+            if (!savedCode.equals(code)) {
                 // A 6-digit code must not be brute-forced within its lifetime: discard it after too many misses.
                 failedAttempts.increment(key);
                 if (failedAttempts.get(key) >= MAX_WRONG_ATTEMPTS) {
                     verificationCodes.remove(key);
                     failedAttempts.remove(key);
                 }
-                return false;
+                return Result.WRONG;
             }
-            // Consume the code: a successful verification must not be reusable after a logout or in a second request.
+            // Consume the code before releasing the lock so a concurrent retry cannot replay it.
             verificationCodes.remove(key);
             failedAttempts.remove(key);
+            verify(name);
+            return Result.SUCCESS;
         }
-        verify(name);
-        return true;
     }
 
     public void verify(String name) {
