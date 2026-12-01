@@ -5,6 +5,7 @@ import ch.jalu.datasourcecolumns.data.DataSourceValueImpl;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
+import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -24,9 +25,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -35,12 +40,19 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     /** Upper bound for the auth cache; a miss simply reloads from the underlying data source. */
     static final int MAX_CACHED_AUTHS = 10_000;
 
-    private final ConsoleLogger logger = ConsoleLoggerFactory.get(CacheDataSource.class);
+    /** Fixed number of threads used for asynchronous cache reloads (each may perform blocking SQL). */
+    static final int CACHE_RELOAD_THREADS = 4;
+    /** Bounds pending reloads so a slow data source cannot cause unbounded thread/queue growth. */
+    static final int CACHE_RELOAD_QUEUE_CAPACITY = 64;
+
+    private static final ConsoleLogger LOGGER = ConsoleLoggerFactory.get(CacheDataSource.class);
+    private static final AtomicBoolean VIRTUAL_THREAD_FAILURE_LOGGED = new AtomicBoolean();
 
     private final DataSource source;
     private final PlayerCache playerCache;
     private final LoadingCache<String, Optional<PlayerAuth>> cachedAuths;
     private final ListeningExecutorService executorService;
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     public CacheDataSource(DataSource source, PlayerCache playerCache) {
         this(source, playerCache, false);
@@ -70,9 +82,32 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
                 @Override
                 public ListenableFuture<Optional<PlayerAuth>> reload(final String key, Optional<PlayerAuth> oldValue) {
-                    return executorService.submit(() -> load(key));
+                    try {
+                        return executorService.submit(() -> load(key));
+                    } catch (RejectedExecutionException e) {
+                        // closeConnection() shuts the pool down while Guava may still refresh a stale entry.
+                        return Futures.immediateFuture(load(key));
+                    }
                 }
             });
+    }
+
+    /**
+     * Creates the bounded executor for asynchronous cache reloads. Each reload may block on SQL, so
+     * neither the thread count nor the pending-task queue may grow without limit. A saturated queue
+     * rejects extra work, which the cache loader handles by loading synchronously on the caller.
+     *
+     * @return the bounded thread pool
+     */
+    static ThreadPoolExecutor createBoundedExecutor() {
+        return new ThreadPoolExecutor(
+            CACHE_RELOAD_THREADS, CACHE_RELOAD_THREADS, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(CACHE_RELOAD_QUEUE_CAPACITY),
+            new ThreadFactoryBuilder()
+                .setDaemon(true)
+                .setNameFormat("AuthMe-CacheLoader-%d")
+                .build(),
+            new ThreadPoolExecutor.AbortPolicy());
     }
 
     // Adapted from HaHaWTH/AuthMeReReloaded: virtual-thread cache executor.
@@ -91,16 +126,15 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
                 Method method = executorsClass.getMethod("newVirtualThreadPerTaskExecutor");
                 ExecutorService executor = (ExecutorService) method.invoke(null);
                 return MoreExecutors.listeningDecorator(executor);
-            } catch (Exception e) {
-                // Java < 21 or a restricted JDK: fall through to the cached pool
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                // Java < 21 or a restricted JDK: log once, then fall back to the bounded pool.
+                if (VIRTUAL_THREAD_FAILURE_LOGGED.compareAndSet(false, true)) {
+                    LOGGER.logException("Unable to invoke Executors.newVirtualThreadPerTaskExecutor()"
+                        + " for cache reloads; using bounded thread pool instead", e);
+                }
             }
         }
-        return MoreExecutors.listeningDecorator(
-            Executors.newCachedThreadPool(new ThreadFactoryBuilder()
-                .setDaemon(true)
-                .setNameFormat("AuthMe-CacheLoader")
-                .build())
-        );
+        return MoreExecutors.listeningDecorator(createBoundedExecutor());
     }
 
     public LoadingCache<String, Optional<PlayerAuth>> getCachedAuths() {
@@ -230,11 +264,14 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public void closeConnection() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
         executorService.shutdown();
         try {
             executorService.awaitTermination(5, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
-            logger.logException("Could not close executor service:", e);
+            LOGGER.logException("Could not close executor service:", e);
             Thread.currentThread().interrupt();
         }
         cachedAuths.invalidateAll();
