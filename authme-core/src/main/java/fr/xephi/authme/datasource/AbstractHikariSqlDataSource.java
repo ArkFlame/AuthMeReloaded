@@ -140,7 +140,12 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
                 if (rs.next()) {
                     int id = rs.getInt(col.ID);
                     PlayerAuth auth = SqlDataSourceUtils.buildAuthFromResultSet(rs, col, true);
-                    sqlExtension.extendAuth(auth, id, con);
+                    // A failed extension lookup must not turn an existing account into a missing one
+                    try {
+                        sqlExtension.extendAuth(auth, id, con);
+                    } catch (SQLException e) {
+                        logSqlException(e);
+                    }
                     return auth;
                 }
             }
@@ -232,7 +237,11 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
             try (ResultSet rs = pst.executeQuery()) {
                 while (rs.next()) {
                     PlayerAuth auth = SqlDataSourceUtils.buildAuthFromResultSet(rs, col, true);
-                    sqlExtension.extendAuth(auth, rs.getInt(col.ID), con);
+                    try {
+                        sqlExtension.extendAuth(auth, rs.getInt(col.ID), con);
+                    } catch (SQLException e) {
+                        logSqlException(e);
+                    }
                     auths.add(auth);
                 }
             }
@@ -254,7 +263,7 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
 
     @Override
     public List<PlayerAuth> getRecentlyLoggedInPlayers() {
-        List<PlayerAuth> players = new ArrayList<>();
+        List<PlayerAuth> players = new ArrayList<>(10);
         try (Connection con = getConnection();
              PreparedStatement pst = con.prepareStatement(findRecentLoginsSql);
              ResultSet rs = pst.executeQuery()) {

@@ -213,7 +213,7 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public boolean updateEmail(final PlayerAuth auth) {
-        return updateCacheOnSuccess(source.updateEmail(auth), auth.getNickname(), cachedAuths::refresh);
+        return updateCacheOnSuccess(source.updateEmail(auth), auth.getNickname(), cachedAuths::invalidate);
     }
 
     @Override
@@ -299,7 +299,7 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public boolean updateRealName(String user, String realName) {
-        return updateCacheOnSuccess(source.updateRealName(user, realName), normalize(user), cachedAuths::refresh);
+        return updateCacheOnSuccess(source.updateRealName(user, realName), normalize(user), cachedAuths::invalidate);
     }
 
     @Override

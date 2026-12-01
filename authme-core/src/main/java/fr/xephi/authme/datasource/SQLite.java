@@ -128,7 +128,7 @@ public class SQLite extends AbstractSqlDataSource {
                 addColumn(st, col.REGISTRATION_DATE, "TIMESTAMP NOT NULL DEFAULT '0';");
                 // Use the timestamp from Java to avoid timezone issues in case JVM and database are out of sync
                 long currentTimestamp = System.currentTimeMillis();
-                int updatedRows = st.executeUpdate(String.format("UPDATE %s SET %s = %d;",
+                int updatedRows = st.executeUpdate(String.format(Locale.ROOT, "UPDATE %s SET %s = %d;",
                     tableName, col.REGISTRATION_DATE, currentTimestamp));
                 logger.info("Created column '" + col.REGISTRATION_DATE + "' and set the current timestamp, "
                     + currentTimestamp + ", to all " + updatedRows + " rows");
@@ -160,11 +160,15 @@ public class SQLite extends AbstractSqlDataSource {
     void migrateIfNeeded() throws SQLException {
         DatabaseMetaData metaData = con.getMetaData();
         if (SqLiteMigrater.isMigrationRequired(metaData, tableName, col)) {
+            // The migration reloads this data source, which reconnects to the recreated table.
+            // Connecting again here would leak the connection opened by that reload.
             new SqLiteMigrater(settings, dataFolder).performMigration(this);
-            // Migration deletes the table and recreates it, therefore call connect() again
-            // to get an up-to-date Connection to the database
-            connect();
         }
+    }
+
+    /** Returns the current connection; the migrater must re-read it after a reload. */
+    Connection currentConnection() {
+        return con;
     }
 
     @Override
@@ -247,7 +251,8 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     private List<PlayerAuth> getAuths(String sql) {
-        List<PlayerAuth> auths = new ArrayList<>();
+        // The recent-logins query returns at most ten rows; avoid resizing for that common case.
+        List<PlayerAuth> auths = new ArrayList<>(10);
         try (PreparedStatement pst = con.prepareStatement(sql); ResultSet rs = pst.executeQuery()) {
             while (rs.next()) {
                 auths.add(SqlDataSourceUtils.buildAuthFromResultSet(rs, col, false));

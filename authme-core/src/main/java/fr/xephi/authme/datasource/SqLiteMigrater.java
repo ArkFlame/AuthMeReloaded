@@ -9,8 +9,6 @@ import fr.xephi.authme.util.FileUtils;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Field;
-import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -87,24 +85,17 @@ class SqLiteMigrater {
     // cf. https://stackoverflow.com/questions/805363/how-do-i-rename-a-column-in-a-sqlite-database-table
     private void recreateDatabaseWithNewDefinitions(SQLite sqLite) throws SQLException {
         String tempTable = "tmp_" + tableName;
-        Connection connection;
-        try {
-            Field connectionField = SQLite.class.getDeclaredField("con");
-            connectionField.setAccessible(true);
-            connection = (Connection) connectionField.get(sqLite);
-        } catch (NoSuchFieldException | IllegalAccessException e) {
-            throw new IllegalStateException("Failed to get the connection from SQLite", e);
-        }
-        try (Statement st = connection.createStatement()) {
+        try (Statement st = sqLite.currentConnection().createStatement()) {
             st.execute("ALTER TABLE " + tableName + " RENAME TO " + tempTable + ";");
         }
 
+        // reload() closes the old connection and opens a new one against the recreated table
         sqLite.reload();
 
         String baseColumns = col.ID + ", " + col.NAME + ", " + col.REAL_NAME + ", " + col.PASSWORD;
         String locationColumns = col.LASTLOC_X + ", " + col.LASTLOC_Y + ", " + col.LASTLOC_Z + ", "
             + col.LASTLOC_WORLD + ", " + col.LASTLOC_PITCH + ", " + col.LASTLOC_YAW;
-        try (Statement st = connection.createStatement()) {
+        try (Statement st = sqLite.currentConnection().createStatement()) {
             String copySql = "INSERT INTO " + tableName + " (" + baseColumns + ", " + col.LAST_IP + ", "
                 + col.LAST_LOGIN + ", " + col.REGISTRATION_IP + ", " + col.REGISTRATION_DATE + ", " + locationColumns
                 + ", " + col.EMAIL + ", " + col.IS_LOGGED + ") SELECT " + baseColumns + ", CASE WHEN " + col.LAST_IP
