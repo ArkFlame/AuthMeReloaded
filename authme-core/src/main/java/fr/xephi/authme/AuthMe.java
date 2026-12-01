@@ -558,6 +558,8 @@ public class AuthMe extends JavaPlugin {
             }
         } finally {
             AuthMeApi.clearInstance(this);
+            // Keep after the final log line above: PluginDisableEvent runs first, and clearing the
+            // shared logger/writer earlier would discard that line.
             ConsoleLogger.clearReferences();
         }
     }

@@ -6,9 +6,15 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Drops the static logger cache and settings on plugin shutdown so a disabled plugin and its class
- * loader are not retained. The factory lives in authme-core and has no public clear API, so the
- * reset is owned by this module and reaches the factory state reflectively, once per disable.
+ * Clears the core logger factory's static cache on plugin shutdown so a disabled plugin and its class
+ * loader are not retained. The factory lives in authme-core and exposes no public clear hook, and adding
+ * one is outside this change's scope, so this module reaches the private static state reflectively once
+ * per disable. Reflection is best-effort: a failure is logged and never aborts shutdown.
+ *
+ * <p>Releasing the shared writer and logger deliberately does NOT happen here. {@code PluginDisableEvent}
+ * fires before {@code JavaPlugin.onDisable()}, and closing the writer here would discard the final
+ * "disabled!" line. {@code AuthMe.onDisable()} calls the public {@code ConsoleLogger.clearReferences()}
+ * in its finally block, after that line has been emitted.
  */
 final class ConsoleLoggerFactoryReset {
 
@@ -27,18 +33,8 @@ final class ConsoleLoggerFactoryReset {
             Field settings = factory.getDeclaredField("settings");
             settings.setAccessible(true);
             settings.set(null, null);
-        } catch (ReflectiveOperationException | ClassCastException e) {
-            LOGGER.log(Level.WARNING, "Could not clear AuthMe logger cache on shutdown", e);
-        }
-        clearConsoleLoggerReferences();
-    }
-
-    /** Closes and releases the shared log writer when the core version provides that hook. */
-    private static void clearConsoleLoggerReferences() {
-        try {
-            Class.forName("fr.xephi.authme.ConsoleLogger").getMethod("clearReferences").invoke(null);
-        } catch (ReflectiveOperationException e) {
-            LOGGER.log(Level.FINE, "ConsoleLogger.clearReferences is not available in this core build", e);
+        } catch (ReflectiveOperationException | ClassCastException | SecurityException e) {
+            LOGGER.log(Level.WARNING, "Could not clear AuthMe logger cache on shutdown; continuing", e);
         }
     }
 }

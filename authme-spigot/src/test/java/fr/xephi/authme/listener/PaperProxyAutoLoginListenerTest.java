@@ -1,6 +1,7 @@
 package fr.xephi.authme.listener;
 
 import fr.xephi.authme.AuthMe;
+import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.service.PreJoinDialogService;
 import fr.xephi.authme.service.bungeecord.BungeeReceiver;
 import fr.xephi.authme.settings.Settings;
@@ -8,8 +9,13 @@ import fr.xephi.authme.settings.properties.HooksSettings;
 import org.bukkit.Server;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.messaging.Messenger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockMakers;
+
+import java.io.File;
+import java.util.logging.Logger;
 
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -21,6 +27,30 @@ import static org.mockito.Mockito.withSettings;
 class PaperProxyAutoLoginListenerTest {
 
     private static final String CHANNEL = "authme:main";
+
+    @TempDir
+    File tempFolder;
+
+    @AfterEach
+    void clearSharedLogger() {
+        // initialize(null, null) also closes the writer and is available in every core version.
+        ConsoleLogger.initialize(null, null);
+    }
+
+    @Test
+    void shutdownKeepsSharedLoggerUntilCoreDisables() {
+        Logger logger = mock(Logger.class);
+        ConsoleLogger.initialize(logger, new File(tempFolder, "authme.log"));
+        Fixture fixture = newFixture();
+
+        // PluginDisableEvent runs before JavaPlugin.onDisable(); repeated shutdown must not clear the logger.
+        fixture.listener.shutdown();
+        fixture.listener.shutdown();
+        new ConsoleLogger("test").info("AuthMe disabled!");
+
+        verify(logger, times(1)).info("AuthMe disabled!");
+        verify(fixture.messenger, times(1)).unregisterIncomingPluginChannel(fixture.plugin, CHANNEL, fixture.listener);
+    }
 
     @Test
     void shutdownUnregistersChannelOnceAndBlocksReload() {

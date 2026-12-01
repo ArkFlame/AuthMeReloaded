@@ -79,6 +79,7 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        // Factory cache only. The writer/logger stay open until AuthMe.onDisable() emits its final line.
         ConsoleLoggerFactoryReset.reset();
         enabled = false;
         if (channelRegistered) {
