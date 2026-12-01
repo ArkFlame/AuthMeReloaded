@@ -19,13 +19,14 @@ public class CleanupTask implements Runnable {
 
     @Override
     public void run() {
-        // An exception escaping a repeating task makes Bukkit cancel it: isolate each service
-        hasCleanupStore.retrieveAllOfType().forEach(service -> {
+        // An exception escaping a repeating task makes Bukkit cancel it: isolate each service.
+        // Plain loop avoids allocating a lambda on every cleanup run.
+        for (HasCleanup service : hasCleanupStore.retrieveAllOfType()) {
             try {
                 service.performCleanup();
             } catch (RuntimeException e) {
                 logger.logException("Cleanup of " + service.getClass().getSimpleName() + " failed:", e);
             }
-        });
+        }
     }
 }
