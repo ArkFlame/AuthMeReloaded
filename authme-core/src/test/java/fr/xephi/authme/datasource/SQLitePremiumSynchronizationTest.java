@@ -1,31 +1,29 @@
 package fr.xephi.authme.datasource;
 
 import fr.xephi.authme.data.auth.PlayerAuth;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.stream.Stream;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 
 /**
- * Verifies that the premium-UUID methods in {@link SQLite} are synchronized, like their sibling methods:
- * all operations share a single JDBC connection and must therefore be serialized.
+ * Verifies that the premium-UUID write keeps using the single write connection's monitor, while the
+ * premium-username read is served from a dedicated read-only connection instead of the write monitor.
  */
 class SQLitePremiumSynchronizationTest {
 
-    @ParameterizedTest
-    @MethodSource("premiumMethods")
-    void shouldSynchronizePremiumMethods(Method method) {
+    @Test
+    void shouldSynchronizePremiumUuidUpdate() throws NoSuchMethodException {
+        Method method = SQLite.class.getMethod("updatePremiumUuid", PlayerAuth.class);
         assertThat(Modifier.isSynchronized(method.getModifiers()), is(true));
     }
 
-    private static Stream<Method> premiumMethods() throws NoSuchMethodException {
-        return Stream.of(
-            SQLite.class.getMethod("updatePremiumUuid", PlayerAuth.class),
-            SQLite.class.getMethod("getPremiumUsernames"));
+    @Test
+    void shouldNotHoldWriteMonitorForPremiumUsernameRead() throws NoSuchMethodException {
+        Method method = SQLite.class.getMethod("getPremiumUsernames");
+        assertThat(Modifier.isSynchronized(method.getModifiers()), is(false));
     }
 }

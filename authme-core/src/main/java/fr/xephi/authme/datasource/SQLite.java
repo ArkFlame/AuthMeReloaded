@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import static fr.xephi.authme.datasource.SqlDataSourceUtils.logSqlException;
 
@@ -33,11 +34,22 @@ import static fr.xephi.authme.datasource.SqlDataSourceUtils.logSqlException;
 @SuppressWarnings({"checkstyle:AbbreviationAsWordInName"}) // Justification: Class name cannot be changed anymore
 public class SQLite extends AbstractSqlDataSource {
 
+    /** Milliseconds a connection waits for a lock held by another SQLite connection before giving up. */
+    private static final int BUSY_TIMEOUT_MILLIS = 5000;
+
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(SQLite.class);
     private final Settings settings;
     private final File dataFolder;
     private final String database;
     private Connection con;
+    /** Dedicated read-only connection for point lookups; equals {@link #con} when one connection is supplied. */
+    private volatile Connection readCon;
+    /** Dedicated read-only connection for bulk scans, so a long scan cannot block point lookups. */
+    private volatile Connection scanCon;
+    private volatile AuthMeColumnsHandler readColumnsHandler;
+    private volatile boolean dedicatedConnections;
+    private final Object readLock = new Object();
+    private final Object scanLock = new Object();
 
     /**
      * Constructor for SQLite.
@@ -82,6 +94,12 @@ public class SQLite extends AbstractSqlDataSource {
         initSqlStrings("LOWER(" + col.NAME + ")=LOWER(?)");
         this.con = connection;
         this.columnsHandler = AuthMeColumnsHandler.createForSqlite(con, settings);
+        // A supplied connection is typically an in-memory database, which cannot be shared across connections.
+        // Reads fall back to the single connection and keep serializing on this instance's monitor.
+        this.readCon = connection;
+        this.scanCon = connection;
+        this.readColumnsHandler = this.columnsHandler;
+        this.dedicatedConnections = false;
     }
 
     /**
@@ -97,8 +115,39 @@ public class SQLite extends AbstractSqlDataSource {
         }
 
         logger.debug("SQLite driver loaded");
-        this.con = DriverManager.getConnection(this.getJdbcUrl(this.dataFolder.getAbsolutePath(), "", this.database));
+        String url = this.getJdbcUrl(this.dataFolder.getAbsolutePath(), "", this.database);
+        this.con = DriverManager.getConnection(url);
+        configureConnection(con, false);
         this.columnsHandler = AuthMeColumnsHandler.createForSqlite(con, settings);
+        // File-backed databases allow several connections. Point lookups and bulk scans each get their own
+        // read-only connection so neither waits for the other, while all writes stay on the main connection.
+        // WAL is deliberately not enabled: the legacy migration copies only the .db file as its backup, so a
+        // side-file journal could make that backup incomplete. A busy timeout covers transient writer locks.
+        this.readCon = openReadConnection(url);
+        this.readColumnsHandler = AuthMeColumnsHandler.createForSqlite(readCon, settings);
+        this.scanCon = openReadConnection(url);
+        this.dedicatedConnections = true;
+    }
+
+    private Connection openReadConnection(String url) throws SQLException {
+        Connection connection = DriverManager.getConnection(url);
+        try {
+            configureConnection(connection, true);
+        } catch (SQLException ex) {
+            connection.close();
+            throw ex;
+        }
+        return connection;
+    }
+
+    private static void configureConnection(Connection connection, boolean readOnly) throws SQLException {
+        try (Statement st = connection.createStatement()) {
+            st.execute("PRAGMA busy_timeout=" + BUSY_TIMEOUT_MILLIS);
+            if (readOnly) {
+                // Enforce the read-only contract of the auxiliary connections at the driver level.
+                st.execute("PRAGMA query_only=1");
+            }
+        }
     }
 
     /**
@@ -202,30 +251,37 @@ public class SQLite extends AbstractSqlDataSource {
 
     @Override
     public synchronized void reload() {
-        closeConnection();
-        try {
-            this.connect();
-            this.setup();
-            this.migrateIfNeeded();
-        } catch (SQLException ex) {
-            logger.logException("Error while reloading SQLite:", ex);
+        // Reads no longer use this monitor, so take both read locks to make sure no query runs on a
+        // connection that is being closed and reopened.
+        synchronized (readLock) {
+            synchronized (scanLock) {
+                closeConnection();
+                try {
+                    this.connect();
+                    this.setup();
+                    this.migrateIfNeeded();
+                } catch (SQLException ex) {
+                    logger.logException("Error while reloading SQLite:", ex);
+                }
+            }
         }
     }
 
     @Override
-    public synchronized PlayerAuth getAuth(String user) {
-        try (PreparedStatement pst = con.prepareStatement(getFindAuthSql())) {
-            pst.setString(1, user);
-            try (ResultSet rs = pst.executeQuery()) {
-                if (rs.next()) {
-                    SqlDataSourceUtils.ColumnIndexes indexes = SqlDataSourceUtils.resolveColumnIndexes(rs, col);
-                    return SqlDataSourceUtils.buildAuthFromResultSet(rs, col, indexes, false);
+    public PlayerAuth getAuth(String user) {
+        return readOnPointConnection(connection -> {
+            try (PreparedStatement pst = connection.prepareStatement(getFindAuthSql())) {
+                pst.setString(1, user);
+                try (ResultSet rs = pst.executeQuery()) {
+                    if (rs.next()) {
+                        SqlDataSourceUtils.ColumnIndexes indexes =
+                            SqlDataSourceUtils.resolveColumnIndexes(rs, col);
+                        return SqlDataSourceUtils.buildAuthFromResultSet(rs, col, indexes, false);
+                    }
                 }
             }
-        } catch (SQLException ex) {
-            logSqlException(ex);
-        }
-        return null;
+            return null;
+        }, null);
     }
 
     @Override
@@ -261,6 +317,12 @@ public class SQLite extends AbstractSqlDataSource {
 
     @Override
     public synchronized void closeConnection() {
+        dedicatedConnections = false;
+        closeAuxiliaryConnection(scanCon, con);
+        closeAuxiliaryConnection(readCon, con);
+        scanCon = con;
+        readCon = con;
+        readColumnsHandler = columnsHandler;
         try {
             if (con != null && !con.isClosed()) {
                 con.close();
@@ -270,42 +332,106 @@ public class SQLite extends AbstractSqlDataSource {
         }
     }
 
+    private static void closeAuxiliaryConnection(Connection auxiliary, Connection main) {
+        if (auxiliary != null && auxiliary != main) {
+            try {
+                if (!auxiliary.isClosed()) {
+                    auxiliary.close();
+                }
+            } catch (SQLException ex) {
+                logSqlException(ex);
+            }
+        }
+    }
+
     @Override
     public DataSourceType getType() {
         return DataSourceType.SQLITE;
     }
 
-    private List<PlayerAuth> getAuths(String sql) {
-        // The recent-logins query returns at most ten rows; avoid resizing for that common case.
-        List<PlayerAuth> auths = new ArrayList<>(10);
-        try (PreparedStatement pst = con.prepareStatement(sql); ResultSet rs = pst.executeQuery()) {
-            SqlDataSourceUtils.ColumnIndexes indexes = SqlDataSourceUtils.resolveColumnIndexes(rs, col);
-            while (rs.next()) {
-                auths.add(SqlDataSourceUtils.buildAuthFromResultSet(rs, col, indexes, false));
+    @Override
+    protected AuthMeColumnsHandler getReadColumnsHandler() {
+        return readColumnsHandler;
+    }
+
+    /** Runs a read-only JDBC action on the point-lookup connection without holding the write monitor. */
+    private <T> T readOnPointConnection(SqlRead<T> action, T fallback) {
+        if (!dedicatedConnections) {
+            synchronized (this) {
+                return executeRead(action, con, fallback);
             }
+        }
+        synchronized (readLock) {
+            return executeRead(action, readCon, fallback);
+        }
+    }
+
+    /** Runs a bulk read on its own connection, so a slow scan cannot delay point lookups or writes. */
+    private <T> T readOnScanConnection(SqlRead<T> action, T fallback) {
+        if (!dedicatedConnections) {
+            synchronized (this) {
+                return executeRead(action, con, fallback);
+            }
+        }
+        synchronized (scanLock) {
+            return executeRead(action, scanCon, fallback);
+        }
+    }
+
+    /** Runs the given read action, which uses the read handler bound to the point-lookup connection. */
+    private <T> T pointRead(Supplier<T> action) {
+        if (!dedicatedConnections) {
+            synchronized (this) {
+                return action.get();
+            }
+        }
+        synchronized (readLock) {
+            return action.get();
+        }
+    }
+
+    private static <T> T executeRead(SqlRead<T> action, Connection connection, T fallback) {
+        try {
+            return action.read(connection);
         } catch (SQLException ex) {
             logSqlException(ex);
+            return fallback;
         }
-        return auths;
+    }
+
+    @FunctionalInterface
+    private interface SqlRead<T> {
+        T read(Connection connection) throws SQLException;
+    }
+
+    private List<PlayerAuth> getAuths(String sql) {
+        return readOnScanConnection(connection -> {
+            // The recent-logins query returns at most ten rows; avoid resizing for that common case.
+            List<PlayerAuth> auths = new ArrayList<>(10);
+            try (PreparedStatement pst = connection.prepareStatement(sql);
+                 ResultSet rs = pst.executeQuery()) {
+                SqlDataSourceUtils.ColumnIndexes indexes = SqlDataSourceUtils.resolveColumnIndexes(rs, col);
+                while (rs.next()) {
+                    auths.add(SqlDataSourceUtils.buildAuthFromResultSet(rs, col, indexes, false));
+                }
+            }
+            return auths;
+        }, new ArrayList<>());
     }
 
     @Override
-    public synchronized List<PlayerAuth> getAllAuths() {
+    public List<PlayerAuth> getAllAuths() {
         return getAuths(findAllSql);
     }
 
     @Override
-    public synchronized List<String> getLoggedPlayersWithEmptyMail() {
-        try {
-            return findLoggedWithEmptyMail(con, findLoggedWithEmptyEmailSql);
-        } catch (SQLException ex) {
-            logSqlException(ex);
-        }
-        return new ArrayList<>();
+    public List<String> getLoggedPlayersWithEmptyMail() {
+        return readOnScanConnection(
+            connection -> findLoggedWithEmptyMail(connection, findLoggedWithEmptyEmailSql), new ArrayList<>());
     }
 
     @Override
-    public synchronized List<PlayerAuth> getRecentlyLoggedInPlayers() {
+    public List<PlayerAuth> getRecentlyLoggedInPlayers() {
         return getAuths(findRecentLoginsSql);
     }
 
@@ -325,18 +451,19 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     // ---------------------------------------------------------------------------
-    // Synchronized wrappers for AbstractSqlDataSource methods
-    // All operations share a single Connection, so we must serialize access.
+    // Wrappers for AbstractSqlDataSource methods.
+    // Writes stay on the main connection under this instance's monitor. Reads use the dedicated
+    // read-only connections when available, serialized only per read connection.
     // ---------------------------------------------------------------------------
 
     @Override
-    public synchronized boolean isAuthAvailable(String user) {
-        return super.isAuthAvailable(user);
+    public boolean isAuthAvailable(String user) {
+        return pointRead(() -> super.isAuthAvailable(user));
     }
 
     @Override
-    public synchronized HashedPassword getPassword(String user) {
-        return super.getPassword(user);
+    public HashedPassword getPassword(String user) {
+        return pointRead(() -> super.getPassword(user));
     }
 
     @Override
@@ -345,8 +472,8 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     @Override
-    public synchronized boolean hasSession(String user) {
-        return super.hasSession(user);
+    public boolean hasSession(String user) {
+        return pointRead(() -> super.hasSession(user));
     }
 
     @Override
@@ -375,13 +502,13 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     @Override
-    public synchronized List<String> getAllAuthsByIp(String ip) {
-        return super.getAllAuthsByIp(ip);
+    public List<String> getAllAuthsByIp(String ip) {
+        return pointRead(() -> super.getAllAuthsByIp(ip));
     }
 
     @Override
-    public synchronized int countAuthsByEmail(String email) {
-        return super.countAuthsByEmail(email);
+    public int countAuthsByEmail(String email) {
+        return pointRead(() -> super.countAuthsByEmail(email));
     }
 
     @Override
@@ -390,8 +517,8 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     @Override
-    public synchronized boolean isLogged(String user) {
-        return super.isLogged(user);
+    public boolean isLogged(String user) {
+        return pointRead(() -> super.isLogged(user));
     }
 
     @Override
@@ -420,8 +547,8 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     @Override
-    public synchronized int getAccountsRegistered() {
-        return super.getAccountsRegistered();
+    public int getAccountsRegistered() {
+        return pointRead(() -> super.getAccountsRegistered());
     }
 
     @Override
@@ -430,8 +557,8 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     @Override
-    public synchronized List<String> getPremiumUsernames() {
-        return super.getPremiumUsernames();
+    public List<String> getPremiumUsernames() {
+        return pointRead(() -> super.getPremiumUsernames());
     }
 
     @Override
@@ -440,7 +567,7 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     @Override
-    public synchronized DataSourceValue<String> getEmail(String user) {
-        return super.getEmail(user);
+    public DataSourceValue<String> getEmail(String user) {
+        return pointRead(() -> super.getEmail(user));
     }
 }
