@@ -133,7 +133,8 @@ class LimboServiceHelper {
     }
 
     private static Collection<EnderPearlRestoreData> mergeEnderPearls(LimboPlayer newLimbo, LimboPlayer oldLimbo) {
-        Map<UUID, EnderPearlRestoreData> mergedPearls = new LinkedHashMap<>();
+        Map<UUID, EnderPearlRestoreData> mergedPearls = new LinkedHashMap<>(
+            oldLimbo.getEnderPearls().size() + newLimbo.getEnderPearls().size());
         for (EnderPearlRestoreData pearl : oldLimbo.getEnderPearls()) {
             mergedPearls.put(pearl.getUuid(), pearl);
         }

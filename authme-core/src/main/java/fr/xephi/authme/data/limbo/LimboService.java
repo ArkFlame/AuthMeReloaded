@@ -168,10 +168,17 @@ public class LimboService {
      */
     public void restoreData(Player player) {
         String lowerName = player.getName().toLowerCase(Locale.ROOT);
-        LimboPlayer limbo = removeLimboEntry(player.getUniqueId());
+        UUID uuid = player.getUniqueId();
+        LimboPlayer limbo = removeLimboEntry(uuid);
+        // A player can leave between revokeOperatorOnJoin and createLimboPlayer. Drop the pending flag even
+        // without a limbo so it cannot give OP to a later session and cannot retain the UUID indefinitely.
+        boolean hasPendingOperator = pendingOperators.remove(uuid);
         if (limbo == null) {
             logger.debug("No LimboPlayer found for `{0}` - cannot restore", lowerName);
             restoreSpeedStates(player, null);
+            if (hasPendingOperator) {
+                player.setOp(true);
+            }
         } else {
             player.setOp(limbo.isOperator());
             restoreSpeedStates(player, limbo);

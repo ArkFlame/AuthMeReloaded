@@ -101,6 +101,27 @@ class AuthGroupHandlerTest {
     }
 
     @Test
+    void shouldNotCallPermissionPluginForBlankAuthGroups() {
+        // given - blank group names are the default when the group feature has no configured groups
+        org.mockito.Mockito.reset(settings);
+        when(settings.getProperty(PluginSettings.ENABLE_PERMISSION_CHECK)).thenReturn(true);
+        when(settings.getProperty(PluginSettings.REGISTERED_GROUP)).thenReturn("");
+        when(settings.getProperty(PluginSettings.UNREGISTERED_GROUP)).thenReturn("");
+        authGroupHandler.reload();
+        Player player = mock(Player.class);
+        LimboPlayer limbo = mock(LimboPlayer.class);
+        when(limbo.getGroups()).thenReturn(Collections.emptyList());
+
+        // when
+        authGroupHandler.setGroup(player, limbo, AuthGroupType.UNREGISTERED);
+        authGroupHandler.setGroup(player, limbo, AuthGroupType.LOGGED_IN);
+
+        // then
+        verify(permissionsManager, never()).addGroup(eq(player), any(UserGroup.class));
+        verify(permissionsManager, never()).removeGroup(eq(player), any(UserGroup.class));
+    }
+
+    @Test
     void shouldSkipGroupsWithoutNameWhenRestoring() {
         // given
         Player player = mock(Player.class);

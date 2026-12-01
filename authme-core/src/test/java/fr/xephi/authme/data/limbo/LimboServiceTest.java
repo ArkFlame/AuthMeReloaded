@@ -296,6 +296,22 @@ class LimboServiceTest {
     }
 
     @Test
+    void shouldRestoreAndForgetPendingOperatorWhenQuittingBeforeLimboCreation() {
+        // given - OP was revoked on join, but the player left before createLimboPlayer took it over
+        Player player = newPlayer("EarlyQuit", true, 0.2f, false, 0.1f);
+
+        // when
+        limboService.revokeOperatorOnJoin(player);
+        limboService.restoreData(player);
+        limboService.restorePendingOperator(player);
+
+        // then - OP is restored exactly once and the UUID is not retained for a later session
+        verify(player).setOp(false);
+        verify(player, Mockito.times(1)).setOp(true);
+        verify(limboPersistence).removeLimboPlayer(player);
+    }
+
+    @Test
     void shouldNotRestoreRevokedOperatorToOtherCaseOfName() {
         // given
         Player admin = newPlayer("Admin", true, 0.2f, false, 0.1f);
