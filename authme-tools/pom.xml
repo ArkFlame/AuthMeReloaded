@@ -170,6 +170,10 @@
     </build>
 
     <profiles>
+        <!-- JDK activation is explicit here: on JDK 21+ the BungeeCord/Velocity modules are available, so
+             ProxyConfigDocsTask compiles and updateDocs includes the proxy configs. On JDK < 21 the profile
+             below excludes that task; running it there fails with a clear message instead of silently
+             omitting the proxy docs. -->
         <profile>
             <id>java21-modules</id>
             <activation>
@@ -193,6 +197,7 @@
                 </dependency>
             </dependencies>
         </profile>
+        <!-- JDK < 21: the proxy modules are not on the test classpath, so exclude the task that needs them. -->
         <profile>
             <id>java17-exclude-proxy-docs</id>
             <activation>
