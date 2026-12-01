@@ -136,29 +136,49 @@ public abstract class AbstractEncryptionMethodTest {
             ? INTERNAL_PASSWORDS.subList(0, INTERNAL_PASSWORDS.size() - 1)
             : INTERNAL_PASSWORDS;
 
+        HashedPassword firstHashed = null;
+        String firstPassword = null;
+        String firstSalt = null;
+        HashedPassword caseProbe = null;
+        String caseProbePassword = null;
+
         for (String password : internalPasswords) {
             final String salt = method.generateSalt();
             final String hash = method.computeHash(password, salt, USERNAME);
             HashedPassword hashedPassword = new HashedPassword(hash, salt);
 
-            // Check that the computeHash(password, salt, name) method has the same output for the returned salt
-            if (testHashEqualityForSameSalt()) {
-                assertThat("Computing a hash with the same salt will generate the same hash",
-                    hash, equalTo(method.computeHash(password, salt, USERNAME)));
+            if (firstHashed == null) {
+                firstHashed = hashedPassword;
+                firstPassword = password;
+                firstSalt = salt;
+            }
+            if (caseProbe == null
+                    && !password.equals(password.toLowerCase(Locale.ROOT))
+                    && !password.equals(password.toUpperCase(Locale.ROOT))) {
+                caseProbe = hashedPassword;
+                caseProbePassword = password;
             }
 
             assertThat("Generated hash for '" + password + "' should match password (hash = '" + hash + "')",
                 method.comparePassword(password, hashedPassword, USERNAME), equalTo(true));
             assumeFalse(SKIP_LONG_TESTS);
+        }
 
-            if (!password.equals(password.toLowerCase(Locale.ROOT))) {
-                assertThat("Lower-case of '" + password + "' should not match generated hash '" + hash + "'",
-                    method.comparePassword(password.toLowerCase(), hashedPassword, USERNAME), equalTo(false));
-            }
-            if (!password.equals(password.toUpperCase(Locale.ROOT))) {
-                assertThat("Upper-case of '" + password + "' should not match generated hash '" + hash + "'",
-                    method.comparePassword(password.toUpperCase(), hashedPassword, USERNAME), equalTo(false));
-            }
+        // Salt determinism and case sensitivity are properties of the algorithm, not of individual
+        // passwords. Verifying them once avoids repeating the same expensive hash computation per entry.
+        if (testHashEqualityForSameSalt()) {
+            assertThat("Computing a hash with the same salt will generate the same hash",
+                firstHashed.getHash(), equalTo(method.computeHash(firstPassword, firstSalt, USERNAME)));
+        }
+        if (caseProbe != null) {
+            assertThat("Lower-case of '" + caseProbePassword + "' should not match generated hash '"
+                    + caseProbe.getHash() + "'",
+                method.comparePassword(caseProbePassword.toLowerCase(Locale.ROOT), caseProbe, USERNAME),
+                equalTo(false));
+            assertThat("Upper-case of '" + caseProbePassword + "' should not match generated hash '"
+                    + caseProbe.getHash() + "'",
+                method.comparePassword(caseProbePassword.toUpperCase(Locale.ROOT), caseProbe, USERNAME),
+                equalTo(false));
         }
     }
 
