@@ -58,8 +58,10 @@ public abstract class AbstractSqlDataSource implements DataSource {
     protected void initSqlStrings(String authNameCondition) {
         findAllSql = "SELECT * FROM " + tableName + ";";
         deleteByNameSql = "DELETE FROM " + tableName + " WHERE " + col.NAME + "=?;";
+        // Blank emails written by external plugins count as empty, matching Utils#isEmptyEmail().
         findLoggedWithEmptyEmailSql = "SELECT " + col.REAL_NAME + " FROM " + tableName + " WHERE "
-            + col.IS_LOGGED + " = 1 AND (" + col.EMAIL + " = 'your@email.com' OR " + col.EMAIL + " IS NULL);";
+            + col.IS_LOGGED + " = 1 AND (" + col.EMAIL + " = '" + PlayerAuth.DB_EMAIL_DEFAULT
+            + "' OR " + col.EMAIL + " IS NULL OR " + col.EMAIL + " = '');";
         findRecentLoginsSql = "SELECT * FROM " + tableName + " ORDER BY " + col.LAST_LOGIN + " DESC LIMIT 10;";
         updateTotpSql = "UPDATE " + tableName + " SET " + col.TOTP_KEY + " = ? WHERE " + col.NAME + " = ?";
         findAuthSql = "SELECT * FROM " + tableName + " WHERE " + authNameCondition + ";";
@@ -317,7 +319,8 @@ public abstract class AbstractSqlDataSource implements DataSource {
      * @param logger logger for creation and failure messages
      */
     protected void ensureIndexes(DatabaseMetaData md, Statement st, String catalog, ConsoleLogger logger) {
-        String[] columns = {col.LAST_IP, col.LAST_LOGIN, col.EMAIL, col.IS_LOGGED, col.PREMIUM_UUID};
+        String[] columns = {col.LAST_IP, col.LAST_LOGIN, col.EMAIL, col.IS_LOGGED, col.PREMIUM_UUID,
+            col.REGISTRATION_DATE};
         Set<String> indexedColumns = null;
         for (String column : columns) {
             if (column == null || column.isEmpty()) {

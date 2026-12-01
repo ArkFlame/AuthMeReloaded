@@ -62,7 +62,7 @@ class SqlDataSourceIndexMigrationTest {
                 + col.NAME + " VARCHAR(255) NOT NULL UNIQUE, "
                 + col.LAST_IP + " VARCHAR(40), " + col.LAST_LOGIN + " BIGINT, "
                 + col.EMAIL + " VARCHAR(255), " + col.IS_LOGGED + " INT, "
-                + col.PREMIUM_UUID + " VARCHAR(36))");
+                + col.PREMIUM_UUID + " VARCHAR(36), " + col.REGISTRATION_DATE + " BIGINT)");
         }
     }
 
@@ -85,6 +85,7 @@ class SqlDataSourceIndexMigrationTest {
         assertThat(indexNamesFor(col.EMAIL), hasSize(1));
         assertThat(indexNamesFor(col.IS_LOGGED), hasSize(1));
         assertThat(indexNamesFor(col.PREMIUM_UUID), hasSize(1));
+        assertThat(indexNamesFor(col.REGISTRATION_DATE), hasSize(1));
     }
 
     @Test
@@ -97,6 +98,10 @@ class SqlDataSourceIndexMigrationTest {
             .toLowerCase(Locale.ROOT), containsString("idx_authme_" + col.LAST_IP.toLowerCase(Locale.ROOT)));
         assertThat(explain("SELECT " + col.NAME + " FROM authme ORDER BY " + col.LAST_LOGIN + " DESC LIMIT 10")
             .toLowerCase(Locale.ROOT), containsString("idx_authme_" + col.LAST_LOGIN.toLowerCase(Locale.ROOT)));
+        // The daily purge filters on the registration date, so that half of its predicate needs an index.
+        assertThat(explain("SELECT " + col.NAME + " FROM authme WHERE " + col.REGISTRATION_DATE + " < 1")
+            .toLowerCase(Locale.ROOT),
+            containsString("idx_authme_" + col.REGISTRATION_DATE.toLowerCase(Locale.ROOT)));
     }
 
     @Test
@@ -111,7 +116,7 @@ class SqlDataSourceIndexMigrationTest {
 
         dataSource.ensureIndexes(metaData, statement, null, consoleLogger);
 
-        verify(statement, times(5)).executeUpdate(anyString());
+        verify(statement, times(6)).executeUpdate(anyString());
         verify(logger).warning(argThat(containsString("Could not index column '" + col.EMAIL + "'")));
     }
 
@@ -126,7 +131,7 @@ class SqlDataSourceIndexMigrationTest {
         dataSource.ensureIndexes(metaData, statement, null, consoleLogger);
 
         verify(metaData, times(1)).getIndexInfo(any(), any(), anyString(), anyBoolean(), anyBoolean());
-        verify(statement, times(5)).executeUpdate(anyString());
+        verify(statement, times(6)).executeUpdate(anyString());
     }
 
     private Set<String> indexNamesFor(String column) throws SQLException {

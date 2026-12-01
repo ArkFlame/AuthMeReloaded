@@ -23,6 +23,18 @@ public interface DataSource extends Reloadable {
     boolean isAuthAvailable(String user);
 
     /**
+     * Returns whether there is a record for the given username without blocking on the backing store.
+     * Cache-backed data sources answer from their cache and schedule an asynchronous load on a miss;
+     * implementations without a cache fall back to {@link #isAuthAvailable(String)}.
+     *
+     * @param user The username to look up
+     * @return True if there is a record, false otherwise
+     */
+    default boolean isAuthAvailableCached(String user) {
+        return isAuthAvailable(user);
+    }
+
+    /**
      * Returns the hashed password of the player.
      * @param user the user whose password should be retrieved
      * @return the password hash, or null if there is no record for the user

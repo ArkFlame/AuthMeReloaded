@@ -72,7 +72,7 @@ class TeleportationServiceFirstSpawnTest extends TeleportationServiceTestFixture
         teleportationService.teleportNewPlayerToFirstSpawn(player);
 
         // then: the returning player's status is answered from the preload, not the datasource
-        verify(dataSource, never()).isAuthAvailable(any());
+        verify(dataSource, never()).isAuthAvailableCached(any());
         verify(teleportAdapter, never()).teleportPlayer(any(), any());
     }
 
@@ -86,14 +86,14 @@ class TeleportationServiceFirstSpawnTest extends TeleportationServiceTestFixture
         given(player.isOnline()).willReturn(true);
         Location firstSpawn = new Location(mock(World.class), 10.0, 64.0, -20.0);
         given(spawnLoader.getFirstSpawn()).willReturn(firstSpawn);
-        given(dataSource.isAuthAvailable("Newbie")).willReturn(false);
+        given(dataSource.isAuthAvailableCached("Newbie")).willReturn(false);
         setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
 
         // when
         teleportationService.teleportNewPlayerToFirstSpawn(player);
 
         // then
-        verify(dataSource).isAuthAvailable("Newbie");
+        verify(dataSource).isAuthAvailableCached("Newbie");
         verify(teleportAdapter).teleportPlayer(player, firstSpawn);
     }
 
@@ -120,7 +120,7 @@ class TeleportationServiceFirstSpawnTest extends TeleportationServiceTestFixture
         givenSpawnSettings(spawnPriority);
         World world = mock(World.class);
         Location regularSpawn = new Location(world, 1.0, 2.0, 3.0);
-        given(dataSource.isAuthAvailable(playerName)).willReturn(registered);
+        given(dataSource.isAuthAvailableCached(playerName)).willReturn(registered);
         given(spawnLoader.getSpawnLocation(world)).willReturn(regularSpawn);
 
         // when
