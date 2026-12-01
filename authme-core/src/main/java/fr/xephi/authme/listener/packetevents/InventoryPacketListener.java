@@ -33,6 +33,10 @@ public class InventoryPacketListener extends PacketListenerAbstract {
 
     @Override
     public void onPacketSend(PacketSendEvent event) {
+        // Another plugin may have cancelled this packet already: skip wrapper creation and lookups.
+        if (event.isCancelled()) {
+            return;
+        }
         PacketTypeCommon packetType = event.getPacketType();
         if (packetType != PacketType.Play.Server.WINDOW_ITEMS && packetType != PacketType.Play.Server.SET_SLOT) {
             return;

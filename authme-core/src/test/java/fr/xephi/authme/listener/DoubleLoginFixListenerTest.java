@@ -90,6 +90,31 @@ class DoubleLoginFixListenerTest {
         verify(commonService, never()).retrieveSingleMessage(any(), any(MessageKey.class));
     }
 
+    @Test
+    void shouldIgnorePlayersWithoutName() {
+        given(commonService.getProperty(SecuritySettings.ANTI_GHOST_PLAYERS)).willReturn(true);
+        Player nameless = mockPlayerWithName(null);
+        Player named = mockPlayerWithName("Alice");
+
+        withBukkitServer(serverWithPlayers(nameless, named),
+            () -> listener.onDuplicateNameJoin(mockInline(PlayerJoinEvent.class)));
+
+        verify(nameless, never()).kickPlayer(anyString());
+        verify(named, never()).kickPlayer(anyString());
+        verify(commonService, never()).retrieveSingleMessage(any(), any(MessageKey.class));
+    }
+
+    @Test
+    void shouldHandleMissingOnlinePlayersCollection() {
+        given(commonService.getProperty(SecuritySettings.ANTI_GHOST_PLAYERS)).willReturn(true);
+        Server server = mockInline(Server.class);
+        doReturn(null).when(server).getOnlinePlayers();
+
+        withBukkitServer(server, () -> listener.onDuplicateNameJoin(mockInline(PlayerJoinEvent.class)));
+
+        verify(commonService, never()).retrieveSingleMessage(any(), any(MessageKey.class));
+    }
+
     private void withBukkitServer(Server server, Runnable action) {
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class, withSettings().mockMaker(MockMakers.INLINE))) {
             bukkit.when(Bukkit::getServer).thenReturn(server);
