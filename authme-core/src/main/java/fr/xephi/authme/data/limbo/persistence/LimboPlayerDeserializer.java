@@ -6,9 +6,11 @@ import com.google.gson.JsonDeserializationContext;
 import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.data.limbo.EnderPearlRestoreData;
 import fr.xephi.authme.data.limbo.LimboPlayer;
 import fr.xephi.authme.data.limbo.UserGroup;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.service.BukkitService;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -22,6 +24,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static fr.xephi.authme.data.limbo.persistence.LimboPlayerSerializer.CAN_FLY;
 import static fr.xephi.authme.data.limbo.persistence.LimboPlayerSerializer.ENDER_PEARLS;
@@ -53,6 +56,9 @@ class LimboPlayerDeserializer implements JsonDeserializer<LimboPlayer> {
     private static final String CONTEXT_MAP = "contextMap";
     private static final String GROUP_NAME = "groupName";
     private static final Gson GSON = new Gson();
+    private static final ConsoleLogger LOGGER = ConsoleLoggerFactory.get(LimboPlayerDeserializer.class);
+    private static final long WARNING_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+    private static volatile long lastInvalidVehicleWarning = Long.MIN_VALUE;
     // Immutable and reused for every group with a context map read during a join.
     private static final Type CONTEXT_MAP_TYPE = new TypeToken<Map<String, String>>() {
     }.getType();
@@ -96,11 +102,36 @@ class LimboPlayerDeserializer implements JsonDeserializer<LimboPlayer> {
                 UUID vehicleUuid = UUID.fromString(vehicleUuidElement.getAsString());
                 EntityType vehicleType = EntityType.valueOf(vehicleTypeElement.getAsString());
                 limboPlayer.setVehicle(vehicleUuid, vehicleType);
-            } catch (IllegalArgumentException ignored) {
+            } catch (IllegalArgumentException e) {
+                warnAboutInvalidVehicle(vehicleUuidElement, vehicleTypeElement, e);
             }
         }
 
         return limboPlayer;
+    }
+
+    /** Logs a corrupted vehicle entry with its offending values, at most once per minute. */
+    private static void warnAboutInvalidVehicle(JsonElement uuidElement, JsonElement typeElement,
+                                                IllegalArgumentException e) {
+        long now = System.nanoTime();
+        long previous = lastInvalidVehicleWarning;
+        if (previous != Long.MIN_VALUE && now - previous < WARNING_INTERVAL_NANOS) {
+            return;
+        }
+        lastInvalidVehicleWarning = now;
+        LOGGER.warning("Ignoring invalid limbo vehicle data (uuid='" + textOf(uuidElement)
+            + "', type='" + textOf(typeElement) + "'): " + e.getMessage());
+    }
+
+    private static String textOf(JsonElement element) {
+        if (element == null) {
+            return "<missing>";
+        }
+        try {
+            return element.getAsString();
+        } catch (RuntimeException e) {
+            return element.toString();
+        }
     }
 
     private EnderPearlRestoreData deserializeEnderPearl(JsonElement pearlElement) {

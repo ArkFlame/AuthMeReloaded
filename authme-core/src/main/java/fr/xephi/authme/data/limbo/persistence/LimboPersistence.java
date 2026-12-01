@@ -27,9 +27,9 @@ import java.util.concurrent.TimeUnit;
 /**
  * Handles the persistence of LimboPlayers.
  * <p>
- * Reads are served from a bounded in-memory cache; a cache miss loads the data once from disk.
- * Writes and deletions are coalesced and handed to a single-thread, bounded write-behind executor so
- * join and quit threads never perform JSON I/O. {@link #flush()} and {@link #shutdown()} guarantee
+ * Reads are served from a bounded in-memory snapshot; a cache miss delegates the disk load to the
+ * same single-thread, bounded executor. Writes and deletions are coalesced there as well, so join,
+ * login and quit threads never perform JSON I/O. {@link #flush()} and {@link #shutdown()} guarantee
  * that pending state reaches the disk, including on a clean JVM shutdown.
  */
 public class LimboPersistence implements SettingsDependent {
@@ -73,7 +73,8 @@ public class LimboPersistence implements SettingsDependent {
 
     /**
      * Loads the player's persisted limbo into the cache from the (already asynchronous) join thread,
-     * so the subsequent main-thread join callback only reads memory.
+     * so the subsequent main-thread join callback only reads memory. The disk read itself runs on
+     * the write-behind executor; this method only waits for its result.
      *
      * @param player the joining player
      */
@@ -82,7 +83,9 @@ public class LimboPersistence implements SettingsDependent {
     }
 
     /**
-     * Retrieves the LimboPlayer for the given player if available.
+     * Retrieves the LimboPlayer for the given player if available. A cache miss is loaded on the
+     * write-behind executor and published through the memory cache; the calling thread never reads
+     * a file itself.
      *
      * @param player the player to retrieve the LimboPlayer for
      * @return the player's limbo player, or null if not available
@@ -93,11 +96,39 @@ public class LimboPersistence implements SettingsDependent {
         if (cached != null) {
             return cached;
         }
-        LimboPlayer loaded = readFromDisk(player);
-        if (loaded != null) {
-            writeCache(uuid, loaded);
+        return loadIntoCache(player, uuid);
+    }
+
+    /**
+     * Performs the disk read on the write-behind executor and waits for its bounded result. The
+     * snapshot is only published if no newer value was cached while the read was queued.
+     *
+     * @param player the player whose data should be loaded
+     * @param uuid   the player's UUID
+     * @return the loaded limbo, or null when nothing is persisted
+     */
+    private LimboPlayer loadIntoCache(Player player, UUID uuid) {
+        CountDownLatch loaded = new CountDownLatch(1);
+        execute(() -> {
+            try {
+                LimboPlayer fromDisk = readFromDisk(player);
+                if (fromDisk != null) {
+                    synchronized (cacheLock) {
+                        cache.putIfAbsent(uuid, fromDisk);
+                    }
+                }
+            } finally {
+                loaded.countDown();
+            }
+        });
+        try {
+            if (!loaded.await(SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                logger.warning("Timed out loading limbo data for '" + player.getName() + "'");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
-        return loaded;
+        return readCache(uuid);
     }
 
     /**

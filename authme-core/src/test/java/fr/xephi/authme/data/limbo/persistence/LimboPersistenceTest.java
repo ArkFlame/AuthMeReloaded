@@ -83,6 +83,7 @@ class LimboPersistenceTest {
         given(handler.getLimboPlayer(player)).willReturn(limbo);
 
         // when
+        limboPersistence.preload(player);
         LimboPlayer result = limboPersistence.getLimboPlayer(player);
         limboPersistence.saveLimboPlayer(player, mock(LimboPlayer.class));
         limboPersistence.removeLimboPlayer(mock(Player.class));
