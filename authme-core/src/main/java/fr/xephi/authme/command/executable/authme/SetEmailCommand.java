@@ -51,14 +51,16 @@ public class SetEmailCommand extends AbstractPlayerAuthCommand {
                 return;
             }
 
-            // Set the email address
-            auth.setEmail(playerEmail);
-            if (!getDataSource().updateEmail(auth)) {
+            // Persist through a detached copy: the cached auth keeps the old address until the write
+            // succeeded, so a failed update cannot leave an email in the cache that the DB never stored.
+            PlayerAuth emailUpdate = PlayerAuth.builder().name(auth.getNickname()).email(playerEmail).build();
+            if (!getDataSource().updateEmail(emailUpdate)) {
                 getCommonService().send(sender, MessageKey.ERROR);
                 return;
             }
 
-            // Update the player cache
+            // Update the player cache only after the database accepted the change
+            auth.setEmail(playerEmail);
             playerCache.updatePlayerIfPresent(auth);
 
             // Show a status message

@@ -18,12 +18,14 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
 import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
 import static java.util.Collections.singletonList;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.mockito.BDDMockito.given;
@@ -80,11 +82,15 @@ public class RemoveTotpCommandTest {
         verify(dataSource).removeTotpKey(name);
         if (keyRemoved) {
             verify(messages, only()).send(player, MessageKey.TWO_FACTOR_REMOVED_SUCCESS);
-            verify(playerCache).updatePlayerIfPresent(auth);
-            assertThat(auth.getTotpKey(), nullValue());
+            ArgumentCaptor<PlayerAuth> cachedAuth = ArgumentCaptor.forClass(PlayerAuth.class);
+            verify(playerCache).updatePlayerIfPresent(cachedAuth.capture());
+            assertThat(cachedAuth.getValue().getTotpKey(), nullValue());
+            // The shared instance is replaced, not mutated in place
+            assertThat(auth.getTotpKey(), equalTo("some-totp-key"));
         } else {
             verify(messages, only()).send(player, MessageKey.ERROR);
             verify(playerCache, only()).getAuth(name);
+            assertThat(auth.getTotpKey(), equalTo("some-totp-key"));
         }
     }
 
