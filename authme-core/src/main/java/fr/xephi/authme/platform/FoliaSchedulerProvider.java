@@ -26,8 +26,8 @@ final class FoliaSchedulerProvider implements SchedulerProvider {
 
     private static final Method IS_GLOBAL_TICK_THREAD = findMethod(Bukkit.class, "isGlobalTickThread");
 
-    private final LazyScheduler globalScheduler = new LazyScheduler("getGlobalRegionScheduler");
-    private final LazyScheduler asyncScheduler = new LazyScheduler("getAsyncScheduler");
+    private final LazyScheduler globalScheduler = new LazyScheduler("getGlobalRegionScheduler", true);
+    private final LazyScheduler asyncScheduler = new LazyScheduler("getAsyncScheduler", false);
 
     @Override
     public boolean isGlobalThread() {
@@ -37,74 +37,83 @@ final class FoliaSchedulerProvider implements SchedulerProvider {
 
     @Override
     public void runOnGlobalThread(Plugin plugin, Runnable task) {
-        runOnce(globalScheduler, "run", GLOBAL_SCHEDULER_NAME, plugin, task);
+        SchedulerHandle handle = globalScheduler.get();
+        schedule(plugin, handle, handle.runOnce, GLOBAL_SCHEDULER_NAME, plugin, toConsumer(task));
     }
 
     @Override
     public CancellableTask runDelayedOnGlobalThread(Plugin plugin, Runnable task, long delayTicks) {
-        Object scheduler = globalScheduler.get();
-        return schedule(plugin, scheduler,
-            findMethod(scheduler, "runDelayed", Plugin.class, Consumer.class, long.class),
-            GLOBAL_SCHEDULER_NAME, plugin, toConsumer(task), Math.max(1L, delayTicks));
+        SchedulerHandle handle = globalScheduler.get();
+        return schedule(plugin, handle, handle.runDelayed, GLOBAL_SCHEDULER_NAME,
+            plugin, toConsumer(task), Math.max(1L, delayTicks));
     }
 
     @Override
     public CancellableTask runAtFixedRateOnGlobalThread(Plugin plugin, Runnable task,
-                                                        long delayTicks, long periodTicks) {
-        return scheduleRepeating(globalScheduler.get(), plugin, task, delayTicks, periodTicks, GLOBAL_SCHEDULER_NAME);
+                                                         long delayTicks, long periodTicks) {
+        return scheduleRepeating(plugin, globalScheduler.get(), GLOBAL_SCHEDULER_NAME, delayTicks, periodTicks, task);
     }
 
     @Override
     public CancellableTask runAsync(Plugin plugin, Runnable task) {
-        return runOnce(asyncScheduler, "runNow", ASYNC_SCHEDULER_NAME, plugin, task);
+        SchedulerHandle handle = asyncScheduler.get();
+        return schedule(plugin, handle, handle.runOnce, ASYNC_SCHEDULER_NAME, plugin, toConsumer(task));
     }
 
     @Override
     public CancellableTask runAsyncTimer(Plugin plugin, Runnable task, long delayTicks, long periodTicks) {
-        return scheduleRepeating(asyncScheduler.get(), plugin, task, delayTicks, periodTicks, ASYNC_SCHEDULER_NAME);
+        return scheduleRepeating(plugin, asyncScheduler.get(), ASYNC_SCHEDULER_NAME, delayTicks, periodTicks, task);
     }
 
-    /** Schedules a one-shot Folia task on the given lazily resolved scheduler. */
-    private CancellableTask runOnce(LazyScheduler lazy, String methodName, String schedulerName,
-                                    Plugin plugin, Runnable task) {
-        Object scheduler = lazy.get();
-        return schedule(plugin, scheduler,
-            findMethod(scheduler, methodName, Plugin.class, Consumer.class),
-            schedulerName, plugin, toConsumer(task));
-    }
-
-    /** Schedules a repeating Folia task, converting tick delays and periods to milliseconds. */
-    private CancellableTask scheduleRepeating(Object scheduler, Plugin plugin, Runnable task,
-                                              long delayTicks, long periodTicks, String schedulerName) {
-        return schedule(plugin, scheduler,
-            findMethod(scheduler, "runAtFixedRate", Plugin.class, Consumer.class,
-                long.class, long.class, TimeUnit.class),
-            schedulerName, plugin, toConsumer(task),
+    private static CancellableTask scheduleRepeating(Plugin plugin, SchedulerHandle handle, String schedulerName,
+                                                     long delayTicks, long periodTicks, Runnable task) {
+        return schedule(plugin, handle, handle.runAtFixedRate, schedulerName, plugin, toConsumer(task),
             delayTicks * MILLIS_PER_TICK, periodTicks * MILLIS_PER_TICK, TimeUnit.MILLISECONDS);
+    }
+
+    /** Resolves a Folia scheduler and its method handles once, then reuses them for every task. */
+    private static final class SchedulerHandle {
+
+        private final Object scheduler;
+        private final Method runOnce;
+        private final Method runDelayed;
+        private final Method runAtFixedRate;
+
+        SchedulerHandle(Object scheduler, boolean global) {
+            this.scheduler = scheduler;
+            this.runOnce = findMethod(scheduler, global ? "run" : "runNow", Plugin.class, Consumer.class);
+            this.runDelayed = global
+                ? findMethod(scheduler, "runDelayed", Plugin.class, Consumer.class, long.class) : null;
+            this.runAtFixedRate = findMethod(scheduler, "runAtFixedRate", Plugin.class, Consumer.class,
+                long.class, long.class, TimeUnit.class);
+        }
     }
 
     /** Resolves a Folia scheduler from Bukkit on first use and caches the result. */
     private static final class LazyScheduler {
 
         private final String getterName;
-        private volatile Object value;
+        private final boolean global;
+        private volatile SchedulerHandle handle;
         private volatile boolean resolved;
 
-        private LazyScheduler(String getterName) {
+        LazyScheduler(String getterName, boolean global) {
             this.getterName = getterName;
+            this.global = global;
         }
 
-        Object get() {
+        SchedulerHandle get() {
             if (!resolved) {
                 synchronized (this) {
                     if (!resolved) {
                         Method getter = findMethod(Bukkit.class, getterName);
-                        value = getter == null ? null : invoke(getter, null);
+                        Object scheduler = getter == null ? null : invoke(getter, null);
+                        handle = new SchedulerHandle(scheduler, global);
                         resolved = true;
                     }
                 }
             }
-            return value;
+            return handle;
         }
     }
 
@@ -134,20 +143,19 @@ final class FoliaSchedulerProvider implements SchedulerProvider {
     }
 
     /** Invokes a resolved scheduler method, or warns and returns a no-op handle when unavailable. */
-    private static CancellableTask schedule(Plugin plugin, Object scheduler, Method method,
+    private static CancellableTask schedule(Plugin plugin, SchedulerHandle handle, Method method,
                                             String schedulerName, Object... arguments) {
         if (method == null) {
             plugin.getLogger().warning("Folia " + schedulerName + " is unavailable; skipping scheduled task");
             return NO_OP_TASK;
         }
-        Object scheduledTask;
         try {
-            scheduledTask = method.invoke(scheduler, arguments);
+            Object scheduledTask = method.invoke(handle.scheduler, arguments);
+            Method cancel = findMethod(scheduledTask, "cancel");
+            return cancel == null ? NO_OP_TASK : () -> invoke(cancel, scheduledTask);
         } catch (Exception e) {
             plugin.getLogger().warning("Folia " + schedulerName + " rejected a task: " + e);
             return NO_OP_TASK;
         }
-        Method cancel = findMethod(scheduledTask, "cancel");
-        return cancel == null ? NO_OP_TASK : () -> invoke(cancel, scheduledTask);
     }
 }

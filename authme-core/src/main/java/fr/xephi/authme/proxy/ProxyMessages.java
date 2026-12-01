@@ -22,7 +22,7 @@ public final class ProxyMessages {
         output.writeUTF(playerName);
         output.writeLong(timestamp);
         output.writeUTF(verifiedPremiumUuid == null ? "" : verifiedPremiumUuid.toString());
-        output.writeUTF(hmac);
+        output.writeUTF(hmac == null ? "" : hmac);
         return output.toByteArray();
     }
 
