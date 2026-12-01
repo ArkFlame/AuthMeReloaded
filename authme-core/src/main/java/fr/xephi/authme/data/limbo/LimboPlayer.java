@@ -34,9 +34,9 @@ public class LimboPlayer {
     private volatile LimboPlayerState state = LimboPlayerState.PASSWORD_REQUIRED;
     private int failedTotpAttempts;
     // The pearl UUIDs are the keys of this map; a separate set would duplicate the same state.
-    private Map<UUID, EnderPearlRestoreData> enderPearls = Collections.emptyMap();
-    private UUID vehicleUuid;
-    private EntityType vehicleType;
+    private volatile Map<UUID, EnderPearlRestoreData> enderPearls = Collections.emptyMap();
+    private volatile UUID vehicleUuid;
+    private volatile EntityType vehicleType;
 
     public LimboPlayer(Location loc, boolean operator, Collection<UserGroup> groups, boolean fly, float walkSpeed,
                        float flySpeed) {
@@ -152,7 +152,7 @@ public class LimboPlayer {
      * Sets the tracked ender pearls for this player.
      */
     public void setEnderPearls(Collection<EnderPearlRestoreData> pearls) {
-        Map<UUID, EnderPearlRestoreData> pearlMap = new HashMap<>();
+        Map<UUID, EnderPearlRestoreData> pearlMap = new HashMap<>(pearls.size());
         for (EnderPearlRestoreData pearl : pearls) {
             if (pearl != null) {
                 pearlMap.put(pearl.getUuid(), pearl);

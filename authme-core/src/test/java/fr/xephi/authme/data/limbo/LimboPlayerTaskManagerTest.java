@@ -240,7 +240,33 @@ class LimboPlayerTaskManagerTest {
         limboPlayerTaskManager.registerMessageTask(player, limboPlayer, LimboMessageType.LOG_IN);
 
         // then
-        verifyNoInteractions(limboPlayer, bukkitService);
+        verifyNoInteractions(bukkitService);
+        verify(limboPlayer).setMessageTask(null, null);
+    }
+
+    @Test
+    void shouldCancelOldTasksWhenDisabledAfterReload() {
+        // given - settings now disable messages and the timeout, but both old tasks are still pending
+        Player player = mock(Player.class);
+        LimboPlayer limboPlayer = new LimboPlayer(null, false, Collections.emptyList(), false, 0.2f, 0.1f);
+        MessageTask oldMessageTask = mock(MessageTask.class);
+        CancellableTask oldMessageHandle = mock(CancellableTask.class);
+        CancellableTask oldTimeoutTask = mock(CancellableTask.class);
+        limboPlayer.setMessageTask(oldMessageTask, oldMessageHandle);
+        limboPlayer.setTimeoutTask(oldTimeoutTask);
+        given(settings.getProperty(RegistrationSettings.MESSAGE_INTERVAL)).willReturn(0);
+        given(settings.getProperty(RestrictionSettings.LOGIN_TIMEOUT)).willReturn(0);
+
+        // when
+        limboPlayerTaskManager.registerMessageTask(player, limboPlayer, LimboMessageType.LOG_IN);
+        limboPlayerTaskManager.registerTimeoutTask(player, limboPlayer, LimboMessageType.LOG_IN);
+
+        // then
+        verify(oldMessageHandle).cancel();
+        verify(oldTimeoutTask).cancel();
+        assertThat(limboPlayer.getMessageTask(), nullValue());
+        assertThat(limboPlayer.getTimeoutTask(), nullValue());
+        verifyNoInteractions(bukkitService);
     }
 
     @Test
@@ -326,7 +352,8 @@ class LimboPlayerTaskManagerTest {
         limboPlayerTaskManager.registerTimeoutTask(player, limboPlayer, type);
 
         // then
-        verifyNoInteractions(limboPlayer, bukkitService);
+        verifyNoInteractions(bukkitService);
+        verify(limboPlayer).setTimeoutTask((CancellableTask) null);
     }
 
     private static Stream<Arguments> zeroTimeoutCases() {

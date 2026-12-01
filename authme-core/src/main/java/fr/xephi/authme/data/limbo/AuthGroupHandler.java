@@ -60,15 +60,26 @@ class AuthGroupHandler implements Reloadable {
             case UNREGISTERED:
             case REGISTERED_UNAUTHENTICATED:
                 boolean isUnregistered = groupType == AuthGroupType.UNREGISTERED;
-                permissionsManager.addGroup(player, isUnregistered ? unregisteredGroup : registeredGroup);
-                permissionsManager.removeGroup(player, isUnregistered ? registeredGroup : unregisteredGroup);
+                UserGroup authGroup = isUnregistered ? unregisteredGroup : registeredGroup;
+                UserGroup otherGroup = isUnregistered ? registeredGroup : unregisteredGroup;
+                // Blank group names are the "feature disabled" default; do not pass them to permission plugins.
+                if (isValidGroup(authGroup)) {
+                    permissionsManager.addGroup(player, authGroup);
+                }
+                if (isValidGroup(otherGroup)) {
+                    permissionsManager.removeGroup(player, otherGroup);
+                }
                 processGroups(player, previousGroups, group -> permissionsManager.removeGroup(player, group), "remove");
                 break;
 
             case LOGGED_IN:
                 processGroups(player, previousGroups, group -> permissionsManager.addGroup(player, group), "restore");
-                permissionsManager.removeGroup(player, unregisteredGroup);
-                permissionsManager.removeGroup(player, registeredGroup);
+                if (isValidGroup(unregisteredGroup)) {
+                    permissionsManager.removeGroup(player, unregisteredGroup);
+                }
+                if (isValidGroup(registeredGroup)) {
+                    permissionsManager.removeGroup(player, registeredGroup);
+                }
                 break;
 
             default:

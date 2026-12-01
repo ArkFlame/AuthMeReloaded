@@ -56,17 +56,20 @@ class LimboPlayerTaskManager {
      */
     void registerMessageTask(Player player, LimboPlayer limbo, LimboMessageType messageType) {
         int interval = settings.getProperty(RegistrationSettings.MESSAGE_INTERVAL);
-        MessageResult result = getMessageKey(player.getName(), messageType);
-        if (interval > 0) {
-            String[] joinMessage = messages.retrieveSingle(player, result.messageKey, result.args).split("\n");
-            MessageTask messageTask = new MessageTask(player, joinMessage);
-            CancellableTask taskHandle = messageType == LimboMessageType.REGISTER
-                ? scheduleRegistrationMessageTask(player, messageTask, interval)
-                : bukkitService.runTaskTimer(player, messageTask,
-                    toTicks(settings.getProperty(RegistrationSettings.LOGIN_MESSAGE_DELAY)),
-                    interval * (long) TICKS_PER_SECOND);
-            limbo.setMessageTask(messageTask, taskHandle);
+        if (interval <= 0) {
+            // A reload may disable messages while an old task is still pending: never leave it running.
+            limbo.setMessageTask(null, null);
+            return;
         }
+        MessageResult result = getMessageKey(player.getName(), messageType);
+        String[] joinMessage = messages.retrieveSingle(player, result.messageKey, result.args).split("\n");
+        MessageTask messageTask = new MessageTask(player, joinMessage);
+        CancellableTask taskHandle = messageType == LimboMessageType.REGISTER
+            ? scheduleRegistrationMessageTask(player, messageTask, interval)
+            : bukkitService.runTaskTimer(player, messageTask,
+                toTicks(settings.getProperty(RegistrationSettings.LOGIN_MESSAGE_DELAY)),
+                interval * (long) TICKS_PER_SECOND);
+        limbo.setMessageTask(messageTask, taskHandle);
     }
 
     private static long toTicks(int configuredSeconds) {
@@ -90,11 +93,14 @@ class LimboPlayerTaskManager {
     void registerTimeoutTask(Player player, LimboPlayer limbo, LimboMessageType messageType) {
         final int timeout = settings.getProperty(messageType == LimboMessageType.REGISTER
             ? RestrictionSettings.REGISTER_TIMEOUT : RestrictionSettings.LOGIN_TIMEOUT) * TICKS_PER_SECOND;
-        if (timeout > 0) {
-            String message = messages.retrieveSingle(player, MessageKey.LOGIN_TIMEOUT_ERROR);
-            CancellableTask task = bukkitService.runTaskLater(player, new TimeoutTask(player, message, playerCache), timeout);
-            limbo.setTimeoutTask(task);
+        if (timeout <= 0) {
+            // Cancels a timeout left over from the previous auth state (e.g. register timeout after registration).
+            limbo.setTimeoutTask((CancellableTask) null);
+            return;
         }
+        String message = messages.retrieveSingle(player, MessageKey.LOGIN_TIMEOUT_ERROR);
+        CancellableTask task = bukkitService.runTaskLater(player, new TimeoutTask(player, message, playerCache), timeout);
+        limbo.setTimeoutTask(task);
     }
 
     /**
