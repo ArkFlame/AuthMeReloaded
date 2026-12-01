@@ -25,4 +25,13 @@ class InternetProtocolUtilsTest {
     void shouldRejectNonLoopbackAddresses() {
         assertThat(InternetProtocolUtils.isLoopbackAddress("192.168.1.1"), equalTo(false));
     }
+
+    @Test
+    void shouldRejectMissingAddresses() {
+        // InetAddress.getByName(null) and getByName("") resolve to loopback, but a
+        // player with no address must not be exempted from the per-IP account limit.
+        assertThat(InternetProtocolUtils.isLoopbackAddress(null), equalTo(false));
+        assertThat(InternetProtocolUtils.isLoopbackAddress(""), equalTo(false));
+        assertThat(InternetProtocolUtils.isLoopbackAddress("  "), equalTo(false));
+    }
 }

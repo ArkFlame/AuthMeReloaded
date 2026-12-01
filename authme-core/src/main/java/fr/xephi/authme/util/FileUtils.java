@@ -40,7 +40,7 @@ public final class FileUtils {
      * @return False if the file does not exist and could not be copied, true otherwise
      */
     public static boolean copyFileFromResource(File destinationFile, String resourcePath) {
-        if (destinationFile.exists()) {
+        if (destinationFile.isFile()) {
             return true;
         }
         if (!createDirectory(destinationFile.getParentFile())) {
