@@ -1,20 +1,5 @@
 package fr.xephi.authme.listener;
 
-import fr.xephi.authme.data.QuickCommandsProtectionManager;
-import fr.xephi.authme.data.auth.PlayerCache;
-import fr.xephi.authme.data.limbo.LimboService;
-import fr.xephi.authme.datasource.DataSource;
-import fr.xephi.authme.message.Messages;
-import fr.xephi.authme.permission.PermissionsManager;
-import fr.xephi.authme.platform.ChatAdapter;
-import fr.xephi.authme.platform.TeleportAdapter;
-import fr.xephi.authme.process.Management;
-import fr.xephi.authme.service.BukkitService;
-import fr.xephi.authme.service.JoinMessageService;
-import fr.xephi.authme.service.TeleportationService;
-import fr.xephi.authme.service.ValidationService;
-import fr.xephi.authme.settings.Settings;
-import fr.xephi.authme.settings.SpawnLoader;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -23,8 +8,6 @@ import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
@@ -42,45 +25,7 @@ import static org.mockito.Mockito.verify;
  * Tests for the duplicate-login kick handling (#3114) and the movement radius clamp (#3081).
  */
 @ExtendWith(MockitoExtension.class)
-class PlayerListenerIssue3114And3081Test {
-
-    @InjectMocks
-    private PlayerListener listener;
-
-    @Mock
-    private Settings settings;
-    @Mock
-    private Messages messages;
-    @Mock
-    private DataSource dataSource;
-    @Mock
-    private Management management;
-    @Mock
-    private BukkitService bukkitService;
-    @Mock
-    private SpawnLoader spawnLoader;
-    @Mock
-    private OnJoinVerifier onJoinVerifier;
-    @Mock
-    private ListenerService listenerService;
-    @Mock
-    private TeleportationService teleportationService;
-    @Mock
-    private ValidationService validationService;
-    @Mock
-    private JoinMessageService joinMessageService;
-    @Mock
-    private QuickCommandsProtectionManager quickCommandsProtectionManager;
-    @Mock
-    private PermissionsManager permissionsManager;
-    @Mock
-    private LimboService limboService;
-    @Mock
-    private ChatAdapter chatAdapter;
-    @Mock
-    private TeleportAdapter teleportAdapter;
-    @Mock
-    private PlayerCache playerCache;
+class PlayerListenerIssue3114And3081Test extends PlayerListenerMocks {
 
     /**
      * #3114: a localized (or Folia) duplicate-login reason must still cancel the kick

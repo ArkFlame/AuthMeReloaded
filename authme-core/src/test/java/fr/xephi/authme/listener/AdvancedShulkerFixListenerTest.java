@@ -17,10 +17,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.withSettings;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static fr.xephi.authme.listener.TestPlayerUtils.mockInline;
 
 /**
  * Test for {@link AdvancedShulkerFixListener}.
@@ -64,12 +63,12 @@ class AdvancedShulkerFixListenerTest {
     }
 
     private static BlockDispenseEvent eventAtHeight(int y) {
-        World world = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
+        World world = mockInline(World.class);
         lenient().when(world.getMaxHeight()).thenReturn(256);
-        Block block = mock(Block.class, withSettings().mockMaker(MockMakers.INLINE));
+        Block block = mockInline(Block.class);
         lenient().when(block.getY()).thenReturn(y);
         lenient().when(block.getWorld()).thenReturn(world);
-        BlockDispenseEvent event = mock(BlockDispenseEvent.class, withSettings().mockMaker(MockMakers.INLINE));
+        BlockDispenseEvent event = mockInline(BlockDispenseEvent.class);
         lenient().when(event.getBlock()).thenReturn(block);
         return event;
     }

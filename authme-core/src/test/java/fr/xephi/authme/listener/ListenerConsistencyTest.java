@@ -39,7 +39,7 @@ final class ListenerConsistencyTest {
 
     @Test
     void shouldSetIgnoreCancelledToTrue() {
-        classes.forEach(ListenerConsistencyTest::checkEventHandlerAttributes);
+        classes.forEach(ListenerConsistencyTest::checkIgnoreCancelled);
     }
 
     @Test
@@ -50,7 +50,7 @@ final class ListenerConsistencyTest {
     // #367: Event listeners with EventPriority.MONITOR should not change events
     @Test
     void shouldNotHaveMonitorLevelEventHandlers() {
-        classes.forEach(ListenerConsistencyTest::checkEventHandlerAttributes);
+        classes.forEach(ListenerConsistencyTest::checkNoMonitorPriority);
     }
 
     @Test
@@ -66,19 +66,28 @@ final class ListenerConsistencyTest {
         }
     }
 
-    private static void checkEventHandlerAttributes(Class<?> listenerClass) {
-        final String clazz = listenerClass.getSimpleName();
+    private static void checkIgnoreCancelled(Class<?> listenerClass) {
         for (Method method : listenerClass.getDeclaredMethods()) {
-            if (isTestableMethod(method) && method.isAnnotationPresent(EventHandler.class)) {
-                EventHandler annotation = method.getAnnotation(EventHandler.class);
-                assertThat("Method " + clazz + "#" + method.getName() + " does not use EventPriority.MONITOR",
-                    annotation.priority(), not(equalTo(EventPriority.MONITOR)));
-                if (method.getParameterTypes()[0].isAssignableFrom(Cancellable.class)) {
-                    assertThat("Method " + clazz + "#" + method.getName() + " should have ignoreCancelled = true",
-                        annotation.ignoreCancelled(), equalTo(true));
-                }
+            if (isEventHandler(method) && method.getParameterTypes()[0].isAssignableFrom(Cancellable.class)) {
+                assertThat("Method " + listenerClass.getSimpleName() + "#" + method.getName()
+                    + " should have ignoreCancelled = true", method.getAnnotation(EventHandler.class).ignoreCancelled(),
+                    equalTo(true));
             }
         }
+    }
+
+    private static void checkNoMonitorPriority(Class<?> listenerClass) {
+        for (Method method : listenerClass.getDeclaredMethods()) {
+            if (isEventHandler(method)) {
+                assertThat("Method " + listenerClass.getSimpleName() + "#" + method.getName()
+                    + " does not use EventPriority.MONITOR", method.getAnnotation(EventHandler.class).priority(),
+                    not(equalTo(EventPriority.MONITOR)));
+            }
+        }
+    }
+
+    private static boolean isEventHandler(Method method) {
+        return isTestableMethod(method) && method.isAnnotationPresent(EventHandler.class);
     }
 
     private static void checkPublicMethodsAreListeners(Class<?> listenerClass) {

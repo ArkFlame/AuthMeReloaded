@@ -1,7 +1,5 @@
 package fr.xephi.authme.listener;
 
-import fr.xephi.authme.service.BukkitService;
-import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
@@ -12,8 +10,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
@@ -30,17 +26,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
  * Tests for the strict unrestricted-inventory matching toggle.
  */
 @ExtendWith(MockitoExtension.class)
-class StrictInventoryWhitelistTest {
-
-    @InjectMocks
-    private PlayerListener listener;
-
-    @Mock
-    private Settings settings;
-    @Mock
-    private ListenerService listenerService;
-    @Mock
-    private BukkitService bukkitService;
+class StrictInventoryWhitelistTest extends PlayerListenerMocks {
 
     @Test
     void shouldBlockSimilarTitleWhenStrictCheckIsEnabled() {
