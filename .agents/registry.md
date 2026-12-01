@@ -129,8 +129,8 @@ no report; `planned` = never opened; `n/a` = opened but produced no commit.
 | WS-116 | limbo/verification races | ws/116-limbo-verification | ed428aa3d | verified | Branch `f43ae3ab1` merged: stale limbo writes and in-flight verification codes cannot survive reload/unverify. |
 | WS-117 | backup feedback thread | ws/117-backup-feedback | 9ea288cb2 | verified | Branch `496521264` merged: backup feedback runs on the main thread, not the backup executor. |
 | WS-118 | logger shutdown ordering | ws/118-logger-disable | 5d4ddf8cd | verified | Branch `ae3a72d51` merged: logger stays alive until core disable so the final disabled line is logged. |
-| WS-119 | docs: final registry, sessions, integration, remaster guide | ws/119-final-docs | n/a | reported | This docs refresh; its own commit hash is recorded by the follow-up docs commit (see note). |
+| WS-119 | docs: final registry, sessions, integration, remaster guide | ws/119-final-docs | 554713d079 | reported | This docs-only branch commit; final reactor evidence is for `master` `5d4ddf8cd`. |
 
-WS-119's hash is filled in a second docs commit because a commit cannot contain its own hash.
+WS-119's hash points at the first docs commit; a commit cannot contain its own hash.
 Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
 [sessions.md](sessions.md).
