@@ -1,5 +1,7 @@
 package fr.xephi.authme.task;
 
+import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CancellableTask;
 import org.bukkit.entity.Entity;
@@ -17,6 +19,7 @@ import java.util.function.LongSupplier;
  */
 public final class PeriodicTaskRegistry implements AutoCloseable {
 
+    private final ConsoleLogger logger = ConsoleLoggerFactory.get(PeriodicTaskRegistry.class);
     private final BukkitService bukkitService;
     private final Map<String, Registration> registrations = new LinkedHashMap<>();
     private boolean closed;
@@ -88,8 +91,13 @@ public final class PeriodicTaskRegistry implements AutoCloseable {
             return;
         }
         closed = true;
-        for (Registration registration : registrations.values()) {
-            registration.handle.cancel();
+        // One failing handle must not leave the remaining schedules running on shutdown.
+        for (Map.Entry<String, Registration> entry : registrations.entrySet()) {
+            try {
+                entry.getValue().handle.cancel();
+            } catch (RuntimeException e) {
+                logger.logException("Could not cancel periodic task '" + entry.getKey() + "':", e);
+            }
         }
         registrations.clear();
     }
