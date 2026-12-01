@@ -16,6 +16,9 @@ final class ViaVersionSupport {
     private static final String VIA_CLASS = "com.viaversion.viaversion.api.Via";
 
     private static volatile Accessor accessor;
+    // Plugin presence is stable once seen; cache it so the plugin lookup is not repeated per connection.
+    // Absence is deliberately not cached: ViaVersion may still be starting when AuthMe begins probing.
+    private static volatile boolean viaVersionPresent;
 
     private ViaVersionSupport() {
     }
@@ -23,8 +26,12 @@ final class ViaVersionSupport {
     /** Returns the client's protocol version, or {@code -1} when it cannot be determined. */
     static int getProtocolVersion(UUID playerId) {
         try {
-            if (Bukkit.getPluginManager().getPlugin(VIA_PLUGIN_NAME) == null) {
-                return -1;
+            if (!viaVersionPresent) {
+                if (Bukkit.getPluginManager().getPlugin(VIA_PLUGIN_NAME) == null) {
+                    return -1;
+                }
+                // Benign race: concurrent probes may both see false and set true; both saw the plugin.
+                viaVersionPresent = true;
             }
             Accessor current = accessor;
             if (current == null) {

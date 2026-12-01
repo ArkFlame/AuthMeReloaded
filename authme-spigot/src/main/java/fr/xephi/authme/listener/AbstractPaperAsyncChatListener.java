@@ -7,12 +7,14 @@ import fr.xephi.authme.permission.PlayerStatePermission;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.audience.Audience;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 
 import javax.inject.Inject;
+import java.util.function.Predicate;
 
 /**
  * Shared async chat listener logic for Paper-derived platforms. All chat handling lives here so that
@@ -35,6 +37,10 @@ public abstract class AbstractPaperAsyncChatListener implements Listener {
     @Inject
     private PermissionsManager permissionsManager;
 
+    // Held as a field so the hot chat path does not allocate a capturing predicate for every event.
+    private final Predicate<Audience> unauthenticatedViewer =
+        viewer -> viewer instanceof Player p && listenerService.shouldCancelEvent(p);
+
     @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
     public void onPlayerChat(AsyncChatEvent event) {
         if (settings.getProperty(RestrictionSettings.ALLOW_CHAT)) {
@@ -50,8 +56,7 @@ public abstract class AbstractPaperAsyncChatListener implements Listener {
         }
 
         if (settings.getProperty(RestrictionSettings.HIDE_CHAT)) {
-            event.viewers().removeIf(
-                viewer -> viewer instanceof Player p && listenerService.shouldCancelEvent(p));
+            event.viewers().removeIf(unauthenticatedViewer);
             if (event.viewers().isEmpty()) {
                 event.setCancelled(true);
             }

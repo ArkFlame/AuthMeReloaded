@@ -109,7 +109,7 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
      */
     @Override
     public void onPluginMessageReceived(String channel, PlayerConnection connection, byte[] message) {
-        if (!enabled || !AUTHME_CHANNEL.equals(channel)
+        if (!enabled || !AUTHME_CHANNEL.equals(channel) || message == null || message.length == 0
             || !(connection instanceof PlayerConfigurationConnection)) {
             return;
         }

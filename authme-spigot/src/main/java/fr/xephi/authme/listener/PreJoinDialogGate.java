@@ -5,6 +5,7 @@ import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.service.PendingPremiumCache;
+import com.destroystokyo.paper.profile.PlayerProfile;
 import fr.xephi.authme.service.SessionService;
 import io.papermc.paper.connection.PlayerConfigurationConnection;
 
@@ -30,6 +31,11 @@ final class PreJoinDialogGate {
             return true;
         }
 
+        // A client that cannot render dialogs is skipped before any DB-backed check.
+        if (connection == null || !isClientDialogCapable(connection)) {
+            return true;
+        }
+
         if (hasValidProxySession(normalizedName, proxySessionManager, dataSource, pendingPremiumCache)) {
             return true;
         }
@@ -37,11 +43,7 @@ final class PreJoinDialogGate {
         InetSocketAddress clientAddress = connection.getClientAddress();
         String ipAddress = clientAddress == null || clientAddress.getAddress() == null
             ? null : clientAddress.getAddress().getHostAddress();
-        if (sessionService.hasValidSession(normalizedName, ipAddress)) {
-            return true;
-        }
-
-        return !isClientDialogCapable(connection.getProfile().getId());
+        return sessionService.hasValidSession(normalizedName, ipAddress);
     }
 
     /** True when a queued proxy login exists and either needs no verification or was verified for this name. */
@@ -70,7 +72,13 @@ final class PreJoinDialogGate {
         return verifiedUuid.equals(expectedUuid);
     }
 
-    private static boolean isClientDialogCapable(UUID playerId) {
+    private static boolean isClientDialogCapable(PlayerConfigurationConnection connection) {
+        PlayerProfile profile = connection.getProfile();
+        UUID playerId = profile == null ? null : profile.getId();
+        // An unknown protocol stays capable: the player must still be offered the normal dialog.
+        if (playerId == null) {
+            return true;
+        }
         int protocol = ViaVersionSupport.getProtocolVersion(playerId);
         return protocol < 0 || protocol >= DIALOG_MIN_PROTOCOL;
     }
