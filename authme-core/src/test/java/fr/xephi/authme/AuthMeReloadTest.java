@@ -2,6 +2,7 @@ package fr.xephi.authme;
 
 import ch.jalu.injector.Injector;
 import fr.xephi.authme.command.CommandHandler;
+import fr.xephi.authme.data.limbo.persistence.LimboPersistence;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.initialization.OnShutdownPlayerSaver;
 import fr.xephi.authme.initialization.Reloadable;
@@ -9,8 +10,10 @@ import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.listener.BlockListener;
 import fr.xephi.authme.listener.EntityListener;
 import fr.xephi.authme.listener.PlayerListener;
+import fr.xephi.authme.listener.SpawnLocationTracker;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.EventRegistrationAdapter;
+import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.service.BackupService;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CancellableTask;
@@ -26,11 +29,13 @@ import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPluginLoader;
 import org.bukkit.scheduler.BukkitScheduler;
+import org.bukkit.scheduler.BukkitWorker;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -41,14 +46,19 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -89,17 +99,26 @@ class AuthMeReloadTest {
     void clearLoggerSettings() {
         // Reload changes the static settings used by ConsoleLogger; do not leak a mock into other tests.
         ReflectionTestUtils.setField(ConsoleLoggerFactory.class, null, "settings", null);
+        AuthMe.clearReloadState();
     }
 
     @Test
-    void shouldReleaseResourcesOnlyOnceOnDoubleDisable() {
+    void shouldReleaseResourcesOnlyOnceOnDoubleDisable() throws InterruptedException {
         given(server.getScheduler()).willReturn(scheduler);
         DataSource dataSource = mock(DataSource.class);
         BackupService backup = mock(BackupService.class);
         OnShutdownPlayerSaver saver = mock(OnShutdownPlayerSaver.class);
+        LimboPersistence limbo = mock(LimboPersistence.class);
+        Injector injector = mock(Injector.class);
+        given(injector.getIfAvailable(LimboPersistence.class)).willReturn(limbo);
+        CountDownLatch dataSourceClosed = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            dataSourceClosed.countDown();
+            return null;
+        }).when(dataSource).closeConnection();
         CancellableTask cleanupHandle = mock(CancellableTask.class);
         CancellableTask recallHandle = mock(CancellableTask.class);
-        ReflectionTestUtils.setField(AuthMe.class, authMe, "injector", mock(Injector.class));
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "injector", injector);
         ReflectionTestUtils.setField(AuthMe.class, authMe, "database", dataSource);
         ReflectionTestUtils.setField(AuthMe.class, authMe, "backupService", backup);
         ReflectionTestUtils.setField(AuthMe.class, authMe, "shutdownPlayerSaver", saver);
@@ -108,14 +127,19 @@ class AuthMeReloadTest {
 
         authMe.onDisable();
         authMe.onDisable();
+        assertTrue(dataSourceClosed.await(2, TimeUnit.SECONDS));
 
         verify(cleanupHandle, times(1)).cancel();
         verify(recallHandle, times(1)).cancel();
         verify(saver, times(1)).saveAllPlayers();
         verify(backup, times(1)).doBackup(BackupService.BackupCause.STOP);
         verify(backup, times(1)).shutdown();
+        verify(limbo, times(1)).shutdown();
         verify(dataSource, times(1)).closeConnection();
         verify(scheduler, times(1)).getActiveWorkers();
+        InOrder order = inOrder(limbo, dataSource);
+        order.verify(limbo).shutdown();
+        order.verify(dataSource).closeConnection();
     }
 
     @Test
@@ -133,6 +157,48 @@ class AuthMeReloadTest {
         authMe.onDisable();
 
         verify(handle, times(1)).cancel();
+    }
+
+    @Test
+    void shouldBoundWaitForSlowAsyncWorkersOnDisable() throws InterruptedException {
+        given(server.getScheduler()).willReturn(scheduler);
+        BukkitWorker worker = mock(BukkitWorker.class);
+        given(worker.getOwner()).willReturn(authMe);
+        given(worker.getTaskId()).willReturn(7);
+        given(scheduler.getActiveWorkers()).willReturn(Collections.singletonList(worker));
+        DataSource dataSource = mock(DataSource.class);
+        CountDownLatch dataSourceClosed = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            dataSourceClosed.countDown();
+            return null;
+        }).when(dataSource).closeConnection();
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "database", dataSource);
+        authMe.shutdownDrainWaitMillis = 1L;
+
+        assertTimeoutPreemptively(Duration.ofSeconds(2), authMe::onDisable);
+
+        assertTrue(dataSourceClosed.await(2, TimeUnit.SECONDS));
+        verify(dataSource, times(1)).closeConnection();
+    }
+
+    @Test
+    void shouldClearStaticStateUsedByEnableAndDisable() throws InterruptedException {
+        given(server.getScheduler()).willReturn(scheduler);
+
+        SpawnLocationTracker.markEventCalled();
+        ProcessSharedActions.beginQuit("Bobby");
+        assertTrue(SpawnLocationTracker.isEventCalled());
+        assertTrue(ProcessSharedActions.isQuitting("Bobby"));
+
+        AuthMe.clearReloadState();
+        assertFalse(SpawnLocationTracker.isEventCalled());
+        assertFalse(ProcessSharedActions.isQuitting("Bobby"));
+
+        SpawnLocationTracker.markEventCalled();
+        ProcessSharedActions.beginQuit("Bobby");
+        authMe.onDisable();
+        assertFalse(SpawnLocationTracker.isEventCalled());
+        assertFalse(ProcessSharedActions.isQuitting("Bobby"));
     }
 
     @Test

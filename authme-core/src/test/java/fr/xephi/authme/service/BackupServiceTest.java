@@ -117,13 +117,13 @@ class BackupServiceTest {
     void shouldShutDownExecutorOnShutdown() throws InterruptedException {
         // given
         ExecutorService executor = mock(ExecutorService.class);
-        given(executor.awaitTermination(anyLong(), eq(TimeUnit.MINUTES))).willReturn(true);
+        given(executor.awaitTermination(anyLong(), eq(TimeUnit.SECONDS))).willReturn(true);
         BackupService service = new BackupService(tempFolder, settings, executor);
         // when
         service.shutdown();
         // then
         verify(executor).shutdown();
-        verify(executor).awaitTermination(anyLong(), eq(TimeUnit.MINUTES));
+        verify(executor).awaitTermination(anyLong(), eq(TimeUnit.SECONDS));
         verify(executor, never()).shutdownNow();
     }
 

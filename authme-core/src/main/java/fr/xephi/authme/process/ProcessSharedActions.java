@@ -40,6 +40,11 @@ public final class ProcessSharedActions {
         return QUITTING.containsKey(name.toLowerCase(Locale.ROOT));
     }
 
+    /** Drops markers left behind by a quit interrupted by reload or disable. */
+    public static void clearQuitting() {
+        QUITTING.clear();
+    }
+
     /** Sends the BungeeCord login notification once the player is eligible for plugin messages. */
     public static void sendLoginMessageToProxy(BukkitService bukkitService, BungeeSender bungeeSender, Player player) {
         if (bungeeSender.isEnabled()) {

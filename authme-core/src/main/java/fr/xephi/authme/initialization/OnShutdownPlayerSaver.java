@@ -15,12 +15,18 @@ import fr.xephi.authme.util.PlayerUtils;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Saves all players' data when the plugin shuts down.
  */
 public class OnShutdownPlayerSaver {
+
+    private static final long SAVE_WAIT_SECONDS = 5L;
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(OnShutdownPlayerSaver.class);
 
@@ -40,19 +46,48 @@ public class OnShutdownPlayerSaver {
     private LimboService limboService;
 
     /**
-     * Saves the data of all online players.
+     * Saves the data of all online players. Locations are read on the calling (main) thread but their
+     * JDBC writes are batched into one asynchronous task so a slow database cannot freeze shutdown.
      */
     public void saveAllPlayers() {
+        List<PlayerAuth> quitLocations = new ArrayList<>();
         for (Player player : bukkitService.getOnlinePlayers()) {
             try {
-                savePlayer(player);
+                savePlayer(player, quitLocations);
             } catch (RuntimeException e) {
                 logger.logException("Could not save the data of '" + player.getName() + "' on shutdown:", e);
             }
         }
+        if (quitLocations.isEmpty()) {
+            return;
+        }
+
+        CountDownLatch finished = new CountDownLatch(1);
+        bukkitService.runTaskAsynchronously(() -> {
+            try {
+                for (PlayerAuth auth : quitLocations) {
+                    try {
+                        dataSource.updateQuitLoc(auth);
+                    } catch (RuntimeException e) {
+                        logger.logException("Could not save quit location of '" + auth.getRealName()
+                            + "' on shutdown:", e);
+                    }
+                }
+            } finally {
+                finished.countDown();
+            }
+        });
+        try {
+            if (!finished.await(SAVE_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                logger.warning("Quit locations were not saved before shutdown within "
+                    + SAVE_WAIT_SECONDS + " seconds");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
-    private void savePlayer(Player player) {
+    private void savePlayer(Player player, List<PlayerAuth> quitLocations) {
         String playerName = player.getName();
         String name = playerName.toLowerCase(Locale.ROOT);
         if (PlayerUtils.isNpc(player) || validationService.isUnrestricted(name)) {
@@ -64,7 +99,7 @@ public class OnShutdownPlayerSaver {
             } else {
                 limboService.restorePendingOperator(player);
                 if (settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)) {
-                    dataSource.updateQuitLoc(PlayerAuth.builder()
+                    quitLocations.add(PlayerAuth.builder()
                         .name(name)
                         .realName(playerName)
                         .location(spawnLoader.getPlayerLocationOrSpawn(player)).build());

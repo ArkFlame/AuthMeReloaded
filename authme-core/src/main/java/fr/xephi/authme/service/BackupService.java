@@ -35,7 +35,7 @@ public class BackupService {
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(BackupService.class);
 
-    private static final long BACKUP_TIMEOUT_MINUTES = 5;
+    private static final long BACKUP_TIMEOUT_SECONDS = 10;
 
     private final File dataFolder;
     private final File backupFolder;
@@ -129,9 +129,9 @@ public class BackupService {
     public void shutdown() {
         executor.shutdown();
         try {
-            if (!executor.awaitTermination(BACKUP_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+            if (!executor.awaitTermination(BACKUP_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 executor.shutdownNow();
-                logger.warning("Backup did not finish within " + BACKUP_TIMEOUT_MINUTES + " minutes");
+                logger.warning("Backup did not finish within " + BACKUP_TIMEOUT_SECONDS + " seconds");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -178,10 +178,10 @@ public class BackupService {
             }
             Process runtimeProcess = processBuilder.start();
             runtimeProcess.getOutputStream().close();
-            if (!runtimeProcess.waitFor(BACKUP_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+            if (!runtimeProcess.waitFor(BACKUP_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 runtimeProcess.destroyForcibly();
                 runtimeProcess.waitFor();
-                logger.warning("The backup timed out after " + BACKUP_TIMEOUT_MINUTES + " minutes");
+                logger.warning("The backup timed out after " + BACKUP_TIMEOUT_SECONDS + " seconds");
                 return false;
             }
             if (runtimeProcess.exitValue() == 0) {
