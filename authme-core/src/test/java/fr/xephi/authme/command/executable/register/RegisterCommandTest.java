@@ -127,9 +127,10 @@ public class RegisterCommandTest {
         command.executeCommand(player, Collections.emptyList());
 
         // then
+        TwoFactorRegisterParams expectedParams = TwoFactorRegisterParams.of(player);
         verify(registrationCaptchaManager).isCaptchaRequired("test2");
         verify(management).performRegister(eq(RegistrationMethod.TWO_FACTOR_REGISTRATION),
-            argThat(hasEqualValuesOnAllFields(TwoFactorRegisterParams.of(player))));
+            argThat(hasEqualValuesOnAllFields(expectedParams)));
         verifyNoInteractions(emailService);
     }
 
@@ -203,11 +204,12 @@ public class RegisterCommandTest {
         command.executeCommand(player, Arrays.asList(playerMail, playerMail));
 
         // then
+        EmailRegisterParams expectedParams = EmailRegisterParams.of(player, playerMail);
         verify(registrationCaptchaManager).isCaptchaRequired("brett");
         verify(validationService).validateEmail(playerMail);
         verify(emailService).hasAllInformation();
         verify(management).performRegister(eq(RegistrationMethod.EMAIL_REGISTRATION),
-            argThat(hasEqualValuesOnAllFields(EmailRegisterParams.of(player, playerMail))));
+            argThat(hasEqualValuesOnAllFields(expectedParams)));
     }
 
     static Stream<Arguments> emailVerificationUnregisterCases() {
@@ -315,9 +317,10 @@ public class RegisterCommandTest {
         command.executeCommand(player, Collections.singletonList("myPass"));
 
         // then
+        PasswordRegisterParams expectedParams = PasswordRegisterParams.of(player, "myPass", null);
         verify(registrationCaptchaManager).isCaptchaRequired(name);
         verify(management).performRegister(eq(RegistrationMethod.PASSWORD_REGISTRATION),
-            argThat(hasEqualValuesOnAllFields(PasswordRegisterParams.of(player, "myPass", null))));
+            argThat(hasEqualValuesOnAllFields(expectedParams)));
     }
 
     static Stream<Arguments> passwordWithEmailCases() {
@@ -342,8 +345,9 @@ public class RegisterCommandTest {
         // then
         verify(validationService).validateEmail(email);
         if (validEmail) {
+            PasswordRegisterParams expectedParams = PasswordRegisterParams.of(player, "myPass", email);
             verify(management).performRegister(eq(RegistrationMethod.PASSWORD_REGISTRATION),
-                argThat(hasEqualValuesOnAllFields(PasswordRegisterParams.of(player, "myPass", email))));
+                argThat(hasEqualValuesOnAllFields(expectedParams)));
         } else {
             verify(registrationCaptchaManager).isCaptchaRequired("Waaa");
             verify(commonService).send(player, failureMessage);
