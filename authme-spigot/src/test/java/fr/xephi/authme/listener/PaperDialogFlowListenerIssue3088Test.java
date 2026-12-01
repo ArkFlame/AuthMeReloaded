@@ -28,7 +28,6 @@ import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.SESSION_ID;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.connectionSessions;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.mockConnection;
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.pendingResponses;
-import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.setField;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
@@ -46,20 +45,15 @@ public class PaperDialogFlowListenerIssue3088Test {
 
     @Test
     public void shouldRejectRegisterDialogSubmissionWhileCaptchaIsRequired() throws Exception {
-        PaperDialogFlowListener listener = new PaperDialogFlowListener();
-        CommonService commonService = mock(CommonService.class, withSettings().mockMaker(MockMakers.INLINE));
-        Messages messages = mock(Messages.class, withSettings().mockMaker(MockMakers.INLINE));
-        ValidationService validationService = mock(ValidationService.class, withSettings().mockMaker(MockMakers.INLINE));
-        DialogWindowService dialogWindowService = mock(DialogWindowService.class, withSettings().mockMaker(MockMakers.INLINE));
-        PreJoinDialogService preJoinDialogService = mock(PreJoinDialogService.class, withSettings().mockMaker(MockMakers.INLINE));
-        RegistrationCaptchaManager captchaManager = mock(RegistrationCaptchaManager.class, withSettings().mockMaker(MockMakers.INLINE));
+        PaperDialogFlowFixture fixture = PaperDialogFlowFixture.create().withRegister();
+        PaperDialogFlowListener listener = fixture.listener;
+        CommonService commonService = fixture.commonService;
+        Messages messages = fixture.messages;
+        ValidationService validationService = fixture.validationService;
+        DialogWindowService dialogWindowService = fixture.dialogWindowService;
+        PreJoinDialogService preJoinDialogService = fixture.preJoinDialogService;
+        RegistrationCaptchaManager captchaManager = fixture.registrationCaptchaManager;
         Audience audience = mock(Audience.class, withSettings().mockMaker(MockMakers.INLINE));
-        setField(listener, "commonService", commonService);
-        setField(listener, "messages", messages);
-        setField(listener, "validationService", validationService);
-        setField(listener, "dialogWindowService", dialogWindowService);
-        setField(listener, "preJoinDialogService", preJoinDialogService);
-        setField(listener, "registrationCaptchaManager", captchaManager);
 
         given(commonService.getProperty(RegistrationSettings.REGISTRATION_TYPE))
             .willReturn(RegistrationType.PASSWORD);
