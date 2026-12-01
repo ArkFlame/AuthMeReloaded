@@ -8,8 +8,15 @@ import fr.xephi.authme.util.UuidUtils;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * Utilities for SQL data sources.
@@ -17,6 +24,11 @@ import java.util.UUID;
 public final class SqlDataSourceUtils {
 
     private static final ConsoleLogger logger = ConsoleLoggerFactory.get(SqlDataSourceUtils.class);
+
+    /** Column positions are fixed for the lifetime of a result set, so read its metadata only once. */
+    private static final Map<ResultSet, ColumnIndexes> INDEXES =
+        Collections.synchronizedMap(new WeakHashMap<>());
+    private static final AuthColumn[] ALL_COLUMNS = AuthColumn.values();
 
     private SqlDataSourceUtils() {
     }
@@ -99,33 +111,193 @@ public final class SqlDataSourceUtils {
      */
     public static PlayerAuth buildAuthFromResultSet(ResultSet row, Columns col, boolean includeGroup)
         throws SQLException {
-        String salt = col.SALT.isEmpty() ? null : row.getString(col.SALT);
-        int group = includeGroup && !col.GROUP.isEmpty() ? row.getInt(col.GROUP) : -1;
-        UUID uuid = col.PLAYER_UUID.isEmpty()
-            ? null : UuidUtils.parseUuidSafely(row.getString(col.PLAYER_UUID));
-        UUID premiumUuid = col.PREMIUM_UUID.isEmpty()
-            ? null : UuidUtils.parseUuidSafely(row.getString(col.PREMIUM_UUID));
+        ColumnIndexes indexes = INDEXES.get(row);
+        if (indexes == null) {
+            indexes = ColumnIndexes.resolve(row, col);
+            INDEXES.put(row, indexes);
+        }
+        return buildAuthFromResultSet(row, col, indexes, includeGroup);
+    }
+
+    private static PlayerAuth buildAuthFromResultSet(ResultSet row, Columns col, ColumnIndexes indexes,
+                                                     boolean includeGroup) throws SQLException {
+        String salt = indexes.getString(row, AuthColumn.SALT);
+        int group = -1;
+        if (includeGroup && !col.GROUP.isEmpty()) {
+            group = indexes.getInt(row, AuthColumn.GROUP, -1);
+        }
+        String uuidValue = indexes.getString(row, AuthColumn.PLAYER_UUID);
+        UUID uuid = uuidValue == null ? null : UuidUtils.parseUuidSafely(uuidValue);
+        String premiumUuidValue = indexes.getString(row, AuthColumn.PREMIUM_UUID);
+        UUID premiumUuid = premiumUuidValue == null ? null : UuidUtils.parseUuidSafely(premiumUuidValue);
 
         return PlayerAuth.builder()
-            .name(row.getString(col.NAME))
-            .realName(row.getString(col.REAL_NAME))
-            .password(row.getString(col.PASSWORD), salt)
-            .totpKey(row.getString(col.TOTP_KEY))
-            .lastLogin(getNullableLong(row, col.LAST_LOGIN))
-            .lastIp(row.getString(col.LAST_IP))
-            .email(row.getString(col.EMAIL))
-            .registrationDate(row.getLong(col.REGISTRATION_DATE))
-            .registrationIp(row.getString(col.REGISTRATION_IP))
+            .name(indexes.getString(row, AuthColumn.NAME))
+            .realName(indexes.getString(row, AuthColumn.REAL_NAME))
+            .password(indexes.getString(row, AuthColumn.PASSWORD), salt)
+            .totpKey(indexes.getString(row, AuthColumn.TOTP_KEY))
+            .lastLogin(indexes.getNullableLong(row, AuthColumn.LAST_LOGIN))
+            .lastIp(indexes.getString(row, AuthColumn.LAST_IP))
+            .email(indexes.getString(row, AuthColumn.EMAIL))
+            .registrationDate(indexes.getLong(row, AuthColumn.REGISTRATION_DATE))
+            .registrationIp(indexes.getString(row, AuthColumn.REGISTRATION_IP))
             .groupId(group)
-            .locWorld(row.getString(col.LASTLOC_WORLD))
-            .locX(row.getDouble(col.LASTLOC_X))
-            .locY(row.getDouble(col.LASTLOC_Y))
-            .locZ(row.getDouble(col.LASTLOC_Z))
-            .locYaw(row.getFloat(col.LASTLOC_YAW))
-            .locPitch(row.getFloat(col.LASTLOC_PITCH))
+            .locWorld(indexes.getString(row, AuthColumn.LASTLOC_WORLD))
+            .locX(indexes.getDouble(row, AuthColumn.LASTLOC_X))
+            .locY(indexes.getDouble(row, AuthColumn.LASTLOC_Y))
+            .locZ(indexes.getDouble(row, AuthColumn.LASTLOC_Z))
+            .locYaw(indexes.getFloat(row, AuthColumn.LASTLOC_YAW))
+            .locPitch(indexes.getFloat(row, AuthColumn.LASTLOC_PITCH))
             .uuid(uuid)
             .premiumUuid(premiumUuid)
             .build();
+    }
+
+    private enum AuthColumn {
+        NAME, REAL_NAME, PASSWORD, SALT, TOTP_KEY, LAST_IP, LAST_LOGIN, GROUP,
+        LASTLOC_X, LASTLOC_Y, LASTLOC_Z, LASTLOC_WORLD, LASTLOC_YAW, LASTLOC_PITCH,
+        EMAIL, REGISTRATION_DATE, REGISTRATION_IP, PLAYER_UUID, PREMIUM_UUID
+    }
+
+    /**
+     * Resolved column positions of a result set. A positive value is a JDBC index, 0 marks a column that is
+     * absent from this schema (its value falls back to the default), and -1 requests a name lookup for
+     * drivers that do not expose metadata.
+     */
+    static final class ColumnIndexes {
+
+        private final int[] positions;
+        private final String[] names;
+
+        private ColumnIndexes(int[] positions, String[] names) {
+            this.positions = positions;
+            this.names = names;
+        }
+
+        static ColumnIndexes resolve(ResultSet row, Columns col) throws SQLException {
+            String[] names = columnNames(col);
+            ResultSetMetaData metaData;
+            try {
+                metaData = row.getMetaData();
+            } catch (SQLException e) {
+                logger.fine("Could not read result set metadata; using column name lookups");
+                return new ColumnIndexes(filled(names.length, -1), names);
+            }
+            if (metaData == null) {
+                logger.fine("Result set has no metadata; using column name lookups");
+                return new ColumnIndexes(filled(names.length, -1), names);
+            }
+            Map<String, Integer> byLabel = new HashMap<>();
+            try {
+                int count = metaData.getColumnCount();
+                for (int i = 1; i <= count; ++i) {
+                    addLabel(byLabel, metaData.getColumnLabel(i), i);
+                    addLabel(byLabel, metaData.getColumnName(i), i);
+                }
+            } catch (SQLException e) {
+                logger.fine("Could not read column labels; using column name lookups");
+                return new ColumnIndexes(filled(names.length, -1), names);
+            }
+            return fromLabels(names, byLabel);
+        }
+
+        private static ColumnIndexes fromLabels(String[] names, Map<String, Integer> byLabel) {
+            int[] positions = new int[names.length];
+            StringBuilder missing = new StringBuilder();
+            for (int i = 0; i < names.length; ++i) {
+                String name = names[i];
+                if (name.isEmpty()) {
+                    positions[i] = 0;
+                    continue;
+                }
+                Integer index = byLabel.get(name.toLowerCase(Locale.ROOT));
+                positions[i] = index == null ? 0 : index;
+                if (index == null && ALL_COLUMNS[i] != AuthColumn.GROUP) {
+                    if (missing.length() > 0) {
+                        missing.append(", ");
+                    }
+                    missing.append(name);
+                }
+            }
+            if (missing.length() > 0) {
+                logger.fine("Columns absent from result set; using defaults: " + missing);
+            }
+            return new ColumnIndexes(positions, names);
+        }
+
+        private static void addLabel(Map<String, Integer> byLabel, String label, int index) {
+            if (label != null) {
+                byLabel.putIfAbsent(label.toLowerCase(Locale.ROOT), index);
+            }
+        }
+
+        private static int[] filled(int length, int value) {
+            int[] result = new int[length];
+            Arrays.fill(result, value);
+            return result;
+        }
+
+        private static String[] columnNames(Columns col) {
+            return new String[]{
+                col.NAME, col.REAL_NAME, col.PASSWORD, col.SALT, col.TOTP_KEY, col.LAST_IP, col.LAST_LOGIN,
+                col.GROUP, col.LASTLOC_X, col.LASTLOC_Y, col.LASTLOC_Z, col.LASTLOC_WORLD, col.LASTLOC_YAW,
+                col.LASTLOC_PITCH, col.EMAIL, col.REGISTRATION_DATE, col.REGISTRATION_IP, col.PLAYER_UUID,
+                col.PREMIUM_UUID
+            };
+        }
+
+        private int position(AuthColumn column) {
+            return positions[column.ordinal()];
+        }
+
+        String getString(ResultSet row, AuthColumn column) throws SQLException {
+            int index = position(column);
+            if (index == 0) {
+                return null;
+            }
+            return index > 0 ? row.getString(index) : row.getString(names[column.ordinal()]);
+        }
+
+        int getInt(ResultSet row, AuthColumn column, int fallback) throws SQLException {
+            int index = position(column);
+            if (index == 0) {
+                return fallback;
+            }
+            return index > 0 ? row.getInt(index) : row.getInt(names[column.ordinal()]);
+        }
+
+        long getLong(ResultSet row, AuthColumn column) throws SQLException {
+            int index = position(column);
+            if (index == 0) {
+                return 0;
+            }
+            return index > 0 ? row.getLong(index) : row.getLong(names[column.ordinal()]);
+        }
+
+        double getDouble(ResultSet row, AuthColumn column) throws SQLException {
+            int index = position(column);
+            if (index == 0) {
+                return 0;
+            }
+            return index > 0 ? row.getDouble(index) : row.getDouble(names[column.ordinal()]);
+        }
+
+        float getFloat(ResultSet row, AuthColumn column) throws SQLException {
+            int index = position(column);
+            if (index == 0) {
+                return 0;
+            }
+            return index > 0 ? row.getFloat(index) : row.getFloat(names[column.ordinal()]);
+        }
+
+        Long getNullableLong(ResultSet row, AuthColumn column) throws SQLException {
+            int index = position(column);
+            if (index == 0) {
+                return null;
+            }
+            long value = index > 0 ? row.getLong(index) : row.getLong(names[column.ordinal()]);
+            return row.wasNull() ? null : value;
+        }
     }
 
     /**
