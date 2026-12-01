@@ -21,7 +21,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -150,7 +149,6 @@ class TotpAuthenticatorTest {
     @Test
     void shouldAcceptCodeOnlyOnceUnderConcurrentChecks() throws Exception {
         int threadCount = 8;
-        CyclicBarrier ready = new CyclicBarrier(threadCount + 1);
         CountDownLatch authorizeEntered = new CountDownLatch(threadCount);
         CountDownLatch releaseAuthorize = new CountDownLatch(1);
 
@@ -169,7 +167,6 @@ class TotpAuthenticatorTest {
                 results.add(executor.submit(() ->
                     totpAuthenticator.checkCode("pl", SECRET, Integer.toString(CODE))));
             }
-            ready.await();
             // All threads must reach the HMAC before any claim, proving it runs outside any lock.
             assertThat(authorizeEntered.await(5, TimeUnit.SECONDS), equalTo(true));
             releaseAuthorize.countDown();
