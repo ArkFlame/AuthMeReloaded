@@ -60,7 +60,13 @@ public final class ProxyMessages {
             String hmac = input.readUTF();
             requireNonBlank(playerName, "player name");
             requireNonBlank(hmac, "HMAC");
-            UUID verifiedPremiumUuid = uuid.isEmpty() ? null : UUID.fromString(uuid);
+            UUID verifiedPremiumUuid;
+            try {
+                verifiedPremiumUuid = uuid.isEmpty() ? null : UUID.fromString(uuid);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException(
+                    "Malformed perform.login payload: invalid premium UUID '" + uuid + "'", e);
+            }
             return new PerformLogin(playerName, timestamp, verifiedPremiumUuid, hmac);
         } catch (IllegalStateException | IndexOutOfBoundsException e) {
             throw new IllegalArgumentException("Malformed perform.login payload", e);

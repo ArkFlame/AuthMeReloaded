@@ -14,6 +14,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Contract tests for the shared proxy wire format; the payload layout must not drift. */
 class ProxyMessagesTest {
@@ -90,6 +91,20 @@ class ProxyMessagesTest {
     @Test
     void shouldRejectMalformedPayload() {
         assertThrows(IllegalArgumentException.class, () -> ProxyMessages.parsePerformLogin(new byte[0]));
+    }
+
+    @Test
+    void shouldRejectMalformedPremiumUuidWithContext() {
+        ByteArrayDataOutput output = ByteStreams.newDataOutput();
+        output.writeUTF(ProxyMessageType.PERFORM_LOGIN.id());
+        output.writeUTF("Notch");
+        output.writeLong(1234L);
+        output.writeUTF("not-a-uuid");
+        output.writeUTF("abc123");
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+            () -> ProxyMessages.parsePerformLogin(output.toByteArray()));
+        assertTrue(exception.getMessage().contains("invalid premium UUID"));
     }
 
     private static byte[] payloadWithFields(String name, String hmac) {

@@ -4,11 +4,13 @@ import org.junit.jupiter.api.Test;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Focused tests for the shared proxy HMAC signing and constant-time verification. */
@@ -72,6 +74,23 @@ class ProxyMessageSecurityTest {
         String message = name + ":" + TIMESTAMP + ":" + PREMIUM_UUID;
         assertEquals(referenceHmac(SECRET, message),
             ProxyMessageSecurity.computeHmac(SECRET, name, TIMESTAMP, PREMIUM_UUID));
+    }
+
+    @Test
+    void shouldClearThreadLocalMacAfterCompute() throws Exception {
+        Field field = ProxyMessageSecurity.class.getDeclaredField("MAC");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        ThreadLocal<Mac> macLocal = (ThreadLocal<Mac>) field.get(null);
+
+        Mac before = macLocal.get();
+        ProxyMessageSecurity.computeHmac(SECRET, "Notch", TIMESTAMP, PREMIUM_UUID);
+        try {
+            assertNotSame(before, macLocal.get(),
+                "the cached MAC must be removed after computeHmac");
+        } finally {
+            macLocal.remove();
+        }
     }
 
     private static String referenceHmac(String secret, String message) throws Exception {
