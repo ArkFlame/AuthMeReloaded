@@ -1,10 +1,10 @@
 # Workstream registry
 
-Snapshot: `master` = `8e08421e6` (WS-77 audit report merge, 2026-12-01 03:37 -0300). Every hash below
-was checked with `git cat-file -t <hash>`; merged rows use the merge commit on `master` (the later of
-two merges where a branch was merged twice), unmerged rows use the verified branch tip. `n/a` means
-no own commit. The only master commits after the reactor (`5b6ce72a1`, `8e08421e6`) add docs reports,
-so the code evidence is unchanged.
+Snapshot: verified code state `5d4ddf8cd` (WS-118 merge, 2026-12-01 03:13 -0300). Every hash below
+was checked with `git cat-file -t <hash>`; merged rows use the merge commit that first landed the
+change, unmerged rows use the verified branch tip. `n/a` means no own commit. Every commit after the
+reactor is docs-only (`5b6ce72a1`, `8e08421e6`, and later registry corrections), so the code evidence
+is unchanged.
 
 Statuses: `verified` = merged and covered by the authoritative final reactor
 (`integration-final3.log`, FINAL3_EXIT=0, BUILD SUCCESS); `audit` = read-only report merged with the

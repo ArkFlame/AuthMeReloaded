@@ -5,8 +5,8 @@ Verified-hash rule: before merge, the orchestrator confirmed the reported hash w
 `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on the
 worker branch, and merged in dependency order. `verified` now means the workstream is included in the
 authoritative final reactor (`integration-final3.log`, FINAL3_EXIT=0, exit 0); a worker's scoped test
-result alone is evidence for its scope only. Snapshot: `master` `8e08421e6` (WS-77 audit report merge);
-the reactor ran on the unchanged code state `5d4ddf8cd`. Never run two Maven commands against the same
+result alone is evidence for its scope only. Verified code state: `5d4ddf8cd`; all later commits are
+docs-only and do not change the reactor evidence. Never run two Maven commands against the same
 `authme-core/target`.
 
 Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and

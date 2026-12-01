@@ -118,11 +118,12 @@ the full final reactor above. No test was deleted.
 
 ## Final reactor: `integration-final3.log` (authoritative)
 
-- Code state = `5d4ddf8cd` (WS-118 merge, 2026-12-01 03:13 -0300); current `master` = `8e08421e6`
-  (2026-12-01 03:37 -0300). The WS-113 docs refresh and the WS-114..WS-118 fixes landed before the run.
+- Code state = `5d4ddf8cd` (WS-118 merge, 2026-12-01 03:13 -0300). The WS-113 docs refresh and the
+  WS-114..WS-118 fixes landed before the run.
 - The only changes after the reactor are docs reports: WS-119 fast-forward merged at `5b6ce72a1`
   (registry, sessions, integration and remaster docs) and the WS-77 audit report merged at `8e08421e6`
-  (`.agents/reports/ws-77.md` only). No code, tests or poms changed, so `FINAL3_EXIT=0` still applies.
+  (`.agents/reports/ws-77.md` only), plus registry wording corrections. No code, tests or poms
+  changed, so `FINAL3_EXIT=0` still applies.
 - Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
 - Result: `FINAL3_EXIT=0`, exit 0, BUILD SUCCESS, 53.623 s; all eight reactor modules SUCCESS;
   0 failures and 0 errors.

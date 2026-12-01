@@ -156,8 +156,8 @@ A worker writes only its own report under `.agents/reports/`.
 
 ## Final verification
 
-The authoritative full reactor ran at code state `5d4ddf8cd` (after WS-118). Current `master` is
-`8e08421e6`; the two later merges (`5b6ce72a1` WS-119 docs, `8e08421e6` WS-77 audit report) changed
+The authoritative full reactor ran at code state `5d4ddf8cd` (after WS-118). All later commits
+(`5b6ce72a1` WS-119 docs, `8e08421e6` WS-77 audit report, and registry wording corrections) changed
 only documentation, so the code evidence below still applies:
 
 ```
