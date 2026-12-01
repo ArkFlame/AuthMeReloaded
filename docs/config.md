@@ -1,5 +1,5 @@
 <!-- AUTO-GENERATED FILE! Do not edit this directly -->
-<!-- File auto-generated on Mon Nov 02 14:57:12 CLST 2026. See authme-tools/src/test/java/tools/docs/config/config.tpl.md -->
+<!-- File auto-generated on Tue Dec 01 02:57:23 GMT-03:00 2026. See authme-tools/src/test/java/tools/docs/config/config.tpl.md -->
 
 ## AuthMe Configuration
 The first time you run AuthMe it will create a config.yml file in the plugins/AuthMe folder,
@@ -7,10 +7,10 @@ with which you can configure various settings. The following is the initial cont
 the generated config.yml file.
 
 This configuration is generated from the shared `authme-core` module. It applies to the
-two server jars — `-Spigot-1.8.jar` and `-Spigot.jar` — unless a setting
-comment says otherwise.
+current Spigot Legacy, Spigot 1.21, and Paper 1.21 builds unless a setting comment says otherwise.
 
 ```yml
+# DATABASE: connection, pool and column mapping settings.
 DataSource:
     # What type of database do you want to use?
     # Valid values: SQLITE, MARIADB, MYSQL, POSTGRESQL
@@ -34,7 +34,8 @@ DataSource:
     # Authorize client to retrieve RSA server public key.
     # Advanced option, ignore if you don't know what it means.
     mySQLAllowPublicKeyRetrieval: true
-    # MariaDB-only SSL mode. Leave empty to keep the default behavior. Valid values: disable, trust, verify_ca, verify_full
+    # MariaDB-only SSL mode. Leave empty to keep the default behavior.
+    # Valid values: disable, trust, verify_ca, verify_full
     mySQLMariaDbSslMode: ''
     # Username to connect to the MySQL database
     mySQLUsername: authme
@@ -92,67 +93,8 @@ DataSource:
     # The maximum lifetime of a connection in the pool, default = 1800 seconds
     # You should set this at least 30 seconds less than mysql server wait_timeout
     maxLifetime: 1800
-ExternalBoardOptions:
-    # Column for storing players groups
-    mySQLColumnGroup: ''
-    # -1 means disabled. If you want that only activated players
-    # can log into your server, you can set here the group number
-    # of unactivated users, needed for some forum/CMS support
-    nonActivedUserGroup: -1
-    # Other MySQL columns where we need to put the username (case-sensitive)
-    mySQLOtherUsernameColumns: []
-    # How much log2 rounds needed in BCrypt (do not change if you do not know what it does)
-    bCryptLog2Round: 12
-    # phpBB table prefix defined during the phpBB installation process
-    phpbbTablePrefix: phpbb_
-    # phpBB activated group ID; 2 is the default registered group defined by phpBB
-    phpbbActivatedGroupId: 2
-    # IP Board table prefix defined during the IP Board installation process
-    IPBTablePrefix: ipb_
-    # IP Board default group ID; 3 is the default registered group defined by IP Board
-    IPBActivatedGroupId: 3
-    # Xenforo table prefix defined during the Xenforo installation process
-    XFTablePrefix: xf_
-    # XenForo default group ID; 2 is the default registered group defined by Xenforo
-    XFActivatedGroupId: 2
-    # Wordpress prefix defined during WordPress installation
-    wordpressTablePrefix: wp_
 settings:
-    sessions:
-        # Do you want to enable the session feature?
-        # If enabled, when a player authenticates successfully,
-        # his IP and his nickname is saved.
-        # The next time the player joins the server, if his IP
-        # is the same as last time and the timeout hasn't
-        # expired, he will not need to authenticate.
-        enabled: false
-        # After how many minutes should a session expire?
-        # A player's session ends after the timeout or if his IP has changed
-        timeout: 10
-    # Message language, available languages:
-    # https://github.com/AuthMe/AuthMeReloaded/blob/master/docs/translations.md
-    messagesLanguage: en
-    # When enabled, messages are sent to each player in their client language,
-    # falling back to messagesLanguage if their locale is unavailable.
-    # Disable this if you want all players to receive messages in the same language.
-    perPlayerLocale: true
-    # Forces authme to hook into Vault instead of a specific permission handler system.
-    forceVaultHook: false
-    # Log level: INFO, FINE, DEBUG. Use INFO for general messages,
-    # FINE for some additional detailed ones (like password failed),
-    # and DEBUG for debugging
-    logLevel: FINE
-    # Whether to run authentication work (password hashing, database queries) on async threads.
-    # When true (strongly recommended), all CPU-intensive and I/O-bound operations — including
-    # password hashing and database access — are offloaded from the main server thread, keeping
-    # the server responsive during login and registration.
-    # Setting this to false forces all of that work onto the main thread, which will cause
-    # noticeable lag spikes on every login or registration attempt, especially with slow
-    # algorithms (Argon2, BCrypt) or a remote database. Only set this to false if you have
-    # a specific technical reason — it is not recommended under any normal circumstances.
-    useAsyncTasks: true
-    # The name of the server, used in some placeholders.
-    serverName: Your Minecraft Server
+    # SECURITY: restrictions applied before a player logs in.
     restrictions:
         # Can not authenticated players chat?
         # Keep in mind that this feature also blocks all commands not
@@ -253,6 +195,10 @@ settings:
         # characters, which is what we recommend. See also http://asciitable.com
         # You can test your regex with https://regex101.com
         allowedPasswordCharacters: '[!-~]*'
+        # Regex syntax an email address must match to be accepted.
+        # The default '.*' keeps the legacy behaviour: only the email domain
+        # whitelist/blacklist and the basic format checks are applied.
+        allowedEmailCharacters: .*
     GameMode:
         # Force survival gamemode when player joins?
         ForceSurvivalMode: false
@@ -275,6 +221,7 @@ settings:
         UnrestrictedInventories: []
         # Should we check unrestricted inventories strictly? (Original behavior)
         StrictUnrestrictedInventoriesCheck: false
+    # SECURITY: password hashing, captcha, tempban and recovery settings.
     security:
         # Minimum length of password
         minPasswordLength: 5
@@ -311,12 +258,22 @@ settings:
         - '54321'
         - '123456789'
         - help
+    # REGISTRATION: registration flow, messages and dialogs.
     registration:
         # Enable registration on the server?
         enabled: true
         # Send every X seconds a message to a player to
         # remind him that he has to login/register
         messageInterval: 5
+        # Delay in seconds before showing the first registration reminder.
+        # When the delay expires, AuthMe checks whether the player is still unregistered
+        # before sending it.
+        registerMessageDelay: 1
+        # Delay in seconds before showing the first login (and two-factor code) reminder.
+        # 0 (default) shows the prompt immediately on join; older versions waited a fixed 2 seconds.
+        # The reminder then repeats every messageInterval seconds.
+        # A pending reminder is cancelled if the player logs in or leaves first.
+        loginMessageDelay: 0
         # Only registered and logged in players can play.
         # See restrictions for exceptions
         force: true
@@ -330,6 +287,13 @@ settings:
         # EMAIL_OPTIONAL = for password register: 2nd argument can be empty or have email address
         # EMAIL_MANDATORY = for password register: 2nd argument MUST be an email address
         secondArg: CONFIRMATION
+        email:
+            # Should we unregister a player who did not verify their email address?
+            # This only works with email registration and is disabled by default.
+            unregisterOnEmailVerificationFailure: false
+            # How many minutes to wait before unregistering a player who did not
+            # verify their email address? Requires unregisterOnEmailVerificationFailure.
+            unregisterAfterMinutes: 10
         # Do we force kick a player after a successful registration?
         # Do not use with login feature below
         forceKickAfterRegister: false
@@ -403,6 +367,48 @@ settings:
     # Do we need to prevent people to login with another case?
     # If Xephi is registered, then Xephi can login, but not XEPHI/xephi/XePhI
     preventOtherCase: true
+    # SESSIONS: IP-based automatic login sessions.
+    sessions:
+        # Do you want to enable the session feature?
+        # If enabled, when a player authenticates successfully,
+        # his IP and his nickname is saved.
+        # The next time the player joins the server, if his IP
+        # is the same as last time and the timeout hasn't
+        # expired, he will not need to authenticate.
+        enabled: false
+        # After how many minutes should a session expire?
+        # A player's session ends after the timeout or if his IP has changed
+        timeout: 10
+    # Message language, available languages:
+    # https://github.com/AuthMe/AuthMeReloaded/blob/master/docs/translations.md
+    messagesLanguage: en
+    # When enabled, messages are sent to each player in their client language,
+    # falling back to messagesLanguage if their locale is unavailable.
+    # Disable this if you want all players to receive messages in the same language.
+    perPlayerLocale: true
+    miniMessage:
+        # When enabled, messages containing MiniMessage tags (e.g. <red>text</red>)
+        # are converted to legacy color codes. Requires the Adventure library,
+        # which is loaded from plugin.yml libraries; on servers where it is
+        # unavailable the legacy '&' color-code handling is used instead.
+        enabled: false
+    # Forces authme to hook into Vault instead of a specific permission handler system.
+    forceVaultHook: false
+    # Log level: INFO, FINE, DEBUG. Use INFO for general messages,
+    # FINE for some additional detailed ones (like password failed),
+    # and DEBUG for debugging
+    logLevel: FINE
+    # Whether to run authentication work (password hashing, database queries) on async threads.
+    # When true (strongly recommended), all CPU-intensive and I/O-bound operations — including
+    # password hashing and database access — are offloaded from the main server thread, keeping
+    # the server responsive during login and registration.
+    # Setting this to false forces all of that work onto the main thread, which will cause
+    # noticeable lag spikes on every login or registration attempt, especially with slow
+    # algorithms (Argon2, BCrypt) or a remote database. Only set this to false if you have
+    # a specific technical reason — it is not recommended under any normal circumstances.
+    useAsyncTasks: true
+    # The name of the server, used in some placeholders.
+    serverName: Your Minecraft Server
     # Enable premium mode: players with an official Minecraft account
     # can skip password authentication.
     # Verification method is chosen automatically:
@@ -413,165 +419,23 @@ settings:
     # Players must use /premium to opt in.
     enablePremium: false
     premium:
-        # Automatically register players with a verified premium identity who have no account yet.
-        # Requires enablePremium; verification is the same as for premium bypass.
-        # Existing accounts are never touched.
+        # Automatically register players with a verified premium identity
+        # who do not have an account yet.
+        # Requires enablePremium and the same identity verification as premium bypass.
+        # Existing accounts are never modified.
         autoRegister: false
-GroupOptions:
-    # Enables switching a player to defined permission groups before they log in.
-    # See below for a detailed explanation.
-    enablePermissionCheck: false
-    # This is a very important option: if a registered player joins the server
-    # AuthMe will switch him to unLoggedInGroup. This should prevent all major exploits.
-    # You can set up your permission plugin with this special group to have no permissions,
-    # or only permission to chat (or permission to send private messages etc.).
-    # The better way is to set up this group with few permissions, so if a player
-    # tries to exploit an account they can do only what you've defined for the group.
-    # After login, the player will be moved to his correct permissions group!
-    # Please note that the group name is case-sensitive, so 'admin' is different from 'Admin'
-    # Otherwise your group will be wiped and the player will join in the default group []!
-    # Example: registeredPlayerGroup: 'NotLogged'
-    registeredPlayerGroup: ''
-    # Similar to above, unregistered players can be set to the following
-    # permissions group
-    unregisteredPlayerGroup: ''
-Email:
-    # Email SMTP server host
-    mailSMTP: smtp.gmail.com
-    # Email SMTP server port. The port determines the encryption mode:
-    #   25  -> plain SMTP; optional STARTTLS via 'useTls' (see below)
-    #   465 -> implicit SSL/TLS (SMTPS); 'useTls' is ignored
-    #   587 -> STARTTLS required (submission); 'useTls' is ignored
-    #   other -> STARTTLS required; 'useTls' is ignored
-    mailPort: 465
-    # Only applies to port 25: enable STARTTLS on the plain SMTP connection?
-    # Has no effect when using port 465 (SSL) or 587 (STARTTLS), which enforce
-    # their own encryption and cannot be overridden by this setting.
-    useTls: true
-    # Email account which sends the mails
-    mailAccount: ''
-    # Email account password
-    mailPassword: ''
-    # Email address, fill when mailAccount is not the email address of the account
-    mailAddress: ''
-    # Custom sender name, replacing the mailAccount name in the email
-    mailSenderName: ''
-    # Recovery password length
-    RecoveryPasswordLength: 8
-    # Mail Subject
-    mailSubject: Your new AuthMe password
-    # Like maxRegPerIP but with email
-    maxRegPerEmail: 1
-    # Recall players to add an email?
-    recallPlayers: false
-    # Delay in minute for the recall scheduler
-    delayRecall: 5
-    # Blacklist these domains for emails
-    emailBlacklisted: 
-    - 10minutemail.com
-    # Whitelist ONLY these domains for emails
-    emailWhitelisted: []
-    # Send the new password drawn in an image?
-    generateImage: false
-    # The OAuth2 token
-    emailOauth2Token: ''
-    # Verify the SSL/TLS server certificate hostname?
-    # Only applies when an SSL/TLS connection is active (port 465, port 587,
-    # port 25 with useTls=true, or any other port).
-    # Set to false only if your SMTP server uses a self-signed certificate.
-    # Note: if you previously used port 465, this check was not enforced;
-    # set to false to restore the old behavior with a self-signed certificate.
-    sslCheckServerIdentity: true
-Hooks:
-    # Do we need to hook with multiverse for spawn checking?
-    multiverse: true
-    # Do we need to hook with BungeeCord?
-    bungeecord: false
-    # Send player to this BungeeCord server after register/login
-    sendPlayerTo: ''
-    # Shared secret used to verify perform.login messages from the AuthMe proxy plugin.
-    # Must match the proxySharedSecret value in your AuthMe Velocity or Bungee proxy config.
-    # All backend servers must have the same value set here.
-    # Leaving this empty disables auto-login: all perform.login messages will be rejected.
-    proxySharedSecret: ''
-    floodgate:
-        # Log in Bedrock players connected through Floodgate (Geyser) without asking for a password.
-        # Floodgate has already verified their Xbox account. Java players are not affected.
-        autoLogin: false
-        # Also register Bedrock players (Floodgate) that have no account yet,
-        # with a random password, and log them in. Requires Hooks.floodgate.autoLogin.
-        autoRegister: false
-    # Allow Bedrock players connected through Floodgate to bypass the nickname character check.
-    # Only players confirmed by Floodgate are exempt; Java players are always checked.
-    ignoreBedrockNameCheck: false
-    # Do we need to disable Essentials SocialSpy on join?
-    disableSocialSpy: false
-    # Do we need to force /motd Essentials command on join?
-    useEssentialsMotd: false
-Protection:
-    # Enable some servers protection (country based login, antibot)
-    enableProtection: false
-    # Apply the protection also to registered usernames
-    enableProtectionRegistered: true
-    geoIpDatabase:
-        # Enable GeoIp database
-        enabled: true
-        # The MaxMind clientId used to download the GeoIp database,
-        # get one at https://www.maxmind.com/en/accounts/current/license-key
-        # The EssentialsX project has a very useful tutorial on how to generate
-        # the license key: https://github.com/EssentialsX/Wiki/blob/master/GeoIP.md
-        clientId: ''
-        # The MaxMind licenseKey used to download the GeoIp database.
-        licenseKey: ''
-    # Countries allowed to join the server and register. For country codes, see
-    # https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2
-    # Use "LOCALHOST" for local addresses.
-    # PLEASE USE QUOTES!
-    countries: 
-    - US
-    - GB
-    - LOCALHOST
-    # Countries not allowed to join the server and register
-    # PLEASE USE QUOTES!
-    countriesBlacklist: 
-    - A1
-    # Do we need to enable automatic antibot system?
-    enableAntiBot: true
-    # The interval in seconds
-    antiBotInterval: 5
-    # Max number of players allowed to login in the interval
-    # before the AntiBot system is enabled automatically
-    antiBotSensibility: 10
-    # Duration in minutes of the antibot automatic system
-    antiBotDuration: 10
-    # Delay in seconds before the antibot activation
-    antiBotDelay: 60
-    quickCommands:
-        # Kicks the player that issued a command before the defined time after the join process
-        denyCommandsBeforeMilliseconds: 1000
-Purge:
-    # If enabled, AuthMe automatically purges old, unused accounts
-    useAutoPurge: false
-    # Number of days after which an account should be purged
-    daysBeforeRemovePlayer: 60
-    # Do we need to remove the player.dat file during purge process?
-    removePlayerDat: false
-    # Do we need to remove the Essentials/userdata/player.yml file during purge process?
-    removeEssentialsFile: false
-    # World in which the players.dat are stored
-    defaultWorld: world
-    # Remove LimitedCreative/inventories/player.yml, player_creative.yml files during purge?
-    removeLimitedCreativesInventories: false
-    # Do we need to remove the AntiXRayData/PlayerData/player file during purge process?
-    removeAntiXRayFile: false
-    # Do we need to remove permissions?
-    removePermissions: false
+# SECURITY: server, privacy and email recovery protection.
 Security:
     SQLProblem:
         # Stop the server if we can't contact the sql database
         # Take care with this, if you set this to false,
         # AuthMe will automatically disable and the server won't be protected!
         stopServer: true
+    account:
+        emailVerification:
+            # Require a verified email address before /changepassword is allowed
+            # when the email feature is enabled. The default keeps the original behaviour.
+            required: true
     console:
         # Copy AuthMe log output in a separate file as well?
         logConsole: true
@@ -623,8 +487,11 @@ Security:
         enableEmailMasking: false
         # Minutes after which a verification code will expire
         verificationCodeExpiration: 10
+# SECURITY: fixes for third-party plugins.
 3rdPartyFeature:
     fixes:
+        # Enable the anti-ghost listener which kicks players logged in twice?
+        antiGhostPlayer: false
         # Enable the advanced shulker fix (Minecraft 1.8 only)
         # Cancels dispensers at invalid world heights to prevent the shulker crash
         advancedShulkerFix: false
@@ -633,6 +500,167 @@ Security:
             fixPortalStuck: false
             # Should we fix the location when players logged underground?
             fixGroundStuck: false
+# PROTECTION: country, GeoIP and antibot protection.
+Protection:
+    # Enable some servers protection (country based login, antibot)
+    enableProtection: false
+    # Apply the protection also to registered usernames
+    enableProtectionRegistered: true
+    geoIpDatabase:
+        # Enable GeoIp database
+        enabled: true
+        # The MaxMind clientId used to download the GeoIp database,
+        # get one at https://www.maxmind.com/en/accounts/current/license-key
+        # The EssentialsX project has a very useful tutorial on how to generate
+        # the license key: https://github.com/EssentialsX/Wiki/blob/master/GeoIP.md
+        clientId: ''
+        # The MaxMind licenseKey used to download the GeoIp database.
+        licenseKey: ''
+    # Countries allowed to join the server and register. For country codes, see
+    # https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2
+    # Use "LOCALHOST" for local addresses.
+    # PLEASE USE QUOTES!
+    countries: 
+    - US
+    - GB
+    - LOCALHOST
+    # Countries not allowed to join the server and register
+    # PLEASE USE QUOTES!
+    countriesBlacklist: 
+    - A1
+    # Do we need to enable automatic antibot system?
+    enableAntiBot: true
+    # The interval in seconds
+    antiBotInterval: 5
+    # Max number of players allowed to login in the interval
+    # before the AntiBot system is enabled automatically
+    antiBotSensibility: 10
+    # Duration in minutes of the antibot automatic system
+    antiBotDuration: 10
+    # Delay in seconds before the antibot activation
+    antiBotDelay: 60
+    quickCommands:
+        # Kicks the player that issued a command before the defined time after the join process
+        denyCommandsBeforeMilliseconds: 1000
+# PROXY AND HOOKS: proxy forwarding and platform integrations.
+Hooks:
+    # Do we need to hook with multiverse for spawn checking?
+    multiverse: true
+    # Do we need to hook with BungeeCord?
+    bungeecord: false
+    # Send player to this BungeeCord server after register/login
+    sendPlayerTo: ''
+    # Shared secret used to verify perform.login messages from the AuthMe proxy plugin.
+    # Must match the proxySharedSecret value in your AuthMe Velocity or Bungee proxy config.
+    # All backend servers must have the same value set here.
+    # Leaving this empty disables auto-login: all perform.login messages will be rejected.
+    proxySharedSecret: ''
+    floodgate:
+        # Log in Bedrock players connected through Floodgate (Geyser) without asking for a password.
+        # Floodgate has already verified their Xbox account. Java players are not affected.
+        autoLogin: false
+        # Also register Bedrock players (Floodgate) that have no account yet,
+        # with a random password, and log them in. Requires Hooks.floodgate.autoLogin.
+        autoRegister: false
+    # Allow Bedrock players connected through Floodgate to bypass the nickname character check.
+    # Only players confirmed by Floodgate are exempt; Java players are always checked.
+    ignoreBedrockNameCheck: false
+    # Do we need to disable Essentials SocialSpy on join?
+    disableSocialSpy: false
+    # Do we need to force /motd Essentials command on join?
+    useEssentialsMotd: false
+# EMAIL: SMTP, mail content and email recovery settings.
+Email:
+    # Email SMTP server host
+    mailSMTP: smtp.gmail.com
+    # Email SMTP server port. The port determines the encryption mode:
+    #   25  -> plain SMTP; optional STARTTLS via 'useTls' (see below)
+    #   465 -> implicit SSL/TLS (SMTPS); 'useTls' is ignored
+    #   587 -> STARTTLS required (submission); 'useTls' is ignored
+    #   other -> STARTTLS required; 'useTls' is ignored
+    mailPort: 465
+    # Only applies to port 25: enable STARTTLS on the plain SMTP connection?
+    # Has no effect when using port 465 (SSL) or 587 (STARTTLS), which enforce
+    # their own encryption and cannot be overridden by this setting.
+    useTls: true
+    # Email account which sends the mails
+    mailAccount: ''
+    # Email account password
+    mailPassword: ''
+    # Email address, fill when mailAccount is not the email address of the account
+    mailAddress: ''
+    # Custom sender name, replacing the mailAccount name in the email
+    mailSenderName: ''
+    # Recovery password length
+    RecoveryPasswordLength: 8
+    # Mail Subject
+    mailSubject: Your new AuthMe password
+    # Like maxRegPerIP but with email
+    maxRegPerEmail: 1
+    # Recall players to add an email?
+    recallPlayers: false
+    # Delay in minute for the recall scheduler
+    delayRecall: 5
+    # Blacklist these domains for emails
+    emailBlacklisted: 
+    - 10minutemail.com
+    # Whitelist ONLY these domains for emails
+    emailWhitelisted: []
+    # Send the new password drawn in an image?
+    generateImage: false
+    # The OAuth2 token
+    emailOauth2Token: ''
+    # Verify the SSL/TLS server certificate hostname?
+    # Only applies when an SSL/TLS connection is active (port 465, port 587,
+    # port 25 with useTls=true, or any other port).
+    # Set to false only if your SMTP server uses a self-signed certificate.
+    # Note: if you previously used port 465, this check was not enforced;
+    # set to false to restore the old behavior with a self-signed certificate.
+    sslCheckServerIdentity: true
+GroupOptions:
+    # Enables switching a player to defined permission groups before they log in.
+    # See below for a detailed explanation.
+    enablePermissionCheck: false
+    # This is a very important option: if a registered player joins the server
+    # AuthMe will switch him to unLoggedInGroup. This should prevent all major exploits.
+    # You can set up your permission plugin with this special group to have no permissions,
+    # or only permission to chat (or permission to send private messages etc.).
+    # The better way is to set up this group with few permissions, so if a player
+    # tries to exploit an account they can do only what you've defined for the group.
+    # After login, the player will be moved to his correct permissions group!
+    # Please note that the group name is case-sensitive, so 'admin' is different from 'Admin'
+    # Otherwise your group will be wiped and the player will join in the default group []!
+    # Example: registeredPlayerGroup: 'NotLogged'
+    registeredPlayerGroup: ''
+    # Similar to above, unregistered players can be set to the following
+    # permissions group
+    unregisteredPlayerGroup: ''
+Purge:
+    # If enabled, AuthMe automatically purges old, unused accounts
+    useAutoPurge: false
+    # Number of days after which an account should be purged
+    daysBeforeRemovePlayer: 60
+    # Do we need to remove the player.dat file during purge process?
+    removePlayerDat: false
+    # Do we need to remove the Essentials/userdata/player.yml file during purge process?
+    removeEssentialsFile: false
+    # World in which the players.dat are stored
+    defaultWorld: world
+    # Remove LimitedCreative/inventories/player.yml, player_creative.yml files during purge?
+    removeLimitedCreativesInventories: false
+    # Do we need to remove the AntiXRayData/PlayerData/player file during purge process?
+    removeAntiXRayFile: false
+    # Do we need to remove permissions?
+    removePermissions: false
+BackupSystem:
+    # General configuration for backups: if false, no backups are possible
+    ActivateBackup: false
+    # Create backup at every start of server
+    OnServerStart: false
+    # Create backup at every stop of server
+    OnServerStop: true
+    # Windows only: MySQL installation path
+    MysqlWindowsPath: C:\Program Files\MySQL\MySQL Server 5.1\
 # Before a user logs in, various properties are temporarily removed from the player,
 # such as OP status, ability to fly, and walk/fly speed.
 # Once the user is logged in, we add back the properties we previously saved.
@@ -673,15 +701,48 @@ limbo:
     # If true, AuthMe recreates tracked ender pearls after login when the original entity
     # cannot be found anymore. Disable this if you only want to restore still-existing pearls.
     recreateEnderPearls: true
-BackupSystem:
-    # General configuration for backups: if false, no backups are possible
-    ActivateBackup: false
-    # Create backup at every start of server
-    OnServerStart: false
-    # Create backup at every stop of server
-    OnServerStop: true
-    # Windows only: MySQL installation path
-    MysqlWindowsPath: C:\Program Files\MySQL\MySQL Server 5.1\
+# Converter settings: see https://github.com/AuthMe/AuthMeReloaded/wiki/Converters
+Converter:
+    CrazyLogin:
+        # CrazyLogin database file name
+        fileName: accounts.db
+    loginSecurity:
+        # LoginSecurity: convert from SQLite; if false we use MySQL
+        useSqlite: true
+        mySql:
+            # LoginSecurity MySQL: database host
+            host: ''
+            # LoginSecurity MySQL: database name
+            database: ''
+            # LoginSecurity MySQL: database user
+            user: ''
+            # LoginSecurity MySQL: password for database user
+            password: ''
+ExternalBoardOptions:
+    # Column for storing players groups
+    mySQLColumnGroup: ''
+    # -1 means disabled. If you want that only activated players
+    # can log into your server, you can set here the group number
+    # of unactivated users, needed for some forum/CMS support
+    nonActivedUserGroup: -1
+    # Other MySQL columns where we need to put the username (case-sensitive)
+    mySQLOtherUsernameColumns: []
+    # How much log2 rounds needed in BCrypt (do not change if you do not know what it does)
+    bCryptLog2Round: 12
+    # phpBB table prefix defined during the phpBB installation process
+    phpbbTablePrefix: phpbb_
+    # phpBB activated group ID; 2 is the default registered group defined by phpBB
+    phpbbActivatedGroupId: 2
+    # IP Board table prefix defined during the IP Board installation process
+    IPBTablePrefix: ipb_
+    # IP Board default group ID; 3 is the default registered group defined by IP Board
+    IPBActivatedGroupId: 3
+    # Xenforo table prefix defined during the Xenforo installation process
+    XFTablePrefix: xf_
+    # XenForo default group ID; 2 is the default registered group defined by Xenforo
+    XFActivatedGroupId: 2
+    # Wordpress prefix defined during WordPress installation
+    wordpressTablePrefix: wp_
 
 ```
 
@@ -690,4 +751,4 @@ To change settings on a running server, save your changes to config.yml and use
 
 ---
 
-This page was automatically generated on the [AuthMe/AuthMeReloaded repository](https://github.com/AuthMe/AuthMeReloaded/tree/master/docs/) on Mon Nov 02 14:57:12 CLST 2026
+This page was automatically generated on the [AuthMe/AuthMeReloaded repository](https://github.com/AuthMe/AuthMeReloaded/tree/master/docs/) on Tue Dec 01 02:57:23 GMT-03:00 2026

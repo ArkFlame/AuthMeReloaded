@@ -1,9 +1,15 @@
 package fr.xephi.authme.settings.properties;
 
+import ch.jalu.configme.SettingsManager;
+import ch.jalu.configme.SettingsManagerBuilder;
 import ch.jalu.configme.configurationdata.ConfigurationData;
 import ch.jalu.configme.properties.Property;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -80,5 +86,21 @@ class AuthMeSettingsRetrieverTest {
             hasItem(stringContainsInOrder(Arrays.asList("SESSIONS", "IP-based"))));
         assertThat(data.getCommentsForSection("DataSource"),
             hasItem(stringContainsInOrder(Arrays.asList("DATABASE", "column mapping"))));
+    }
+
+    @Test
+    void shouldLoadDocumentedDefaultsFromEmptyConfig(@TempDir Path tempDir) throws IOException {
+        // given: a real, empty YAML file backed by the live configuration data
+        Path configFile = Files.createFile(tempDir.resolve("config.yml"));
+        SettingsManager settings = SettingsManagerBuilder.withYamlFile(configFile.toFile())
+            .configurationData(AuthMeSettingsRetriever.buildConfigurationData())
+            .create();
+
+        // then: absent keys resolve to the defaults declared in the settings holders
+        assertThat(settings.getProperty(SecuritySettings.STOP_SERVER_ON_PROBLEM), equalTo(true));
+        assertThat(settings.getProperty(SecuritySettings.CHANGE_PASSWORD_EMAIL_VERIFICATION_REQUIRED), equalTo(true));
+        assertThat(settings.getProperty(PluginSettings.MINIMESSAGE_ENABLED), equalTo(false));
+        assertThat(settings.getProperty(PluginSettings.MESSAGES_LANGUAGE), equalTo("en"));
+        assertThat(settings.getProperty(PluginSettings.SESSIONS_TIMEOUT), equalTo(10));
     }
 }

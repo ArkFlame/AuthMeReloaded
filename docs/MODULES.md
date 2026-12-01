@@ -22,7 +22,7 @@ design; [build.md](build.md) covers build commands and JDK requirements.
 | `authme-velocity` | Velocity jar | Velocity proxy plugin |
 
 `authme-api`, `authme-core`, `authme-tools` and `authme-spigot-1.8` form the default
-reactor. The other four are added by the `java21-modules` profile, active on JDK 21+.
+reactor. The other three are added by the `java21-modules` profile, active on JDK 21+.
 
 `authme-spigot-legacy` and `authme-spigot-1.21` no longer exist: they were merged into
 the single `authme-spigot` module described below.
