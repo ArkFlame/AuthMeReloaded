@@ -187,9 +187,14 @@ class ClassesConsistencyTest {
         assertSame(first, second, "Two collectors with the same root should share one scan");
 
         ClassCollector.clearCache();
-        List<Class<?>> refreshed = collector.collectClasses();
-        assertNotSame(first, refreshed);
-        assertEquals(first, refreshed);
+        try {
+            List<Class<?>> refreshed = collector.collectClasses();
+            assertNotSame(first, refreshed);
+            assertEquals(first, refreshed);
+        } finally {
+            // Keep the shared scan cache warm even if an assertion fails.
+            collector.collectClasses();
+        }
     }
 
     @Test
