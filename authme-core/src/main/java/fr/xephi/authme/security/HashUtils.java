@@ -5,6 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -14,6 +16,8 @@ import javax.crypto.spec.SecretKeySpec;
 public final class HashUtils {
 
     private static final char[] HEX_CHARS = "0123456789abcdef".toCharArray();
+    private static final Charset DEFAULT_CHARSET = Charset.defaultCharset();
+    private static final Logger LOGGER = Logger.getLogger(HashUtils.class.getName());
 
     private HashUtils() {
     }
@@ -68,6 +72,7 @@ public final class HashUtils {
         try {
             return MessageDigest.getInstance(algorithm.getKey());
         } catch (NoSuchAlgorithmException e) {
+            LOGGER.log(Level.WARNING, "Hash algorithm ''{0}'' is not available on this system", algorithm.getKey());
             throw new UnsupportedOperationException("Your system seems not to support the hash algorithm '"
                 + algorithm.getKey() + "'", e);
         }
@@ -96,6 +101,9 @@ public final class HashUtils {
      */
     public static Mac createMac(String algorithm, byte[] key)
         throws NoSuchAlgorithmException, InvalidKeyException {
+        if (algorithm == null || key == null) {
+            throw new IllegalArgumentException("MAC algorithm and key must not be null");
+        }
         Mac mac = Mac.getInstance(algorithm);
         mac.init(new SecretKeySpec(key, algorithm));
         return mac;
@@ -107,13 +115,17 @@ public final class HashUtils {
      *
      * @param secret the secret key
      * @param message the message to authenticate
-     * @return the HMAC-SHA256 digest as a hex string
+     * @return the HMAC-SHA256 digest as a hex string, or null if either input is null
      */
     public static String hmacSha256(String secret, String message) {
+        if (secret == null || message == null) {
+            return null;
+        }
         try {
             return toHex(createMac("HmacSHA256", secret.getBytes(StandardCharsets.UTF_8))
                 .doFinal(message.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
+            LOGGER.log(Level.WARNING, "Could not compute HmacSHA256 digest", e);
             throw new UnsupportedOperationException("HmacSHA256 is not available on this system", e);
         }
     }
@@ -128,6 +140,9 @@ public final class HashUtils {
      * @return true if the strings are equal to each other, false otherwise
      */
     public static boolean isEqual(String string1, String string2) {
+        if (string1 == null || string2 == null) {
+            return false;
+        }
         return isEqual(string1.getBytes(StandardCharsets.UTF_8), string2.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -140,6 +155,9 @@ public final class HashUtils {
      * @return true if the byte arrays are equal to each other, false otherwise
      */
     public static boolean isEqual(byte[] bytes1, byte[] bytes2) {
+        if (bytes1 == null || bytes2 == null) {
+            return false;
+        }
         return MessageDigest.isEqual(bytes1, bytes2);
     }
 
@@ -179,7 +197,7 @@ public final class HashUtils {
      * @return The digest in its hexadecimal representation
      */
     public static String hash(String message, MessageDigest algorithm) {
-        return hash(message, algorithm, Charset.defaultCharset());
+        return hash(message, algorithm, DEFAULT_CHARSET);
     }
 
     private static String hash(String message, MessageDigest algorithm, Charset charset) {

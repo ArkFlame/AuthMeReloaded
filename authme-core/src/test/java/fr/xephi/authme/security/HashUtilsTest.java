@@ -14,6 +14,7 @@ import java.util.stream.Stream;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Test for {@link HashUtils}.
@@ -86,6 +87,33 @@ class HashUtilsTest {
         assertThat(HashUtils.isEqual("1234", "1234."), equalTo(false));
         assertThat(HashUtils.isEqual("ພາສາຫວຽດນາມ", "ພາສາຫວຽດນາມ"), equalTo(true));
         assertThat(HashUtils.isEqual("test", "tëst"), equalTo(false));
+    }
+
+    @Test
+    void shouldRejectNullSecretsWithoutThrowing() {
+        assertThat(HashUtils.isEqual((String) null, "secret"), equalTo(false));
+        assertThat(HashUtils.isEqual("secret", (String) null), equalTo(false));
+        assertThat(HashUtils.isEqual((String) null, (String) null), equalTo(false));
+        assertThat(HashUtils.isEqual((byte[]) null, new byte[]{1, 2}), equalTo(false));
+        assertThat(HashUtils.isEqual(new byte[]{1, 2}, (byte[]) null), equalTo(false));
+        assertThat(HashUtils.isEqual((byte[]) null, (byte[]) null), equalTo(false));
+        assertThat(HashUtils.isEqual(new byte[]{1, 2}, new byte[]{1, 2}), equalTo(true));
+        assertThat(HashUtils.isEqual(new byte[]{1, 2}, new byte[]{1, 3}), equalTo(false));
+    }
+
+    @Test
+    void shouldHandleNullHmacInputsSafely() {
+        assertThat(HashUtils.hmacSha256("secret", "message"),
+            equalTo("8b5f48702995c1598c573db1e21866a9b825d4a794d169d7060a03605796360b"));
+        assertThat(HashUtils.hmacSha256(null, "message"), equalTo(null));
+        assertThat(HashUtils.hmacSha256("secret", null), equalTo(null));
+        assertThat(HashUtils.hmacSha256(null, null), equalTo(null));
+    }
+
+    @Test
+    void shouldRejectNullMacArguments() {
+        assertThrows(IllegalArgumentException.class, () -> HashUtils.createMac("HmacSHA256", null));
+        assertThrows(IllegalArgumentException.class, () -> HashUtils.createMac(null, new byte[]{1}));
     }
 
     private static void assertHashes(Function<String, String> hashFunction, String[] correctHashes) {

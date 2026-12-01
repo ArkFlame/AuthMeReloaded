@@ -8,6 +8,7 @@ import fr.xephi.authme.security.crypts.EncryptionMethod;
 import fr.xephi.authme.security.crypts.HashedPassword;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.SecuritySettings;
+import fr.xephi.authme.util.StringUtils;
 import org.bukkit.plugin.PluginManager;
 
 import javax.annotation.PostConstruct;
@@ -63,7 +64,8 @@ public class PasswordSecurity implements Reloadable {
      * @return The password hash
      */
     public HashedPassword computeHash(String password, String playerName) {
-        return encryptionMethod.computeHash(password, playerName.toLowerCase(Locale.ROOT));
+        String name = StringUtils.isBlank(playerName) ? "" : playerName.toLowerCase(Locale.ROOT);
+        return encryptionMethod.computeHash(password, name);
     }
 
     /**
@@ -75,6 +77,9 @@ public class PasswordSecurity implements Reloadable {
      * @return True if the password is correct, false otherwise
      */
     public boolean comparePassword(String password, String playerName) {
+        if (StringUtils.isBlank(playerName)) {
+            return false;
+        }
         HashedPassword auth = dataSource.getPassword(playerName);
         return auth != null && comparePassword(password, auth, playerName);
     }
@@ -89,7 +94,7 @@ public class PasswordSecurity implements Reloadable {
      * @return True if the password matches, false otherwise
      */
     public boolean comparePassword(String password, HashedPassword hashedPassword, String playerName) {
-        if (password == null || hashedPassword == null || playerName == null) {
+        if (StringUtils.isBlank(password) || hashedPassword == null || StringUtils.isBlank(playerName)) {
             return false;
         }
         String playerLowerCase = playerName.toLowerCase(Locale.ROOT);
@@ -134,7 +139,8 @@ public class PasswordSecurity implements Reloadable {
      */
     private static boolean methodMatches(EncryptionMethod method, String password,
                                          HashedPassword hashedPassword, String playerName) {
-        return method != null && (!method.hasSeparateSalt() || hashedPassword.getSalt() != null)
+        return method != null && !StringUtils.isBlank(hashedPassword.getHash())
+            && (!method.hasSeparateSalt() || !StringUtils.isBlank(hashedPassword.getSalt()))
             && method.comparePassword(password, hashedPassword, playerName);
     }
 
