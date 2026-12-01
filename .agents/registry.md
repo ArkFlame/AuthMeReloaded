@@ -1,95 +1,130 @@
 # Workstream registry
 
-Status: `planned` | `running` | `reported` | `merged` | `verified` | `blocked` | `failed`.
-Hash column: merge commit on `master` (short, resolve with `git rev-parse <hash>`) for merged rows;
-for unmerged rows the branch tip is shown when the branch has its own commit.
-Snapshot: `master` = `4d54d8a08` (2026-12-01 01:27 -0300). WS-01..WS-61 are `verified` because the
-full reactor was green after their merges (`integration-full1.log`); WS-62, 64, 66, 73, 75 and 76
-merged after that run and are `merged` only, with no post-merge reactor log. WS-34, WS-35 and WS-65
-were never opened.
+Snapshot: `master` = `f9a7e72fe` (WS-112, 2026-12-01 02:41 -0300). Every hash below was checked with
+`git cat-file -t <hash>`; merged rows use the merge commit on `master` (the later of two merges where
+a branch was merged twice), unmerged rows use the verified branch tip. `n/a` means no own commit.
 
-| ID | Scope (owned paths / theme) | Branch | Worktree | Status | Hash |
+Statuses: `verified` = merged and covered by the authoritative final reactor
+(`integration-final2.log`, BUILD SUCCESS); `audit` = read-only report merged with the same coverage;
+`reported` = commit/report on a branch, never merged; `running` = commit on a branch, no report;
+`planned` = never opened; `n/a` = opened but produced no commit.
+
+| ID | Scope (owned paths / theme) | Branch | Hash | Status | Outcome (one line) |
 |---|---|---|---|---|---|
-| WS-01 | `authme-api/src/{main,test}` | ws/01-api | ws-01 | verified | ea96e848c |
-| WS-02 | `authme-core/.../settings` | ws/02-settings | ws-02 | verified | b71416dd2 |
-| WS-03 | `authme-core/.../datasource` | ws/03-datasource | ws-03 | verified | 3863faeb3 |
-| WS-04 | `authme-core/.../data` except `limbo` | ws/04-data | ws-04 | verified | 197f74d02 |
-| WS-05 | `authme-core/.../data/limbo` | ws/05-limbo | ws-05 | verified | 20242cb58 |
-| WS-06 | `authme-core/.../process` (join, login, quit) | ws/06-process-login | ws-06 | verified | b93bcc4d5 |
-| WS-07 | `authme-core/.../process` (register, email, changepassword, logout, unregister) | ws/07-process-account | ws-07 | verified | 069988635 |
-| WS-08 | `authme-core/.../security/crypts` | ws/08-crypts | ws-08 | verified | 7b6eea51f |
-| WS-09 | `authme-core/.../security` (root, totp) | ws/09-security | ws-09 | verified | 5856f38ab |
-| WS-10 | `authme-core/.../command` (root + help) | ws/10-command-core | ws-10 | verified | eafa572b3 |
-| WS-11 | `authme-core/.../command/executable/authme` | ws/11-command-admin | ws-11 | verified | 8317fcd0b |
-| WS-12 | `authme-core/.../command/executable` (account commands) | ws/12-command-account | ws-12 | verified | c509c18c5 |
-| WS-13 | `authme-core/.../command/executable` (captcha, email, premium, verification) | ws/13-command-extra | ws-13 | verified | 90cee80ae |
-| WS-14 | `authme-core/.../service` (Bukkit, teleport, session, common, validation, Mojang, GeoIp, AntiBot, backup, migration) | ws/14-service-core | ws-14 | verified | bb9fc6150 |
-| WS-15 | `authme-core/.../service` (premium, email, recovery, dialog, proxy, hooks) | ws/15-service-extra | ws-15 | verified | e34f9798b |
-| WS-16 | `authme-core/.../listener` | ws/16-listener | ws-16 | verified | 379a758b6 |
-| WS-17 | `authme-core/.../platform`, `.../proxy` | ws/17-platform | ws-17 | verified | e550186f1 |
-| WS-18 | `authme-core/.../util`, `.../task` | ws/18-util | ws-18 | verified | e4191ebfd |
-| WS-19 | `.../initialization`, `AuthMe.java`, `ConsoleLogger.java`, `.../api` (core impl) | ws/19-kernel | ws-19 | verified | ca419493f |
-| WS-20 | `authme-core/.../message` | ws/20-message | ws-20 | verified | aca6c1c49 |
-| WS-21 | `authme-core/.../permission`, `.../output`, `.../mail` | ws/21-permission | ws-21 | verified | ac99c626f |
-| WS-22 | `authme-spigot` module | ws/22-spigot | ws-22 | verified | 119b3f5cf |
-| WS-23 | `authme-bungee` module | ws/23-bungee | ws-23 | verified | 8319035ae |
-| WS-24 | `authme-velocity` module | ws/24-velocity | ws-24 | verified | f196fd27e |
-| WS-25 | `authme-tools` module | ws/25-tools | ws-25 | verified | 417e04126 |
-| WS-26 | build: poms, shade, profiles, CI config | ws/26-build | ws-26 | verified | 2b8723db0 |
-| WS-27 | tests: shared fixtures, dedup, organization | ws/27-test-infra | ws-27 | verified | 0b8cfc7aa |
-| WS-28 | docs: README, ARCHITECTURE, config docs, AGENTS upkeep | ws/28-docs | ws-28 | verified | f91de8c12 |
-| WS-29 | read-only perf/memory/reliability audit (`.agents/audits/ws-29.md`) | ws/29-audit | ws-29 | verified | f54c8a490 |
-| WS-30 | read-only semantic regression review (`.agents/audits/ws-30-review.md`) | ws/30-review | ws-30 | verified | 2971a6fdb |
-| WS-31 | read-only test-suite waste audit (`.agents/audits/ws-31-tests.md`) | ws/31-test-audit | ws-31 | verified | 631100d26 |
-| WS-32 | data deep pass | ws/32-data-deep | ws-32 | verified | ec787ae50 |
-| WS-33 | purge deep dive | ws/33-purge-deep | ws-33 | verified | 67d6ce77a |
-| WS-34 | never opened | — | — | planned | — |
-| WS-35 | never opened | — | — | planned | — |
-| WS-36 | test-only cleanup: data, message, permission | ws/36-test-data | ws-36 | verified | 62a71ff04 |
-| WS-37 | test hygiene: process + security | ws/37-test-process | ws-37 | verified | 03069417f |
-| WS-38 | test dedup: datasource, util, API | ws/38-test-ds-util | ws-38 | verified | 4e8a646bd |
-| WS-39 | test cleanup: listeners | ws/39-test-listener | ws-39 | verified | 5710390a0 |
-| WS-40 | test cleanup: platform, proxy | ws/40-test-platform | ws-40 | verified | 3a6d536bf |
-| WS-41 | test dedup: bungee, spigot | ws/41-test-proxy | ws-41 | verified | 630f2e2fd |
-| WS-42 | test cleanup: mail, output | ws/42-test-mail | ws-42 | verified | ec4d5ed3c |
-| WS-43 | util deep pass | ws/43-util-deep | ws-43 | verified | 59e0ba4ee |
-| WS-44 | async backups, buffered console logging | ws/44-backup-console | ws-44 | verified | 1abb15757 |
-| WS-45 | quit / session DB work | ws/45-quit-session | ws-45 | verified | 919ef3d17 |
-| WS-46 | limbo I/O: remove synchronous JSON writes on join/quit | ws/46-limbo-io | ws-46 | verified | 3f16f6d98 |
-| WS-47 | TOTP replay cache | ws/47-totp-lock | ws-47 | verified | 44570c7b7 |
-| WS-48 | reuse dialog click processors | ws/48-dialog-proc | ws-48 | verified | 4212b1c5d |
-| WS-49 | datasource reliability | ws/49-ds-reliability | ws-49 | verified | fc10261cb |
-| WS-50 | config layout and validation | ws/50-config-layout | ws-50 | verified | c21cddf6f |
-| WS-51 | deterministic initialization lifecycle | ws/51-init-lifecycle | ws-51 | verified | 7ac134912 |
-| WS-52 | changepassword stale-cache race | ws/52-changepw-cache | ws-52 | verified | 8fc84c5ff |
-| WS-53 | event-constructor API compatibility | ws/53-api-compat | ws-53 | verified | c88035142 |
-| WS-54 | command registration and dispatch | ws/54-command-dispatch | ws-54 | verified | c71ef3d89 |
-| WS-55 | crypts charset handling | ws/55-crypts-charset | ws-55 | verified | a813f3f46 |
-| WS-56 | service caches and hot-path lookups | ws/56-service-caches | ws-56 | verified | a2a038779 |
-| WS-57 | message/output performance and correctness | ws/57-message-output | ws-57 | verified | 5373373eb |
-| WS-58 | listener CPU/allocation and event edge cases | ws/58-listeners-deep | ws-58 | verified | c95e5d5e3 |
-| WS-59 | docs: remaster guide and agent guidance | ws/59-docs-remaster | ws-59 | verified | 09dceb46f |
-| WS-60 | flaky test cleanup | ws/60-test-flake | ws-60 | verified | a6f5e4962 |
-| WS-61 | permission and mail hot paths | ws/61-permission-mail | ws-61 | verified | 6ff67c20b |
-| WS-62 | data auth cache | ws/62-data-auth-cache | ws-62 | merged | 5f9fc0b3a |
-| WS-63 | task scheduler (1 commit, no report yet) | ws/63-task-scheduler | ws-63 | running | b360cccb3 |
-| WS-64 | spigot platform | ws/64-spigot-platform | ws-64 | merged | d141aa5b5 |
-| WS-65 | never opened | — | — | planned | — |
-| WS-66 | AuthMe reload | ws/66-authme-reload | ws-66 | merged | 45ac44e4f |
-| WS-67 | proxy deep pass (planned) | ws/67-proxy-deep | ws-67 | planned | — |
-| WS-68 | tools hardening (planned) | ws/68-tools-hardening | ws-68 | planned | — |
-| WS-69 | database schema (planned) | ws/69-db-schema | ws-69 | planned | — |
-| WS-70 | command hot path (planned) | ws/70-command-hotpath | ws-70 | planned | — |
-| WS-71 | test dedup, second pass (planned) | ws/71-test-dedup-2 | ws-71 | planned | — |
-| WS-72 | startup tests (planned) | ws/72-startup-tests | ws-72 | planned | — |
-| WS-73 | API deep pass | ws/73-api-deep | ws-73 | merged | 4d54d8a08 |
-| WS-74 | command tests (planned) | ws/74-command-tests | ws-74 | planned | — |
-| WS-75 | verification semantics | ws/75-verification-semantics | ws-75 | merged | f58dbb765 |
-| WS-76 | proxy HMAC verification | ws/76-proxy-hmac | ws-76 | merged | 2aa21c750 |
-| WS-77 | Spigot 1.8 audit (1 commit, no report yet) | ws/77-spigot18 | ws-77 | running | 3967319d8 |
-| WS-78 | docs: registry, sessions, integration, remaster guide | ws/78-docs-final | ws-78 | reported | — |
+| WS-01 | `authme-api/src/{main,test}` | ws/01-api | ea96e848c | verified | Event constructors gained documented non-null guards; WS-53 later restored intentional nulls. |
+| WS-02 | `authme-core/.../settings` | ws/02-settings | b71416dd2 | verified | Deprecated-key migration fixed and settings reload made atomic without changing keys or defaults. |
+| WS-03 | `authme-core/.../datasource` | ws/03-datasource | 3863faeb3 | verified | SQLite migration connection leak closed and reflective access removed. |
+| WS-04 | `authme-core/.../data` except `limbo` | ws/04-data | 197f74d02 | verified | Captcha codes serialized and single-use; data caches made consistent and bounded. |
+| WS-05 | `authme-core/.../data/limbo` | ws/05-limbo | 20242cb58 | verified | Disabled limbo tasks are cancelled and stored state cannot leak through stale tasks. |
+| WS-06 | `authme-core/.../process` (join, login, quit) | ws/06-process-login | b93bcc4d5 | verified | Bounded quit-in-progress marker shared by join, login and quit paths. |
+| WS-07 | `authme-core/.../process` (register, email, changepassword, logout, unregister) | ws/07-process-account | 069988635 | verified | Password change revokes the resumable session and account processes reuse lookups. |
+| WS-08 | `authme-core/.../security/crypts` | ws/08-crypts | 7b6eea51f | verified | SaltBytes uses one shared thread-safe SecureRandom instead of per-hash generators. |
+| WS-09 | `authme-core/.../security` (root, totp) | ws/09-security | 5856f38ab | verified | TOTP inputs guarded before cache access; replay handling hardened. |
+| WS-10 | `authme-core/.../command` (root + help) | ws/10-command-core | eafa572b3 | verified | Case-insensitive alias lookup maps built once in the CommandMapper constructor. |
+| WS-11 | `authme-core/.../command/executable/authme` | ws/11-command-admin | 8317fcd0b | verified | Admin commands normalize names once with `Locale.ROOT`. |
+| WS-12 | `authme-core/.../command/executable` (account commands) | ws/12-command-account | c509c18c5 | verified | TOTP confirmation looks up the pending key once and validates against that value. |
+| WS-13 | `authme-core/.../command/executable` (captcha, email, premium, verification) | ws/13-command-extra | 90cee80ae | verified | Verification command avoids needless player lookups on the mail failure path. |
+| WS-14 | `authme-core/.../service` (Bukkit, teleport, session, common, validation, Mojang, GeoIp, AntiBot, backup, migration) | ws/14-service-core | bb9fc6150 | verified | Floodgate reflection handles resolved once instead of per call. |
+| WS-15 | `authme-core/.../service` (premium, email, recovery, dialog, proxy, hooks) | ws/15-service-extra | e34f9798b | verified | Proxy login requests reject non-Mojang UUIDs and nameless players before trust. |
+| WS-16 | `authme-core/.../listener` | ws/16-listener | 379a758b6 | verified | Pre-login listener rejects null addresses with the existing kick message. |
+| WS-17 | `authme-core/.../platform`, `.../proxy` | ws/17-platform | e550186f1 | verified | Lazy packet-interception adapter uses safe double-checked locking. |
+| WS-18 | `authme-core/.../util`, `.../task` | ws/18-util | e4191ebfd | verified | AtomicIntervalCounter replaced synchronized methods with a lock-free CAS loop. |
+| WS-19 | `.../initialization`, `AuthMe.java`, `ConsoleLogger.java`, `.../api` (core impl) | ws/19-kernel | ca419493f | verified | Idempotent enable, separated startup phases and deterministic adapter selection. |
+| WS-20 | `authme-core/.../message` | ws/20-message | aca6c1c49 | verified | Message placeholder replacement dropped a redundant scan. |
+| WS-21 | `authme-core/.../permission`, `.../output`, `.../mail` | ws/21-permission | ac99c626f | verified | Mail template values are HTML-escaped before substitution. |
+| WS-22 | `authme-spigot` module | ws/22-spigot | 119b3f5cf | verified | ViaVersion API reflection resolved at most once with a small support listener. |
+| WS-23 | `authme-bungee` module | ws/23-bungee | 8319035ae | verified | Bungee bridge handlers and schedulers guarded against shutdown. |
+| WS-24 | `authme-velocity` module | ws/24-velocity | f196fd27e | verified | Velocity bridge unregisters channels and blocks post-shutdown retries. |
+| WS-25 | `authme-tools` module | ws/25-tools | 417e04126 | verified | TagReplacer quotes regex replacements and caches tag results. |
+| WS-26 | build: poms, shade, profiles, CI config | ws/26-build | 2b8723db0 | verified | Reproducible builds via a pinned `project.build.outputTimestamp`. |
+| WS-27 | tests: shared fixtures, dedup, organization | ws/27-test-infra | 0b8cfc7aa | verified | ClassCollector caches immutable per-root class snapshots. |
+| WS-28 | docs: README, ARCHITECTURE, config docs, AGENTS upkeep | ws/28-docs | f91de8c12 | verified | Created `docs/REMASTER.md` with the module map and lean goals. |
+| WS-29 | read-only perf/memory/reliability audit (`.agents/audits/ws-29.md`) | ws/29-audit | f54c8a490 | audit | Baseline perf/reliability backlog; several findings drove later WS-43..56 fixes. |
+| WS-30 | read-only semantic regression review (`.agents/audits/ws-30-review.md`) | ws/30-review | 2971a6fdb | audit | Found swallowed Hikari SQLException and stale password cache; assigned to WS-49 and WS-52. |
+| WS-31 | read-only test-suite waste audit (`.agents/audits/ws-31-tests.md`) | ws/31-test-audit | 631100d26 | audit | Catalogued 414 test classes and 30 dedup actions for later test waves. |
+| WS-32 | data deep pass | ws/32-data-deep | ec787ae50 | verified | Tempban counting and purge guard made atomic; data suite 143/143. |
+| WS-33 | purge deep dive | ws/33-purge-deep | 67d6ce77a | verified | Purge guard claimed atomically before the asynchronous database lookup. |
+| WS-34 | never opened | — | n/a | planned | No branch, no commit; slot intentionally unused. |
+| WS-35 | never opened | — | n/a | planned | No branch, no commit; slot intentionally unused. |
+| WS-36 | test-only cleanup: data, message, permission | ws/36-test-data | 62a71ff04 | verified | Added concurrent test support helper and deduplicated data tests. |
+| WS-37 | test hygiene: process + security | ws/37-test-process | 03069417f | verified | Shared process/security test fixtures replaced repeated mocks. |
+| WS-38 | test dedup: datasource, util, API | ws/38-test-ds-util | 4e8a646bd | verified | SqlDataSourceTestUtil became the single fixture for shared datasource concepts. |
+| WS-39 | test cleanup: listeners | ws/39-test-listener | 5710390a0 | verified | `TestPlayerUtils.mockInline` replaced 76 inline mock-maker call sites. |
+| WS-40 | test cleanup: platform, proxy | ws/40-test-platform | 3a6d536bf | verified | Shared PremiumNames fixture for proxy test families. |
+| WS-41 | test dedup: bungee, spigot | ws/41-test-proxy | 630f2e2fd | verified | Bungee/Spigot test fixtures consolidated without changing test coverage. |
+| WS-42 | test cleanup: mail, output | ws/42-test-mail | ec4d5ed3c | verified | Mail/output tests halved wall time with shared fixtures and more cases. |
+| WS-43 | util deep pass | ws/43-util-deep | 59e0ba4ee | verified | Expiring caches accept an injected clock for deterministic tests. |
+| WS-44 | async backups, buffered console logging | ws/44-backup-console | 1abb15757 | verified | Backups moved to a bounded daemon executor; console writer buffered. |
+| WS-45 | quit / session DB work | ws/45-quit-session | 919ef3d17 | verified | Quit path uses one cached PlayerAuth snapshot instead of two lookups. |
+| WS-46 | limbo I/O: remove synchronous JSON writes on join/quit | ws/46-limbo-io | 3f16f6d98 | verified | Limbo persistence fronts a bounded LRU cache and single-thread writer. |
+| WS-47 | TOTP replay cache | ws/47-totp-lock | 44570c7b7 | verified | Replay codes claimed atomically from a bounded cache instead of a global monitor. |
+| WS-48 | reuse dialog click processors | ws/48-dialog-proc | 4212b1c5d | verified | Dialog click processors reused instead of allocated per click. |
+| WS-49 | datasource reliability | ws/49-ds-reliability | fc10261cb | verified | SQLException from `sqlExtension.extendAuth` is logged with context, not swallowed. |
+| WS-50 | config layout and validation | ws/50-config-layout | c21cddf6f | verified | Deterministic config grouping and validation; keys and defaults unchanged. |
+| WS-51 | deterministic initialization lifecycle | ws/51-init-lifecycle | 7ac134912 | verified | Settings loaded once; initialization phases are deterministic and logged. |
+| WS-52 | changepassword stale-cache race | ws/52-changepw-cache | 8fc84c5ff | verified | Async password change re-reads auth and updates the cache with the player name. |
+| WS-53 | event-constructor API compatibility | ws/53-api-compat | c88035142 | verified | Thirteen public event constructors accept null again with no signature changes. |
+| WS-54 | command registration and dispatch | ws/54-command-dispatch | c71ef3d89 | verified | Duplicate command labels are non-fatal; lookup uses one dispatch table. |
+| WS-55 | crypts charset handling | ws/55-crypts-charset | a813f3f46 | verified | Reviewed charset defect already fixed on this branch; no observable change. |
+| WS-56 | service caches and hot-path lookups | ws/56-service-caches | a2a038779 | verified | Country lists and other service lookups read once per validation. |
+| WS-57 | message/output performance and correctness | ws/57-message-output | 5373373eb | verified | Bounded message caches split by language with safe fallbacks. |
+| WS-58 | listener CPU/allocation and event edge cases | ws/58-listeners-deep | c95e5d5e3 | verified | Listeners early-return on blank names before cache, DB and permission lookups. |
+| WS-59 | docs: remaster guide and agent guidance | ws/59-docs-remaster | 09dceb46f | verified | README and remaster guide refreshed with platform and test baselines. |
+| WS-60 | flaky test cleanup | ws/60-test-flake | a6f5e4962 | verified | Sleep-based synchronization replaced with deterministic test fixtures. |
+| WS-61 | permission and mail hot paths | ws/61-permission-mail | 6ff67c20b | verified | LuckPerms primary-group lookup reduced to one manager call. |
+| WS-62 | data auth cache | ws/62-data-auth-cache | 5f9fc0b3a | verified | PlayerCache bounded to 10,000 entries; later follow-up merge `163fa70e7` added report/cache notes. |
+| WS-63 | task scheduler | ws/63-task-scheduler | 1a0eac270 | verified | PeriodicTaskRegistry gives keyed, idempotent task registration. |
+| WS-64 | spigot platform | ws/64-spigot-platform | d141aa5b5 | verified | Velocity forwarding access resolved reflectively for Paper platforms. |
+| WS-65 | never opened | — | n/a | planned | No branch, no commit; slot intentionally unused. |
+| WS-66 | AuthMe reload | ws/66-authme-reload | 45ac44e4f | verified | Single-pass `reloadPlugin()` refreshes config, logger and warnings together. |
+| WS-67 | proxy deep pass | ws/67-proxy-deep | b880d18f3 | verified | Bridge pending maps and sets bounded to 256 entries. |
+| WS-68 | tools hardening | ws/68-tools-hardening | c258b3a57 | verified | TagReplacer append paths preserve each tag body without regex corruption. |
+| WS-69 | database schema | ws/69-db-schema | 2cd23a6d8 | verified | Index migrations added for scanned LAST_IP, LAST_LOGIN and EMAIL columns. |
+| WS-70 | command hot path | ws/70-command-hotpath | 99dccd58f | verified | CommandMapper registration uses ordered, first-wins label maps. |
+| WS-71 | test dedup, second pass | ws/71-test-dedup-2 | b5d98f1e9 | verified | Shared SessionService test fixture removed duplicated mock setup. |
+| WS-72 | startup tests | ws/72-startup-tests | 8fad4da5d | verified | StartupTestExtension centralizes logger setup and teardown. |
+| WS-73 | API deep pass | ws/73-api-deep | 4d54d8a08 | verified | Shared API event fixtures for addresses and item stacks. |
+| WS-74 | command tests | ws/74-command-tests | 94d28b740 | verified | CommandTestFixtures consolidates sender, permission and player mocks. |
+| WS-75 | verification semantics | ws/75-verification-semantics | f58dbb765 | verified | Public Result enum replaces ambiguous verification outcomes. |
+| WS-76 | proxy HMAC verification | ws/76-proxy-hmac | 2aa21c750 | verified | performLogin rejects blank type, name and HMAC before processing. |
+| WS-77 | Spigot 1.8 audit | ws/77-spigot18 | 3967319d8 | running | Legacy adapter audit commit exists on the branch; never merged and no report. |
+| WS-78 | docs: registry, sessions, integration, remaster guide | ws/78-docs-final | 07f7e78fd | verified | Registry rebuilt from verified branches, merges and report files. |
+| WS-79 | read-only remaining technical-debt audit | ws/79-debt-audit | 5b310d59f | audit | 19 findings (4 P1) catalogued; P1 items later fixed by WS-94..97 and WS-102. |
+| WS-80 | read-only concurrency and lifecycle audit | ws/80-concurrency-audit | 21b31a9cd | audit | Found session monitor, limbo lifecycle, shutdown waits and lock contention; drove WS-93..98. |
+| WS-81 | read-only perf/allocation/DB audit | ws/81-perf-audit | 6715621b1 | audit | 13 findings; confirmed earlier fixes and isolated remaining join/login hot paths. |
+| WS-82 | read-only post-dedup test audit | ws/82-test-audit | 99aa49fc9 | audit | 6 findings; two flaky assertions and four duplication items for later test waves. |
+| WS-83 | mail deep pass | ws/83-mail-deep | da9521eb7 | verified | Email templates rendered in one pass into one immutable result. |
+| WS-84 | process register / email | ws/84-process-register | aee533e4d | verified | Registration snapshots the player name once; later merge fixed a test fixture. |
+| WS-85 | util core | ws/85-util-core | 655c15c96 | verified | IP helpers guard null/blank input and avoid needless address resolution. |
+| WS-86 | residual service hardening | ws/86-service-residual | 1edacfe0c | verified | FloodgateService uses constructor injection and SettingsDependent. |
+| WS-87 | login hot path, second pass | ws/87-process-login | b0b361f5b | verified | Login success messages no longer repeat per-player lookups. |
+| WS-88 | join hot path, second pass | ws/88-process-join | f909dfc48 | verified | Per-process joining set prevents overlapping joins and clears in `finally`. |
+| WS-89 | test determinism cleanup | ws/89-test-determinism | f7c090174 | verified | Negative wall-clock assertions removed from platform adapter tests. |
+| WS-90 | Spigot dialog/platform test fixtures | ws/90-spigot-test-fixtures | b244a4493 | verified | One PaperDialogFlow fixture replaces repeated inline mocks. |
+| WS-91 | captcha hardening | ws/91-captcha | cbcb44904 | verified | Captcha codes can be cleared by normalized name on shared paths. |
+| WS-92 | process root | ws/92-process-root | 5344dabf1 | verified | Force-login normalization computed only where needed. |
+| WS-93 | SessionService monitor scope | ws/93-session-lock | 924500d15 | verified | Synchronization narrowed to the session-claim block; no JDBC under the monitor. |
+| WS-94 | batched quit update | ws/94-quit-batch | 9ce7b1e42 | verified | One `updateOnQuit` statement replaces up to four quit writes. |
+| WS-95 | DB row mapping | ws/95-db-rowmap | 3778735ab | verified | Column indices resolved once from metadata instead of per row by name. |
+| WS-96 | shutdown/reload lifecycle | ws/96-shutdown-lifecycle | 646ff72ab | verified | Disable drains workers on a daemon thread with a bounded 2 s join. |
+| WS-97 | packet setup lock and ender pearl tracking | ws/97-packet-pearls | d9211b22b | verified | `setup()` lock narrowed; pearls tracked by shooter instead of world scans. |
+| WS-98 | cache/disk lock contention | ws/98-cache-locks | 30a0a91dc | verified | Limbo file locks stripped by segment and write flags kept consistent. |
+| WS-99 | message hot path | ws/99-message-hotpath | 04e190804 | verified | Messages caches settings once as SettingsDependent; lookups reuse cached state. |
+| WS-100 | GeoIP cache and reader lifecycle | ws/100-geoip-cache | b03543354 | verified | Bounded 512-entry GeoIP positive cache with reader built outside the lock. |
+| WS-101 | datasource query batching | ws/101-ds-query-batch | fbf45117c | verified | `getAllAuths` batches lookups into one id-keyed map instead of per-row queries. |
+| WS-102 | proxy.started handshake retry cap | ws/102-proxy-retry-cap | 562e9b4ce | verified | Deferred handshake retries capped at 10 with one terminal warning. |
+| WS-103 | reflection failure diagnostics | ws/103-reflection-logs | 8adb9e500 | verified | Reflection failures logged once at FINE instead of repeated stack traces. |
+| WS-104 | limbo I/O continuation | ws/104-limbo-io-check | e11d7a0a3 | verified | Limbo reads served from a bounded snapshot with off-thread persistence. |
+| WS-105 | debt sweep | ws/105-debt-sweep | a848f09ef | verified | Converter builder duplication removed and stale debt items swept. |
+| WS-106 | test-only hygiene | ws/106-hygiene | 0fa43181b | verified | Unused test imports removed and silent catches replaced with assertions. |
+| WS-107 | dialog close sweep + logger reset | ws/107-dialog-sweep | ea34c13d8 | verified | Dialog close removes one session by UUID in O(1); logger reset made testable. |
+| WS-108 | command purge accuracy | ws/108-command-purge | 857ff9092 | verified | Duplicate labels warn once and purge logs counts it can actually prove. |
+| WS-109 | premium cleanup | ws/109-premium-cleanup | 8fedfb0cc | verified | Premium-name flush coalesced behind a dirty flag with at most one queued task. |
+| WS-110 | final review | ws/110-final-review | n/a | n/a | Read-only final review; branch has no own commit beyond the WS-101 merge. |
+| WS-111 | config/docs consistency audit | ws/111-config-docs-audit | b78680570 | reported | Ten config/doc findings on the branch (14 stale generated keys); unmerged. |
+| WS-112 | final reactor fixes | ws/112-final-fixes | f9a7e72fe | verified | Four final reactor defects fixed; focused core tests green and final reactor green. |
+| WS-113 | docs: registry, sessions, integration, remaster guide | ws/113-docs-refresh | n/a | reported | This docs refresh; its own commit hash is set after the commit (see note below). |
 
-## Merge log
-
-Chronological merge order and verification evidence are in [integration.md](integration.md).
-Later waves opened WS-79..WS-82 after this registry snapshot; they are tracked by the orchestrator.
+WS-113's hash is filled in the second docs commit, because the first commit cannot contain its own
+hash. Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
+[sessions.md](sessions.md).
