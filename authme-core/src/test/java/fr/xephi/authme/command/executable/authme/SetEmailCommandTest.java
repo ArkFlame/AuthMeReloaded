@@ -17,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
+import java.util.Locale;
 
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync;
 import static org.mockito.BDDMockito.given;
@@ -73,7 +74,7 @@ class SetEmailCommandTest {
         String user = "nonexistent";
         String email = "mail@example.com";
         given(validationService.validateEmail(email)).willReturn(true);
-        given(dataSource.getAuth(user)).willReturn(null);
+        given(dataSource.getAuth(user.toLowerCase(Locale.ROOT))).willReturn(null);
         setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
 
         // when
@@ -81,7 +82,7 @@ class SetEmailCommandTest {
 
         // then
         verify(validationService).validateEmail(email);
-        verify(dataSource).getAuth(user);
+        verify(dataSource).getAuth(user.toLowerCase(Locale.ROOT));
         verify(commandService).send(sender, MessageKey.UNKNOWN_USER);
         verifyNoMoreInteractions(dataSource);
     }
@@ -93,7 +94,7 @@ class SetEmailCommandTest {
         String email = "mail@example.com";
         given(validationService.validateEmail(email)).willReturn(true);
         PlayerAuth auth = mock(PlayerAuth.class);
-        given(dataSource.getAuth(user)).willReturn(auth);
+        given(dataSource.getAuth(user.toLowerCase(Locale.ROOT))).willReturn(auth);
         given(validationService.isEmailFreeForRegistration(email, sender)).willReturn(false);
         setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
 
@@ -102,7 +103,7 @@ class SetEmailCommandTest {
 
         // then
         verify(validationService).validateEmail(email);
-        verify(dataSource).getAuth(user);
+        verify(dataSource).getAuth(user.toLowerCase(Locale.ROOT));
         verify(validationService).isEmailFreeForRegistration(email, sender);
         verify(commandService).send(sender, MessageKey.EMAIL_ALREADY_USED_ERROR);
         verifyNoMoreInteractions(dataSource);
@@ -117,7 +118,7 @@ class SetEmailCommandTest {
         String email = "new-addr@example.org";
         given(validationService.validateEmail(email)).willReturn(true);
         PlayerAuth auth = mock(PlayerAuth.class);
-        given(dataSource.getAuth(user)).willReturn(auth);
+        given(dataSource.getAuth(user.toLowerCase(Locale.ROOT))).willReturn(auth);
         given(validationService.isEmailFreeForRegistration(email, sender)).willReturn(true);
         given(dataSource.updateEmail(auth)).willReturn(updateSuccessful);
         setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
@@ -127,7 +128,7 @@ class SetEmailCommandTest {
 
         // then
         verify(validationService).validateEmail(email);
-        verify(dataSource).getAuth(user);
+        verify(dataSource).getAuth(user.toLowerCase(Locale.ROOT));
         verify(validationService).isEmailFreeForRegistration(email, sender);
         verify(commandService).send(sender, expectedMessage);
         verify(dataSource).updateEmail(auth);

@@ -13,6 +13,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
+import java.util.Locale;
 
 import static org.hamcrest.Matchers.both;
 import static org.hamcrest.Matchers.containsString;
@@ -47,7 +48,7 @@ class GetIpCommandTest {
         // given: offline player (not resolvable to a Player)
         String offlineName = "Testt";
         given(bukkitService.getPlayerExact(offlineName)).willReturn(null);
-        given(dataSource.getAuth(offlineName)).willReturn(null);
+        given(dataSource.getAuth(offlineName.toLowerCase(Locale.ROOT))).willReturn(null);
 
         // when
         CommandSender offlineSender = executeAndVerifyLookup(offlineName);
@@ -60,7 +61,7 @@ class GetIpCommandTest {
         String ip = "44.111.22.33";
         Player player = TestPlayerFactory.mockPlayerWithNameAndIp(playerName, ip);
         given(bukkitService.getPlayerExact(playerName)).willReturn(player);
-        given(dataSource.getAuth(playerName)).willReturn(null);
+        given(dataSource.getAuth(playerName.toLowerCase(Locale.ROOT))).willReturn(null);
 
         // when
         CommandSender sender = executeAndVerifyLookup(playerName);
@@ -78,7 +79,7 @@ class GetIpCommandTest {
         Player player = TestPlayerFactory.mockPlayerWithNameAndIp(playerName, ip);
         given(bukkitService.getPlayerExact(playerName)).willReturn(player);
         PlayerAuth auth = PlayerAuth.builder().name("t").lastIp("44.33.22.11").registrationIp("77.11.44.88").build();
-        given(dataSource.getAuth(playerName)).willReturn(auth);
+        given(dataSource.getAuth(playerName.toLowerCase(Locale.ROOT))).willReturn(auth);
 
         // when
         CommandSender sender = executeAndVerifyLookup(playerName);
@@ -96,7 +97,7 @@ class GetIpCommandTest {
         given(player.getName()).willReturn(playerName);
         given(player.getAddress()).willReturn(null);
         given(bukkitService.getPlayerExact(playerName)).willReturn(player);
-        given(dataSource.getAuth(playerName)).willReturn(null);
+        given(dataSource.getAuth(playerName.toLowerCase(Locale.ROOT))).willReturn(null);
 
         // when
         CommandSender sender = executeAndVerifyLookup(playerName);
@@ -109,7 +110,7 @@ class GetIpCommandTest {
         CommandSender sender = mock(CommandSender.class);
         command.executeCommand(sender, Collections.singletonList(playerName));
         verify(bukkitService).getPlayerExact(playerName);
-        verify(dataSource).getAuth(playerName);
+        verify(dataSource).getAuth(playerName.toLowerCase(Locale.ROOT));
         return sender;
     }
 }

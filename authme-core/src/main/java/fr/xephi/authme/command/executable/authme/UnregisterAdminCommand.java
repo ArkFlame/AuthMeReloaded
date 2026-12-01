@@ -22,7 +22,7 @@ public class UnregisterAdminCommand extends AbstractPlayerAuthCommand {
     @Override
     public void executeCommand(final CommandSender sender, List<String> arguments) {
         String playerName = arguments.get(0);
-        if (!getDataSource().isAuthAvailable(playerName)) {
+        if (!getDataSource().isAuthAvailable(normalizeName(playerName))) {
             getCommonService().send(sender, MessageKey.UNKNOWN_USER);
             return;
         }
