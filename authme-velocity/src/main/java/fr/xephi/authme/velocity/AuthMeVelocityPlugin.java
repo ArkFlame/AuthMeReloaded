@@ -32,6 +32,7 @@ import java.nio.file.Path;
 public final class AuthMeVelocityPlugin extends AbstractAuthMeVelocityPlugin {
 
     private final ProxyServer server;
+    private final Logger logger;
     private final VelocityConfigManager configManager;
     private final VelocityProxyBridge proxyBridge;
 
@@ -39,6 +40,7 @@ public final class AuthMeVelocityPlugin extends AbstractAuthMeVelocityPlugin {
     public AuthMeVelocityPlugin(ProxyServer server, Logger logger, @DataDirectory Path dataDirectory) {
         super(server, logger, dataDirectory);
         this.server = server;
+        this.logger = logger;
         this.configManager = new VelocityConfigManager(dataDirectory);
         this.proxyBridge = new VelocityProxyBridge(server, logger, configManager.getConfiguration(),
             new VelocityAuthenticationStore(), dataDirectory);
@@ -46,6 +48,8 @@ public final class AuthMeVelocityPlugin extends AbstractAuthMeVelocityPlugin {
 
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
+        logger.info("{} {} initializing on {}", AbstractAuthMeVelocityPlugin.PLUGIN_NAME,
+            AbstractAuthMeVelocityPlugin.PLUGIN_VERSION, server.getVersion());
         proxyBridge.registerChannels();
         proxyBridge.logConfigurationDetails();
         CommandMeta meta = server.getCommandManager().metaBuilder("avreloadproxy")

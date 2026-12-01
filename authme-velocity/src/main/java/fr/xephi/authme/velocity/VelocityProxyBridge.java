@@ -2,6 +2,7 @@ package fr.xephi.authme.velocity;
 
 import com.google.common.io.ByteArrayDataInput;
 import com.google.common.io.ByteStreams;
+import com.velocitypowered.api.event.EventManager;
 import com.velocitypowered.api.event.command.CommandExecuteEvent;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
@@ -16,6 +17,7 @@ import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.ChannelIdentifier;
+import com.velocitypowered.api.proxy.messages.ChannelRegistrar;
 import com.velocitypowered.api.proxy.messages.LegacyChannelIdentifier;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
@@ -47,10 +49,16 @@ final class VelocityProxyBridge {
 
     private static final String PROXY_IDENTITY = "velocity";
     private static final int MAX_RETRIES = 3;
+    // The handshake identity is constant, so serialize it once instead of on every deferred send.
+    private static final byte[] PROXY_STARTED_PAYLOAD = ProxyMessages.proxyStarted(PROXY_IDENTITY);
 
     private final ProxyServer proxyServer;
     private final Logger logger;
     private volatile VelocityProxyConfiguration configuration;
+    private volatile EventManager eventManager;
+    private volatile ChannelRegistrar channelRegistrar;
+    private volatile boolean channelsRegistered;
+    private volatile boolean shutdown;
     private final VelocityAuthenticationStore authenticationStore;
     private final Map<String, AtomicInteger> pendingAutoLogins = new ConcurrentHashMap<>();
     private final Set<String> notifiedAuthServers = ConcurrentHashMap.newKeySet();
@@ -86,7 +94,13 @@ final class VelocityProxyBridge {
     }
 
     void registerChannels() {
-        proxyServer.getChannelRegistrar().register(AUTHME_CHANNEL, AUTHME_LEGACY_CHANNEL);
+        if (shutdown) {
+            return;
+        }
+        ChannelRegistrar registrar = proxyServer.getChannelRegistrar();
+        this.channelRegistrar = registrar;
+        registrar.register(AUTHME_CHANNEL, AUTHME_LEGACY_CHANNEL);
+        channelsRegistered = true;
         logger.info("Registered AuthMe Velocity bridge channel");
         broadcastProxyStartedHandshake();
         premiumVerificationManager.register();
@@ -109,7 +123,7 @@ final class VelocityProxyBridge {
     }
 
     private void broadcastProxyStartedHandshake() {
-        byte[] payload = ProxyMessages.proxyStarted(PROXY_IDENTITY);
+        byte[] payload = PROXY_STARTED_PAYLOAD;
         int notified = 0;
         int deferred = 0;
         for (RegisteredServer server : proxyServer.getAllServers()) {
@@ -135,13 +149,16 @@ final class VelocityProxyBridge {
     }
 
     private void scheduleHandshakeRetry(RegisteredServer server) {
+        if (shutdown) {
+            return;
+        }
         String serverName = server.getServerInfo().getName();
         if (!handshakeRetriesPending.add(serverName)) {
             return;
         }
         retryScheduler.schedule(() -> {
             handshakeRetriesPending.remove(serverName);
-            if (!notifiedAuthServers.contains(serverName)) {
+            if (!shutdown && !notifiedAuthServers.contains(serverName)) {
                 sendProxyStartedHandshakeIfPending(server, null);
             }
         }, 1, TimeUnit.SECONDS);
@@ -176,7 +193,7 @@ final class VelocityProxyBridge {
             return;
         }
         final var identifier = event.getIdentifier();
-        if (!(identifier.equals(AUTHME_CHANNEL) || identifier.equals(AUTHME_LEGACY_CHANNEL))) {
+        if (!AUTHME_CHANNEL.equals(identifier) && !AUTHME_LEGACY_CHANNEL.equals(identifier)) {
             return;
         }
         if (!(event.getSource() instanceof ServerConnection serverConnection)) {
@@ -196,21 +213,27 @@ final class VelocityProxyBridge {
 
     private void dispatchPluginMessage(ParsedMessage message, ServerConnection serverConnection) {
         String playerName = message.playerName();
-        String serverName = serverConnection.getServer().getServerInfo().getName();
 
         switch (message.type()) {
-            case LOGIN -> handleLoginMessage(playerName, serverName, serverConnection);
-            case LOGOUT -> handleLogoutMessage(playerName, serverName);
-            case PERFORM_LOGIN_ACK -> handlePerformLoginAck(playerName, serverName);
+            case LOGIN -> handleLoginMessage(playerName, serverConnection);
+            case LOGOUT -> handleLogoutMessage(playerName, serverName(serverConnection));
+            case PERFORM_LOGIN_ACK -> handlePerformLoginAck(playerName, serverName(serverConnection));
             default -> handlePremiumMessage(message.type(), playerName);
         }
     }
 
-    private void handleLoginMessage(String playerName, String serverName, ServerConnection serverConnection) {
-        if (configuration.isAuthServer(serverConnection.getServer())) {
+    private static String serverName(ServerConnection connection) {
+        RegisteredServer server = connection.getServer();
+        return server == null ? "(none)" : server.getServerInfo().getName();
+    }
+
+    private void handleLoginMessage(String playerName, ServerConnection serverConnection) {
+        String serverName = serverName(serverConnection);
+        RegisteredServer server = serverConnection.getServer();
+        if (server != null && configuration.isAuthServer(server)) {
             logger.info("Player {} authenticated on auth server '{}'", playerName, serverName);
 
-            proxyServer.getPlayer(playerName).ifPresent(player -> proxyServer.getEventManager().fireAndForget(
+            proxyServer.getPlayer(playerName).ifPresent(player -> fireEvent(
                 new AuthMeVelocityLoginEvent(player, requiresPremiumVerification(playerName))));
 
             authenticationStore.markAuthenticated(playerName);
@@ -230,8 +253,7 @@ final class VelocityProxyBridge {
         // A retry still in flight must not log the player back in after the logout
         pendingAutoLogins.remove(VelocityAuthenticationStore.normalizeName(playerName));
         authenticationStore.markLoggedOut(playerName);
-        proxyServer.getPlayer(playerName).ifPresent(player ->
-            proxyServer.getEventManager().fireAndForget(new AuthMeVelocityLogoutEvent(player)));
+        proxyServer.getPlayer(playerName).ifPresent(player -> fireEvent(new AuthMeVelocityLogoutEvent(player)));
         if (configuration.sendOnLogoutEnabled()) {
             redirectPlayer(playerName, configuration.sendOnLogoutTarget(), "logout", true);
         }
@@ -266,6 +288,19 @@ final class VelocityProxyBridge {
         } else if (type == ProxyMessageType.PREMIUM_LIST_CHUNK) {
             premiumNames.handleChunk(playerName);
         }
+    }
+
+    /** Resolves the event manager once and reuses it for all bridge events. */
+    private void fireEvent(Object event) {
+        EventManager manager = eventManager;
+        if (manager == null) {
+            manager = proxyServer.getEventManager();
+            if (manager == null) {
+                return;
+            }
+            eventManager = manager;
+        }
+        manager.fireAndForget(event);
     }
 
     /**
@@ -465,9 +500,21 @@ final class VelocityProxyBridge {
     }
 
     void shutdown() {
+        if (shutdown) {
+            return;
+        }
+        // Set before cancelling tasks so an in-flight event cannot schedule more work.
+        shutdown = true;
         logger.info("Shutting down retry scheduler");
         premiumVerificationManager.shutdown();
         retryScheduler.shutdownNow();
+        if (channelsRegistered) {
+            ChannelRegistrar registrar = channelRegistrar;
+            if (registrar != null) {
+                registrar.unregister(AUTHME_CHANNEL, AUTHME_LEGACY_CHANNEL);
+                channelsRegistered = false;
+            }
+        }
     }
 
     private void sendAutoLoginIfAlreadySwitched(String normalizedName, RegisteredServer authServer) {
@@ -508,7 +555,7 @@ final class VelocityProxyBridge {
         if (!notifiedAuthServers.add(serverName)) {
             return;
         }
-        byte[] payload = ProxyMessages.proxyStarted(PROXY_IDENTITY);
+        byte[] payload = PROXY_STARTED_PAYLOAD;
         // Try via the specific triggering connection first to avoid the race condition where
         // ServerConnectedEvent fires before the player is added to RegisteredServer.playersConnected.
         boolean sent = triggeringConnection != null
@@ -529,14 +576,20 @@ final class VelocityProxyBridge {
     }
 
     private void initiatePendingLogin(String normalizedName) {
+        if (shutdown) {
+            return;
+        }
         AtomicInteger attempts = new AtomicInteger(0);
         pendingAutoLogins.put(normalizedName, attempts);
         scheduleRetry(normalizedName, attempts);
     }
 
     private void scheduleRetry(String normalizedName, AtomicInteger attempts) {
+        if (shutdown) {
+            return;
+        }
         retryScheduler.schedule(() -> {
-            if (pendingAutoLogins.get(normalizedName) != attempts) {
+            if (shutdown || pendingAutoLogins.get(normalizedName) != attempts) {
                 return;
             }
             Optional<Player> playerOpt = proxyServer.getPlayer(normalizedName);
@@ -573,6 +626,9 @@ final class VelocityProxyBridge {
     }
 
     private ParsedMessage parseMessage(byte[] data) {
+        if (data == null) {
+            return new ParsedMessage(null, null);
+        }
         ByteArrayDataInput input = ByteStreams.newDataInput(data);
         try {
             String typeId = input.readUTF();
@@ -589,8 +645,10 @@ final class VelocityProxyBridge {
                 return new ParsedMessage(null, null);
             }
             return new ParsedMessage(type, rawArgument ? argument : VelocityAuthenticationStore.normalizeName(argument));
-        } catch (IllegalStateException e) {
-            logger.warn("Received malformed AuthMe plugin message on the authme:main channel");
+        } catch (RuntimeException e) {
+            // Guava wraps truncated/invalid modified-UTF reads in IllegalStateException; other
+            // runtime failures from a malformed packet must not escape into the event bus either.
+            logger.warn("Received malformed AuthMe plugin message on the authme:main channel: {}", e.toString());
             return new ParsedMessage(null, null);
         }
     }

@@ -3,8 +3,13 @@ package fr.xephi.authme.velocity;
 import com.google.common.io.ByteArrayDataInput;
 import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
+import fr.xephi.authme.proxy.ProxyMessageSecurity;
 
 import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Helpers shared by the velocity proxy tests. */
 final class ProxyTestFixtures {
@@ -19,6 +24,24 @@ final class ProxyTestFixtures {
         return output.toByteArray();
     }
 
+    /** A packet whose second modified-UTF field is invalid, to exercise malformed-packet handling. */
+    static byte[] invalidUtfPayload() {
+        ByteArrayDataOutput output = ByteStreams.newDataOutput();
+        output.writeUTF("login");
+        output.write(new byte[] {0, 2, (byte) 0xC3, 0x28});
+        return output.toByteArray();
+    }
+
+    static void assertPerformLogin(byte[] payload, String playerName, String sharedSecret, UUID premiumUuid) {
+        ByteArrayDataInput input = ByteStreams.newDataInput(payload);
+        assertEquals("perform.login", input.readUTF());
+        assertEquals(playerName, input.readUTF());
+        long timestamp = input.readLong();
+        assertEquals(premiumUuid == null ? "" : premiumUuid.toString(), input.readUTF());
+        assertEquals(ProxyMessageSecurity.computeHmac(sharedSecret, playerName, timestamp, premiumUuid), input.readUTF());
+        assertTrue(Math.abs(System.currentTimeMillis() - timestamp) < 5000L, "timestamp should be recent");
+    }
+
     static VelocityProxyConfiguration configuration(boolean autoLogin, boolean keepOfflineUuid) {
         return configuration(autoLogin, keepOfflineUuid, Set.of("/login"));
     }
@@ -27,13 +50,6 @@ final class ProxyTestFixtures {
         return new VelocityProxyConfiguration(Set.of("lobby"), false, true,
             "Authentication required.", autoLogin, false, "", true,
             commands, true, "", "test-secret", keepOfflineUuid);
-    }
-
-    static long timestamp(byte[] payload) {
-        ByteArrayDataInput input = ByteStreams.newDataInput(payload);
-        input.readUTF();
-        input.readUTF();
-        return input.readLong();
     }
 
     static byte[] chunkPayload(int seq, boolean last, String csv) {
