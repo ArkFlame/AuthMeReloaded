@@ -65,6 +65,7 @@ public class FoliaPlatformAdapterTest {
             FoliaChatListener.class,
             PaperDialogFlowListener.class,
             PaperProxyAutoLoginListener.class,
+            PaperTeleportShutdownListener.class,
             FoliaPlayerSpawnLocationListener.class,
             PaperLoginValidationListener.class,
             PlayerOpenSignListener.class)));

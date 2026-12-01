@@ -55,14 +55,23 @@ public final class VelocityForwardingAccess {
                 if (current == null) {
                     current = resolve();
                     if (current.failure != null) {
-                        reportFailureOnce(current.failure);
+                        reportFailureOnce(Level.WARNING, "Could not read Paper Velocity forwarding settings; "
+                            + "assuming proxy forwarding is disabled", current.failure);
                         return false;
                     }
                     handles = current;
                 }
             }
         }
-        return current.read();
+        Boolean value = current.read();
+        if (value == null) {
+            reportFailureOnce(Level.FINE, "Cached Velocity forwarding handle could not be read",
+                current.lastError);
+            return false;
+        }
+        // A successful read ends the failure streak, so a later failure is reported again.
+        failureReported = false;
+        return value;
     }
 
     void resetCachedHandles() {
@@ -72,11 +81,10 @@ public final class VelocityForwardingAccess {
         }
     }
 
-    private void reportFailureOnce(Throwable failure) {
+    private void reportFailureOnce(Level level, String message, Throwable failure) {
         if (!failureReported) {
             failureReported = true;
-            LOGGER.log(Level.WARNING, "Could not read Paper Velocity forwarding settings; "
-                + "assuming proxy forwarding is disabled", failure);
+            LOGGER.log(level, message, failure);
         }
     }
 
@@ -104,6 +112,8 @@ public final class VelocityForwardingAccess {
         private final Field velocity;
         private final Field enabled;
         private final Throwable failure;
+        // Set by a failed read so the owner can report it once per failure streak.
+        private volatile Throwable lastError;
 
         Handles(Object config, Field proxies, Field velocity, Field enabled, Throwable failure) {
             this.config = config;
@@ -113,7 +123,8 @@ public final class VelocityForwardingAccess {
             this.failure = failure;
         }
 
-        boolean read() {
+        /** @return the flag, or {@code null} when the cached handles could not be read */
+        Boolean read() {
             if (failure != null) {
                 return false;
             }
@@ -122,8 +133,8 @@ public final class VelocityForwardingAccess {
                 Object velocityValue = velocity.get(proxiesValue);
                 return Boolean.TRUE.equals(enabled.get(velocityValue));
             } catch (ReflectiveOperationException | RuntimeException e) {
-                LOGGER.log(Level.FINE, "Cached Velocity forwarding handle could not be read", e);
-                return false;
+                lastError = e;
+                return null;
             }
         }
     }

@@ -38,9 +38,16 @@ final class FoliaTaskScheduler {
 
     private final Set<CancellableTask> trackedTasks = ConcurrentHashMap.newKeySet();
 
+    // Registers the disable listener on the global thread; entity tasks may run on an async login thread.
+    private final SchedulerProvider scheduler;
+
     // Written and read on different threads: the owner pins the disable listener to one plugin instance.
     private volatile AuthMe lifecycleOwner;
     private volatile boolean shutdown;
+
+    FoliaTaskScheduler(SchedulerProvider scheduler) {
+        this.scheduler = scheduler;
+    }
 
     static boolean isOwnedByCurrentThread(Entity entity) {
         return Bukkit.isOwnedByCurrentRegion(entity);
@@ -51,7 +58,7 @@ final class FoliaTaskScheduler {
     }
 
     void runOnEntityThread(AuthMe plugin, Entity entity, Runnable task) {
-        if (isDisabled(plugin)) {
+        if (shutdown || isDisabled(plugin)) {
             shutdown();
             return;
         }
@@ -61,7 +68,7 @@ final class FoliaTaskScheduler {
     }
 
     CancellableTask runDelayedOnEntityThread(AuthMe plugin, Entity entity, Runnable task, long delay) {
-        if (isDisabled(plugin)) {
+        if (shutdown || isDisabled(plugin)) {
             shutdown();
             return NO_OP_TASK;
         }
@@ -73,15 +80,20 @@ final class FoliaTaskScheduler {
 
     CancellableTask runAtFixedRateOnEntityThread(AuthMe plugin, Entity entity, Runnable task,
                                                   long delay, long period) {
-        if (isDisabled(plugin)) {
+        if (shutdown || isDisabled(plugin)) {
             shutdown();
             return NO_OP_TASK;
         }
         ensureLifecycle(plugin);
-        return track(
-            entity.getScheduler().runAtFixedRate(plugin, ignored -> task.run(), null,
-                atLeastOneTick(delay), atLeastOneTick(period)),
-            "repeating entity task");
+        try {
+            return track(
+                entity.getScheduler().runAtFixedRate(plugin, ignored -> task.run(), null,
+                    atLeastOneTick(delay), atLeastOneTick(period)),
+                "repeating entity task");
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.FINE, "Skipped repeating entity task because the scheduler rejected it", e);
+            return NO_OP_TASK;
+        }
     }
 
     /** Folia rejects delays and periods below one tick, whereas the Bukkit scheduler treats 0 as "next tick". */
@@ -101,12 +113,27 @@ final class FoliaTaskScheduler {
         synchronized (this) {
             if (plugin != lifecycleOwner) {
                 lifecycleOwner = plugin;
-                Server server = plugin.getServer();
-                PluginManager pluginManager = server == null ? null : server.getPluginManager();
-                if (pluginManager != null) {
-                    pluginManager.registerEvents(new DisableListener(), plugin);
+                Runnable registration = () -> registerDisableListener(plugin);
+                // registerEvents runs off the global thread on an async login thread, which a regionized
+                // server may reject: defer to the global thread unless we are already on it.
+                if (scheduler.isGlobalThread()) {
+                    registration.run();
+                } else {
+                    try {
+                        scheduler.runOnGlobalThread(plugin, registration);
+                    } catch (RuntimeException e) {
+                        LOGGER.log(Level.FINE, "Could not schedule the Folia disable-listener registration", e);
+                    }
                 }
             }
+        }
+    }
+
+    private void registerDisableListener(AuthMe plugin) {
+        Server server = plugin.getServer();
+        PluginManager pluginManager = server == null ? null : server.getPluginManager();
+        if (pluginManager != null) {
+            pluginManager.registerEvents(new DisableListener(), plugin);
         }
     }
 
@@ -128,9 +155,16 @@ final class FoliaTaskScheduler {
     private void submitOneShot(EntityScheduler scheduler, AuthMe plugin, OneShotTask tracked,
                                String taskKind, long delay) {
         trackedTasks.add(tracked);
-        ScheduledTask scheduled = delay < 0
-            ? scheduler.run(plugin, tracked, null)
-            : scheduler.runDelayed(plugin, tracked, null, atLeastOneTick(delay));
+        ScheduledTask scheduled;
+        try {
+            scheduled = delay < 0
+                ? scheduler.run(plugin, tracked, null)
+                : scheduler.runDelayed(plugin, tracked, null, atLeastOneTick(delay));
+        } catch (RuntimeException e) {
+            trackedTasks.remove(tracked);
+            LOGGER.log(Level.FINE, "Skipped " + taskKind + " because the scheduler rejected it", e);
+            return;
+        }
         tracked.bind(scheduled);
         if (scheduled == null) {
             trackedTasks.remove(tracked);

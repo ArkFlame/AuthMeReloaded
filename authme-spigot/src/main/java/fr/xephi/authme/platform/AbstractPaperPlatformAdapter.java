@@ -96,6 +96,12 @@ public abstract class AbstractPaperPlatformAdapter extends AbstractSpigotPlatfor
         return pendingTeleports.size();
     }
 
+    /** Package-private test hook: the pending future for a player, or {@code null}. */
+    CompletableFuture<Boolean> pendingTeleportFuture(UUID uuid) {
+        PendingTeleport pending = pendingTeleports.get(uuid);
+        return pending == null ? null : pending.future;
+    }
+
     private void discard(UUID uuid, PendingTeleport expected) {
         PendingTeleport pending = expected == null
             ? pendingTeleports.remove(uuid) : pendingTeleports.remove(uuid, expected) ? expected : null;
@@ -109,10 +115,16 @@ public abstract class AbstractPaperPlatformAdapter extends AbstractSpigotPlatfor
             pending.future.complete(false);
             return;
         }
-        if (pending.player.getScheduler().run(JavaPlugin.getPlugin(AuthMe.class),
-            ignored -> startChainedTeleport(pending),
-            () -> pending.future.complete(false)) == null) {
-            pending.future.complete(false);
+        try {
+            AuthMe plugin = JavaPlugin.getPlugin(AuthMe.class);
+            if (pending.player.getScheduler().run(plugin,
+                ignored -> startChainedTeleport(pending),
+                () -> pending.future.complete(false)) == null) {
+                pending.future.complete(false);
+            }
+        } catch (RuntimeException e) {
+            // Completing here also triggers the whenComplete callback that removes the map entry.
+            pending.completeExceptionally(e);
         }
     }
 
@@ -271,6 +283,7 @@ public abstract class AbstractPaperPlatformAdapter extends AbstractSpigotPlatfor
             chatListener,
             PaperDialogFlowListener.class,
             PaperProxyAutoLoginListener.class,
+            PaperTeleportShutdownListener.class,
             spawnListener,
             PaperLoginValidationListener.class,
             PlayerOpenSignListener.class);
