@@ -78,14 +78,8 @@ class ExpiringSetTest {
         set.add("my entry");
         Duration expiration = set.getExpiration("my entry");
         Duration unknownExpiration = set.getExpiration("bogus");
-<<<<<<< HEAD
-
         assertDuration(expiration, 2, TimeUnit.HOURS);
         assertDuration(unknownExpiration, -1, TimeUnit.SECONDS);
-=======
-        assertIsDuration(expiration, 2, TimeUnit.HOURS);
-        assertIsDuration(unknownExpiration, -1, TimeUnit.SECONDS);
->>>>>>> ws/43-util-deep
     }
 
     @Test
