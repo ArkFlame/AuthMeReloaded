@@ -13,12 +13,11 @@ import java.util.stream.Stream;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.sameInstance;
-import static org.mockito.Mockito.mock;
 
 /** Verifies the veto flags exposed by the asynchronous login and register events. */
 class AsyncEventContractTest {
 
-    private final Player player = mock(Player.class);
+    private final Player player = EventTestFixtures.player();
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("vetoEvents")

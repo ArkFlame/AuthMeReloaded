@@ -6,12 +6,11 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.sameInstance;
-import static org.mockito.Mockito.mock;
 
 /** Focused checks for the email-change event's values and nullability contract. */
 class EmailChangedEventTest {
 
-    private final Player player = mock(Player.class);
+    private final Player player = EventTestFixtures.player();
 
     @Test
     void exposesPlayerAndEmailValues() {

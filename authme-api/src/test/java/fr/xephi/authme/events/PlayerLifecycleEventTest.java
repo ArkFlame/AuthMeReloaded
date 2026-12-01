@@ -12,12 +12,11 @@ import java.util.stream.Stream;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.sameInstance;
-import static org.mockito.Mockito.mock;
 
 /** Focused checks for the events that simply carry the affected player. */
 class PlayerLifecycleEventTest {
 
-    private final Player player = mock(Player.class);
+    private final Player player = EventTestFixtures.player();
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("simplePlayerEvents")

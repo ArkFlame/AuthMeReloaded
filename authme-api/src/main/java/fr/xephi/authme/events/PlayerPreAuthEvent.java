@@ -3,6 +3,8 @@ package fr.xephi.authme.events;
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 
+import java.util.Objects;
+
 /**
  * Fired as early as possible during a join, as soon as AuthMe knows whether the joining player is
  * registered and needs to authenticate, and <b>before</b> any session lookup, premium bypass, limbo
@@ -41,9 +43,9 @@ public class PlayerPreAuthEvent extends AbstractCancellableEvent {
      */
     public PlayerPreAuthEvent(Player player, boolean registered, Source source, boolean isAsync) {
         super(isAsync);
-        this.player = player;
+        this.player = Objects.requireNonNull(player, "player");
         this.registered = registered;
-        this.source = source;
+        this.source = Objects.requireNonNull(source, "source");
     }
 
     /**

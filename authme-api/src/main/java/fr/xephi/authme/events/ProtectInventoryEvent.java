@@ -4,6 +4,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.Objects;
+
 /**
  * This event is called before the inventory data of a player is suppressed,
  * i.e. the inventory of the player is not displayed until he has authenticated.
@@ -26,6 +28,7 @@ public class ProtectInventoryEvent extends AbstractCancellableEvent {
      */
     public ProtectInventoryEvent(Player player, boolean isAsync) {
         super(isAsync);
+        Objects.requireNonNull(player, "player");
         this.player = player;
         this.storedInventory = player.getInventory().getContents();
         this.storedArmor = player.getInventory().getArmorContents();

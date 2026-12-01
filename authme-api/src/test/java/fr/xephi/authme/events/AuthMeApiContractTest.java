@@ -23,7 +23,7 @@ class AuthMeApiContractTest {
 
     @Test
     void everyEventRegistersDistinctHandlersThroughItsStaticList() throws Exception {
-        Set<Object> seenLists = new HashSet<>();
+        Set<Object> seenLists = new HashSet<>(CONCRETE_EVENTS.length);
         for (Class<?> eventClass : CONCRETE_EVENTS) {
             Object handlerList = eventClass.getMethod("getHandlerList").invoke(null);
             assertThat(eventClass.getSimpleName(), handlerList, notNullValue());
