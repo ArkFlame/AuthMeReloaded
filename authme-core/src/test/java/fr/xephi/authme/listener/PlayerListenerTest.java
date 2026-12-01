@@ -104,12 +104,21 @@ class PlayerListenerTest extends PlayerListenerMocks {
 
     private static final String TEST_PLAYER_NAME = "someone";
     private static final UUID TEST_PLAYER_UUID = UUID.fromString("753493c9-33ba-4a4a-bf61-1bce9d3c9a71");
+    private static final Field EVENT_CALLED_FIELD = spawnLocationEventCalledField();
+
+    private static Field spawnLocationEventCalledField() {
+        try {
+            Field field = SpawnLocationTracker.class.getDeclaredField("eventCalled");
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
 
     @AfterEach
     void resetSpawnLocationTracker() throws ReflectiveOperationException {
-        Field eventCalledField = SpawnLocationTracker.class.getDeclaredField("eventCalled");
-        eventCalledField.setAccessible(true);
-        eventCalledField.setBoolean(null, false);
+        EVENT_CALLED_FIELD.setBoolean(null, false);
     }
 
     /**

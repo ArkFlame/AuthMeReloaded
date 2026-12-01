@@ -9,11 +9,14 @@ import fr.xephi.authme.service.SessionService;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import io.papermc.paper.connection.PlayerConfigurationConnection;
+import io.papermc.paper.event.connection.configuration.AsyncPlayerConnectionConfigureEvent;
 import net.kyori.adventure.audience.Audience;
 import org.mockito.MockMakers;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -81,6 +84,25 @@ final class PaperDialogFlowTestSupport {
     }
     static <T> T inlineMock(Class<T> type) {
         return mock(type, withSettings().mockMaker(MockMakers.INLINE));
+    }
+
+    /** Creates a configure event for the given player, with an optional audience and client address. */
+    static AsyncPlayerConnectionConfigureEvent configureEvent(String playerName, UUID playerId, Audience audience,
+                                                              InetAddress clientAddress) {
+        PlayerProfile profile = inlineMock(PlayerProfile.class);
+        given(profile.getId()).willReturn(playerId);
+        given(profile.getName()).willReturn(playerName);
+        PlayerConfigurationConnection connection = inlineMock(PlayerConfigurationConnection.class);
+        given(connection.getProfile()).willReturn(profile);
+        if (audience != null) {
+            given(connection.getAudience()).willReturn(audience);
+        }
+        if (clientAddress != null) {
+            given(connection.getClientAddress()).willReturn(new InetSocketAddress(clientAddress, 25565));
+        }
+        AsyncPlayerConnectionConfigureEvent event = inlineMock(AsyncPlayerConnectionConfigureEvent.class);
+        given(event.getConnection()).willReturn(connection);
+        return event;
     }
 
     /** Listener plus the five services shared by all "skip pre-join dialog" cases. */
