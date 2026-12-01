@@ -191,6 +191,13 @@ public class PremiumNames {
             flushExecutor.execute(this::flushLoop);
         } catch (RejectedExecutionException e) {
             // An already queued flush drains the dirty flag; shutdown also writes the final state.
+            // If the executor was shut down while the cache stayed open, reset the latch so the
+            // next mutation can submit again instead of staying latched forever.
+            synchronized (flushLock) {
+                if (!closed) {
+                    flushScheduled = false;
+                }
+            }
             logger.warning("Could not schedule premium names cache flush for " + cacheFile + ": " + e.getMessage());
         }
     }

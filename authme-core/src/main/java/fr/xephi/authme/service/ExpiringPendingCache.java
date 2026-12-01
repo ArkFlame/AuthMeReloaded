@@ -12,9 +12,10 @@ import java.util.function.LongSupplier;
  * (an emailed code or a Mojang session check). Names are matched case-insensitively and
  * expired entries are discarded lazily or by explicit eviction; there is no background thread.
  *
- * <p>Size is bounded as well: once the cap is reached, a new {@link #put} drops the
- * earliest-expiring entry (ties broken by insertion order). With the fixed TTL this is
- * also the oldest-inserted entry. Writes are serialized to make the cap exact under
+ * <p>Size is bounded as well: once the cap is reached, a new {@link #put} drops one other
+ * entry. The victim is arbitrary rather than strictly the oldest, which keeps eviction
+ * O(1) so a handshake flood cannot trigger an O(n) scan per insert. The cap is the guard;
+ * TTL semantics are unchanged. Writes are serialized to make the cap exact under
  * concurrent floods; reads and expiry removals stay lock-free.</p>
  *
  * @param <V> the type of the cached value
@@ -25,7 +26,6 @@ final class ExpiringPendingCache<V> {
     static final int DEFAULT_MAX_SIZE = 10_000;
 
     private final ConcurrentHashMap<String, ExpiringValue<V>> entries = new ConcurrentHashMap<>();
-    private long insertionOrder;
     private final long ttlMillis;
     private final LongSupplier clock;
     private final int maxSize;
@@ -49,8 +49,8 @@ final class ExpiringPendingCache<V> {
 
     /**
      * Stores a value for the given player, replacing and re-timing any previous value.
-     * At the size cap the earliest-expiring entry is discarded first; a replacement of an
-     * existing name never evicts another player.
+     * At the size cap one other entry is discarded (the newly stored one is kept); a
+     * replacement of an existing name never evicts another player.
      *
      * @param name the player name (case-insensitive)
      * @param value the value to cache
@@ -58,9 +58,9 @@ final class ExpiringPendingCache<V> {
     synchronized void put(String name, V value) {
         String key = key(name);
         long expiresAt = clock.getAsLong() + ttlMillis;
-        entries.put(key, new ExpiringValue<>(value, expiresAt, ++insertionOrder));
+        entries.put(key, new ExpiringValue<>(value, expiresAt));
         if (entries.size() > maxSize) {
-            evictOldest();
+            evictOne(key);
         }
     }
 
@@ -119,21 +119,18 @@ final class ExpiringPendingCache<V> {
         return entries.size();
     }
 
-    private void evictOldest() {
-        Map.Entry<String, ExpiringValue<V>> oldest = null;
+    /**
+     * Removes the first entry that is not {@code keepKey}. A {@link ConcurrentHashMap}
+     * iterator visits the first non-empty bucket immediately, so this is O(1) in practice
+     * and never scans the whole map.
+     */
+    private void evictOne(String keepKey) {
         for (Map.Entry<String, ExpiringValue<V>> entry : entries.entrySet()) {
-            if (oldest == null || isOlder(entry.getValue(), oldest.getValue())) {
-                oldest = entry;
+            String key = entry.getKey();
+            if (!key.equals(keepKey) && entries.remove(key, entry.getValue())) {
+                return;
             }
         }
-        if (oldest != null) {
-            entries.remove(oldest.getKey(), oldest.getValue());
-        }
-    }
-
-    private static boolean isOlder(ExpiringValue<?> candidate, ExpiringValue<?> current) {
-        return candidate.expiresAt < current.expiresAt
-            || (candidate.expiresAt == current.expiresAt && candidate.sequence < current.sequence);
     }
 
     private static String key(String name) {
@@ -144,12 +141,10 @@ final class ExpiringPendingCache<V> {
 
         private final V value;
         private final long expiresAt;
-        private final long sequence;
 
-        ExpiringValue(V value, long expiresAt, long sequence) {
+        ExpiringValue(V value, long expiresAt) {
             this.value = value;
             this.expiresAt = expiresAt;
-            this.sequence = sequence;
         }
     }
 }

@@ -19,6 +19,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -86,7 +87,7 @@ class ExpiringPendingCacheTest {
     }
 
     @Test
-    void shouldBoundSizeByEvictingOldestExpiringEntry() {
+    void shouldBoundSizeByDroppingOneEntry() {
         AtomicLong now = new AtomicLong(1_000L);
         ExpiringPendingCache<String> cache = new ExpiringPendingCache<>(100L, now::get, 2);
 
@@ -97,9 +98,9 @@ class ExpiringPendingCacheTest {
 
         assertThat(cache.maxSize(), is(2));
         assertThat(cache.size(), is(2));
-        assertThat(cache.get("first"), nullValue());
-        assertThat(cache.get("second"), equalTo("2"));
         assertThat(cache.get("third"), equalTo("3"));
+        int survivors = (cache.get("first") == null ? 0 : 1) + (cache.get("second") == null ? 0 : 1);
+        assertThat(survivors, is(1));
     }
 
     @Test
@@ -112,13 +113,36 @@ class ExpiringPendingCacheTest {
         now.set(1_050L);
         cache.put("first", "updated");
         assertThat(cache.size(), is(2));
+        assertThat(cache.get("first"), equalTo("updated"));
+        assertThat(cache.get("second"), equalTo("2"));
 
         cache.put("third", "3");
 
         assertThat(cache.size(), is(2));
-        assertThat(cache.get("first"), equalTo("updated"));
-        assertThat(cache.get("second"), nullValue());
         assertThat(cache.get("third"), equalTo("3"));
+        String keptFirst = cache.get("first");
+        String keptSecond = cache.get("second");
+        assertThat(keptFirst == null ? keptSecond : keptFirst, is(notNullValue()));
+    }
+
+    @Test
+    void shouldKeepOnlyLiveEntriesUnderFloodAtDefaultCap() {
+        ExpiringPendingCache<String> cache = new ExpiringPendingCache<>(VALID);
+        int puts = ExpiringPendingCache.DEFAULT_MAX_SIZE * 2;
+
+        for (int i = 0; i < puts; ++i) {
+            cache.put("player-" + i, "v" + i);
+        }
+
+        assertThat(cache.size(), is(ExpiringPendingCache.DEFAULT_MAX_SIZE));
+        assertThat(cache.maxSize(), is(ExpiringPendingCache.DEFAULT_MAX_SIZE));
+        assertThat(cache.get("player-" + (puts - 1)), equalTo("v" + (puts - 1)));
+        for (int i = 0; i < puts; ++i) {
+            String value = cache.get("player-" + i);
+            if (value != null) {
+                assertThat(value, equalTo("v" + i));
+            }
+        }
     }
 
     @Test
@@ -131,9 +155,9 @@ class ExpiringPendingCacheTest {
         cache.put("fresh", "y");
         cache.put("newest", "z");
 
-        assertThat(cache.size(), is(2));
+        assertThat(cache.size(), lessThanOrEqualTo(2));
         assertThat(cache.get("old"), nullValue());
-        assertThat(cache.get("fresh"), equalTo("y"));
+        assertThat(cache.get("newest"), equalTo("z"));
         now.set(1_202L);
         assertThat(cache.get("fresh"), nullValue());
         assertThat(cache.get("newest"), nullValue());

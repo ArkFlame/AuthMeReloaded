@@ -159,6 +159,22 @@ class PremiumNamesTest {
         }
     }
 
+    @Test
+    void shouldResubmitAfterRejectedFlush(@TempDir Path dir) throws Exception {
+        ControlledExecutor executor = new ControlledExecutor();
+        PremiumNames names = new PremiumNamesFixture().newNames(dir, executor);
+
+        executor.rejectNext = true;
+        names.add("alice");
+        assertEquals(0, executor.queuedCount(), "rejected flush must not latch the schedule flag");
+
+        names.add("bob");
+        assertEquals(1, executor.queuedCount(), "next mutation must resubmit the flush");
+
+        names.shutdown();
+        assertEquals(Set.of("alice", "bob"), Set.copyOf(readCache(dir)));
+    }
+
     private static List<String> readCache(Path dir) throws Exception {
         return Files.readAllLines(dir.resolve(CACHE), StandardCharsets.UTF_8);
     }
@@ -170,9 +186,14 @@ class PremiumNamesTest {
         private boolean shutdown;
         private boolean terminated;
         private long awaitTimeoutNanos = -1;
+        private boolean rejectNext;
 
         @Override
         public void execute(Runnable command) {
+            if (rejectNext) {
+                rejectNext = false;
+                throw new RejectedExecutionException("transient rejection");
+            }
             if (shutdown) {
                 throw new RejectedExecutionException("executor closed");
             }
