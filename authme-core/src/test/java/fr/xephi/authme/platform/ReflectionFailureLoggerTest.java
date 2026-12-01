@@ -66,6 +66,21 @@ class ReflectionFailureLoggerTest {
     }
 
     @Test
+    void resetRestartsLogOnceThrottlingAndIsIdempotent() {
+        Exception cause = new NoSuchMethodException("afterReload");
+
+        ReflectionFailureLogger.logOnce("ReloadProbe", cause);
+        assertThat(handler.records, hasSize(1));
+
+        ReflectionFailureLogger.reset();
+        ReflectionFailureLogger.reset();
+
+        ReflectionFailureLogger.logOnce("ReloadProbe", cause);
+        assertThat(handler.records, hasSize(2));
+        assertThat(handler.records.get(1).getMessage(), containsString("ReloadProbe"));
+    }
+
+    @Test
     void logsEachDistinctProbeOnce() {
         ReflectionFailureLogger.logOnce("Block#isPassable", null);
         ReflectionFailureLogger.logOnce("World#getGameRuleValue(spawnRadius)", null);
