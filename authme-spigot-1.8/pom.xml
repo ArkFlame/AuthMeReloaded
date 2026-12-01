@@ -73,6 +73,21 @@
             <artifactId>geoip2</artifactId>
             <version>${legacy.dependencies.geoip2.version}</version>
             <scope>compile</scope>
+            <exclusions>
+                <!-- Only DatabaseReader/Reader (local .mmdb) are used; WebServiceClient and its HTTP stack are not. -->
+                <exclusion>
+                    <groupId>org.apache.httpcomponents</groupId>
+                    <artifactId>httpclient</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.httpcomponents</groupId>
+                    <artifactId>httpcore</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.apache.commons</groupId>
