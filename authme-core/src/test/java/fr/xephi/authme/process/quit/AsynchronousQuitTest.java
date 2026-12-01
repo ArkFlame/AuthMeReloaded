@@ -13,6 +13,7 @@ import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.process.SyncProcessManager;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.DialogStateService;
+import fr.xephi.authme.service.PasswordRecoveryService;
 import fr.xephi.authme.service.PremiumLoginVerifier;
 import fr.xephi.authme.service.TeleportationService;
 import fr.xephi.authme.service.ValidationService;
@@ -80,6 +81,8 @@ class AsynchronousQuitTest {
     @Mock
     private PremiumLoginVerifier premiumLoginVerifier;
     @Mock
+    private PasswordRecoveryService passwordRecoveryService;
+    @Mock
     private SyncProcessManager syncProcessManager;
 
     @BeforeAll
@@ -95,6 +98,7 @@ class AsynchronousQuitTest {
 
         verify(proxySessionManager).removeLoginRequest("bobby");
         verify(premiumLoginVerifier).removeVerified("bobby");
+        verify(passwordRecoveryService).removeFromSuccessfulRecovery(player);
         verify(playerCache).removePlayer("bobby");
     }
 

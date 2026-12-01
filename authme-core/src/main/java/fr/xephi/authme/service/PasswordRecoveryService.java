@@ -157,7 +157,7 @@ public class PasswordRecoveryService implements Reloadable, HasCleanup {
         String name = player.getName();
         String address = PlayerUtils.getPlayerIp(player);
 
-        successfulRecovers.put(name, address);
+        successfulRecovers.put(name.toLowerCase(Locale.ROOT), address);
         commonService.send(player, MessageKey.RECOVERY_CHANGE_PASSWORD);
     }
 
@@ -168,7 +168,7 @@ public class PasswordRecoveryService implements Reloadable, HasCleanup {
      * @param player The player to remove.
      */
     public void removeFromSuccessfulRecovery(Player player) {
-        successfulRecovers.remove(player.getName());
+        successfulRecovers.remove(player.getName().toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -199,7 +199,7 @@ public class PasswordRecoveryService implements Reloadable, HasCleanup {
      * @return True if the player can change their password.
      */
     public boolean canChangePassword(Player player) {
-        String name = player.getName();
+        String name = player.getName().toLowerCase(Locale.ROOT);
         String playerAddress = PlayerUtils.getPlayerIp(player);
         String storedAddress = successfulRecovers.get(name);
 

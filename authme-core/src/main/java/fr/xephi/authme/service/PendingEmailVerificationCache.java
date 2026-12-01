@@ -3,6 +3,7 @@ package fr.xephi.authme.service;
 import javax.inject.Inject;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.LongSupplier;
 
 /**
  * Holds in-memory email confirmation requests that have not yet been verified by a code sent
@@ -17,11 +18,21 @@ public class PendingEmailVerificationCache {
 
     static final long TTL_MS = 10 * 60 * 1000L;
     static final int MAX_WRONG_ATTEMPTS = 5;
+    /** Expired entries are swept at most once per interval so a submission flood stays O(1). */
+    static final long SWEEP_INTERVAL_MS = 1_000L;
 
-    private final ExpiringPendingCache<PendingEntry> pending = new ExpiringPendingCache<>(TTL_MS);
+    private final ExpiringPendingCache<PendingEntry> pending;
+    private final LongSupplier clock;
+    private volatile long lastSweepMillis;
 
     @Inject
     PendingEmailVerificationCache() {
+        this(new ExpiringPendingCache<>(TTL_MS), System::currentTimeMillis);
+    }
+
+    PendingEmailVerificationCache(ExpiringPendingCache<PendingEntry> pending, LongSupplier clock) {
+        this.pending = pending;
+        this.clock = clock;
     }
 
     /**
@@ -33,7 +44,11 @@ public class PendingEmailVerificationCache {
      * @param code  the verification code sent to that address
      */
     public void addPending(String name, String email, String code) {
-        pending.evictExpired();
+        long now = clock.getAsLong();
+        if (now - lastSweepMillis >= SWEEP_INTERVAL_MS) {
+            lastSweepMillis = now;
+            pending.evictExpired();
+        }
         pending.put(name, new PendingEntry(email, code));
     }
 
