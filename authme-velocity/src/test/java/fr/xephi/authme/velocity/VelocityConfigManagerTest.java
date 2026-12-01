@@ -46,6 +46,12 @@ class VelocityConfigManagerTest {
     }
 
     @Test
+    void shouldGenerateSecretForExplicitlyEmptySharedSecret() throws IOException {
+        VelocityProxyConfiguration configuration = loadConfiguration("proxySharedSecret: \"\"\n");
+        assertFalse(configuration.sharedSecret().isEmpty());
+    }
+
+    @Test
     void shouldNormalizeConfiguredServersAndLogoutTarget() throws IOException {
         VelocityProxyConfiguration configuration = loadConfiguration("""
 authServers:

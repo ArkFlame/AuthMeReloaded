@@ -41,6 +41,13 @@ class BungeeConfigManagerTest {
     }
 
     @Test
+    void shouldGenerateSecretForExplicitlyEmptySharedSecret() throws IOException {
+        Files.writeString(tempDirectory.resolve("config.yml"), "proxySharedSecret: \"\"\n");
+        BungeeConfigManager configManager = new BungeeConfigManager(tempDirectory);
+        assertFalse(configManager.getConfiguration().sharedSecret().isEmpty());
+    }
+
+    @Test
     void shouldNormalizeConfiguredSettings() throws IOException {
         Files.writeString(tempDirectory.resolve("config.yml"), """
 authServers:
