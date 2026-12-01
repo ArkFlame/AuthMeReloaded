@@ -10,6 +10,7 @@ import fr.xephi.authme.util.expiring.ExpiringSet;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 public class QuickCommandsProtectionManager implements SettingsDependent, HasCleanup {
@@ -30,8 +31,12 @@ public class QuickCommandsProtectionManager implements SettingsDependent, HasCle
      */
     public void processJoin(Player player) {
         if (permissionsManager.hasPermission(player, PlayerPermission.QUICK_COMMANDS_PROTECTION)) {
-            latestJoin.add(player.getName());
+            latestJoin.add(normalize(player.getName()));
         }
+    }
+
+    private static String normalize(String name) {
+        return name.toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -40,7 +45,7 @@ public class QuickCommandsProtectionManager implements SettingsDependent, HasCle
      * @return true if the player is not in the set (so it's allowed to perform the command), false otherwise
      */
     public boolean isAllowed(String name) {
-        return !latestJoin.contains(name);
+        return !latestJoin.contains(normalize(name));
     }
 
     @Override

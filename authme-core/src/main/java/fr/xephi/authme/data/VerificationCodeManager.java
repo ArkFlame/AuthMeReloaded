@@ -33,6 +33,8 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
 
     private final ExpiringMap<String, String> verificationCodes;
     private final TimedCounter<String> failedAttempts;
+    /** Serializes validation so the same code cannot be consumed by two concurrent requests. */
+    private final Object codeLock = new Object();
     private final Set<String> pendingCodeGenerations;
     private final Set<String> verifiedPlayers;
     private volatile boolean canSendMail;
@@ -155,16 +157,21 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
      */
     public boolean checkCode(String name, String code) {
         String key = normalize(name);
-        if (!code.equals(verificationCodes.get(key))) {
-            // A 6-digit code must not be brute-forced within its lifetime: discard it after too many misses.
-            failedAttempts.increment(key);
-            if (failedAttempts.get(key) >= MAX_WRONG_ATTEMPTS) {
-                verificationCodes.remove(key);
-                failedAttempts.remove(key);
+        synchronized (codeLock) {
+            String savedCode = verificationCodes.get(key);
+            if (savedCode == null || !savedCode.equals(code)) {
+                // A 6-digit code must not be brute-forced within its lifetime: discard it after too many misses.
+                failedAttempts.increment(key);
+                if (failedAttempts.get(key) >= MAX_WRONG_ATTEMPTS) {
+                    verificationCodes.remove(key);
+                    failedAttempts.remove(key);
+                }
+                return false;
             }
-            return false;
+            // Consume the code: a successful verification must not be reusable after a logout or in a second request.
+            verificationCodes.remove(key);
+            failedAttempts.remove(key);
         }
-        failedAttempts.remove(key);
         verify(name);
         return true;
     }

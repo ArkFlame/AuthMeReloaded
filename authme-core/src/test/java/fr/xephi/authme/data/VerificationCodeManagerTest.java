@@ -19,6 +19,14 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -190,6 +198,55 @@ class VerificationCodeManagerTest {
         // then: even the real code no longer works
         assertThat(codeManager.hasCode(PLAYER), equalTo(false));
         assertThat(codeManager.checkCode(PLAYER, realCode), equalTo(false));
+    }
+
+    @Test
+    void shouldNotThrowForNullCode() {
+        // given
+        VerificationCodeManager codeManager = createCodeManager();
+
+        // when / then
+        assertThat(codeManager.checkCode(PLAYER, null), equalTo(false));
+    }
+
+    @Test
+    void shouldAcceptVerificationCodeOnlyOnceUnderConcurrentChecks() throws Exception {
+        // given
+        given(emailService.hasAllInformation()).willReturn(true);
+        given(dataSource.getEmail(PLAYER)).willReturn(DataSourceValueImpl.of(EMAIL));
+        given(emailService.sendVerificationMail(eq(PLAYER), eq(EMAIL), anyString())).willReturn(true);
+        setBukkitServiceToRunTaskAsynchronously(bukkitService);
+        VerificationCodeManager codeManager = createCodeManager();
+        codeManager.codeExistOrGenerateNew(PLAYER);
+        ArgumentCaptor<String> codeCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendVerificationMail(eq(PLAYER), eq(EMAIL), codeCaptor.capture());
+        String realCode = codeCaptor.getValue();
+        int threadCount = 8;
+        CyclicBarrier ready = new CyclicBarrier(threadCount + 1);
+
+        // when
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        List<Future<Boolean>> results = new ArrayList<>(threadCount);
+        try {
+            for (int i = 0; i < threadCount; i++) {
+                results.add(executor.submit(() -> {
+                    ready.await();
+                    return codeManager.checkCode(PLAYER, realCode);
+                }));
+            }
+            ready.await();
+
+            // then
+            int accepted = 0;
+            for (Future<Boolean> result : results) {
+                if (result.get(5, TimeUnit.SECONDS)) {
+                    ++accepted;
+                }
+            }
+            assertThat(accepted, equalTo(1));
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     private VerificationCodeManager createCodeManager() {

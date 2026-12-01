@@ -13,6 +13,8 @@ public class CaptchaCodeStorage {
 
     /** Map of captcha codes (with player name as key, case-insensitive). */
     private final ExpiringMap<String, String> captchaCodes;
+    /** Serializes code generation and validation so a code cannot be issued or accepted twice. */
+    private final Object codeLock = new Object();
     /** Number of characters newly generated captcha codes should have. Written by reload, read on login threads. */
     private volatile int captchaLength;
 
@@ -63,9 +65,11 @@ public class CaptchaCodeStorage {
      */
     public String getCodeOrGenerateNew(String name) {
         String key = normalize(name);
-        String code = captchaCodes.get(key);
-        // Pass the already normalized key so no second lowercase string is allocated.
-        return code == null ? generateCode(key) : code;
+        synchronized (codeLock) {
+            String code = captchaCodes.get(key);
+            // Pass the already normalized key so no second lowercase string is allocated.
+            return code == null ? generateCode(key) : code;
+        }
     }
 
     /**
@@ -89,13 +93,15 @@ public class CaptchaCodeStorage {
      * @return true if the code matches, false otherwise
      */
     boolean checkCodeForNormalizedName(String key, String code) {
-        String savedCode = captchaCodes.get(key);
-        if (savedCode != null && savedCode.equalsIgnoreCase(code)) {
-            captchaCodes.remove(key);
-            return true;
+        synchronized (codeLock) {
+            String savedCode = captchaCodes.get(key);
+            if (savedCode != null && savedCode.equalsIgnoreCase(code)) {
+                captchaCodes.remove(key);
+                return true;
+            }
+            generateCode(key);
+            return false;
         }
-        generateCode(key);
-        return false;
     }
 
     public void removeExpiredEntries() {
