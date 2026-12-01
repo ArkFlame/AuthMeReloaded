@@ -10,6 +10,7 @@ import java.lang.reflect.Modifier;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.sameInstance;
 
 /** Every event in the API jar must extend CustomEvent and follow the Bukkit handler-list contract. */
 class ApiEventsConsistencyTest {
@@ -26,6 +27,15 @@ class ApiEventsConsistencyTest {
 
     static Class<?>[] events() {
         return EVENTS.clone();
+    }
+
+    @Test
+    void eventCatalogIsDefensivelyCopied() {
+        Class<?>[] copy = events();
+        Class<?> first = copy[0];
+        copy[0] = String.class;
+
+        assertThat(events()[0], sameInstance(first));
     }
 
     @Test
