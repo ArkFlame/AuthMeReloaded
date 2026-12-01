@@ -6,6 +6,7 @@ import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.data.limbo.EnderPearlRestoreData;
 import fr.xephi.authme.data.limbo.LimboService;
 import fr.xephi.authme.datasource.DataSource;
+import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.message.Messages;
 import fr.xephi.authme.permission.PermissionsManager;
@@ -84,7 +85,7 @@ import static fr.xephi.authme.settings.properties.RestrictionSettings.ALLOW_UNAU
 /**
  * Listener class for player events.
  */
-public class PlayerListener extends AbstractCancelListener implements Listener {
+public class PlayerListener extends AbstractCancelListener implements Listener, SettingsDependent {
 
     @Inject
     private Settings settings;
@@ -118,6 +119,22 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
     private TeleportAdapter teleportAdapter;
     @Inject
     private PlayerCache playerCache;
+
+    // Settings snapshot refreshed on reload. Read on hot events instead of hitting Settings per event.
+    private volatile boolean allowUnauthedMovement;
+    private volatile int allowedMovementRadius;
+    private volatile boolean noTeleport;
+    private volatile boolean allowChat;
+    private volatile boolean hideChat;
+    private volatile boolean allowUnauthedMovementLoaded;
+    private volatile boolean allowedMovementRadiusLoaded;
+    private volatile boolean noTeleportLoaded;
+    private volatile boolean allowChatLoaded;
+    private volatile boolean hideChatLoaded;
+
+    // Spawn location is world-dependent: reuse it until the player's world changes or settings reload.
+    private volatile World cachedSpawnWorld;
+    private volatile Location cachedSpawnLocation;
 
     private static final Set<String> BLOCKED_TELEPORT_CAUSES = new HashSet<>(Arrays.asList(
         "ENDER_PEARL", "CHORUS_FRUIT", "CONSUMABLE_EFFECT", "NETHER_PORTAL",
@@ -305,16 +322,18 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
         joinMessageService.removeMessage(player.getName());
 
         // Note: quit message can be null, despite api documentation says not
+        // Evaluate the cancellation once: both the leave message and the state save branch need it.
+        boolean unauthenticated = getListenerService().shouldCancelEvent(player);
         if (settings.getProperty(RegistrationSettings.REMOVE_LEAVE_MESSAGE)
             || settings.getProperty(RegistrationSettings.REMOVE_UNLOGGED_LEAVE_MESSAGE)
-                && getListenerService().shouldCancelEvent(event)) {
+                && unauthenticated) {
             event.setQuitMessage(null);
         }
 
         try {
             // Save in-flight ender pearls and vehicle state to disk so they can be restored on reconnect.
             // Only authenticated players can throw pearls or ride vehicles, so we skip unauthenticated ones.
-            if (!getListenerService().shouldCancelEvent(player)) {
+            if (!unauthenticated) {
                 saveStateBeforeQuit(player);
             }
 
@@ -454,15 +473,15 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
     public void onPlayerChat(AsyncPlayerChatEvent event) {
-        if (settings.getProperty(RestrictionSettings.ALLOW_CHAT)) {
+        if (isAllowChat()) {
             return;
         }
 
         final Player player = event.getPlayer();
         if (!getListenerService().shouldCancelEvent(player)
             || permissionsManager.hasPermission(player, PlayerStatePermission.ALLOW_CHAT_BEFORE_LOGIN)) {
-            // Read HIDE_CHAT only on the path that actually needs it.
-            if (settings.getProperty(RestrictionSettings.HIDE_CHAT)) {
+            // The recipient filter is expensive: only run it when chat must be hidden.
+            if (isHideChat()) {
                 removeUnauthorizedRecipients(event);
             }
             return;
@@ -501,10 +520,10 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void onPlayerMove(PlayerMoveEvent event) {
-        // PlayerMoveEvent is one of the hottest events: read each setting once instead of twice.
-        boolean allowUnauthedMovement = settings.getProperty(ALLOW_UNAUTHED_MOVEMENT);
-        int allowedRadius = allowUnauthedMovement ? settings.getProperty(ALLOWED_MOVEMENT_RADIUS) : 0;
-        if (allowUnauthedMovement && allowedRadius <= 0) {
+        // PlayerMoveEvent is one of the hottest events: use the reload-time snapshot, never Settings.
+        boolean allowMovement = isAllowUnauthedMovement();
+        int allowedRadius = allowMovement ? getAllowedMovementRadius() : 0;
+        if (allowMovement && allowedRadius <= 0) {
             return;
         }
 
@@ -530,20 +549,21 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
             return;
         }
 
-        if (!allowUnauthedMovement) {
+        if (!allowMovement) {
             // "cancel" the event
             event.setTo(from);
             return;
         }
 
-        if (settings.getProperty(RestrictionSettings.NO_TELEPORT)) {
+        if (isNoTeleport()) {
             return;
         }
 
-        Location spawn = spawnLoader.getSpawnLocation(player);
+        World playerWorld = player.getWorld();
+        Location spawn = getCachedSpawnLocation(playerWorld);
         World spawnWorld = spawn == null ? null : spawn.getWorld();
         if (spawnWorld != null) {
-            if (!player.getWorld().equals(spawnWorld)) {
+            if (!playerWorld.equals(spawnWorld)) {
                 teleportAdapter.teleportPlayer(player, spawn);
                 return;
             }
@@ -685,6 +705,79 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
     @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)
     public void onPlayerInventoryDrag(InventoryDragEvent event) {
         cancelEvent(isUnauthorizedInventoryAccess(event, event.getWhoClicked()), event);
+    }
+
+    @Override
+    public void reload(Settings settings) {
+        // Null-tolerant reads: a partially mocked Settings in tests returns null for unstubbed keys.
+        allowUnauthedMovement = Boolean.TRUE.equals(settings.getProperty(ALLOW_UNAUTHED_MOVEMENT));
+        Integer radius = settings.getProperty(ALLOWED_MOVEMENT_RADIUS);
+        allowedMovementRadius = radius == null ? 0 : radius;
+        noTeleport = Boolean.TRUE.equals(settings.getProperty(RestrictionSettings.NO_TELEPORT));
+        allowChat = Boolean.TRUE.equals(settings.getProperty(RestrictionSettings.ALLOW_CHAT));
+        hideChat = Boolean.TRUE.equals(settings.getProperty(RestrictionSettings.HIDE_CHAT));
+        allowUnauthedMovementLoaded = true;
+        allowedMovementRadiusLoaded = true;
+        noTeleportLoaded = true;
+        allowChatLoaded = true;
+        hideChatLoaded = true;
+        // A new spawn may be configured on reload: drop the world-keyed snapshot.
+        cachedSpawnLocation = null;
+        cachedSpawnWorld = null;
+    }
+
+    // Startup does not fire the reload hook, so each hot setting loads lazily on its first read.
+    private boolean isAllowUnauthedMovement() {
+        if (!allowUnauthedMovementLoaded) {
+            allowUnauthedMovement = Boolean.TRUE.equals(settings.getProperty(ALLOW_UNAUTHED_MOVEMENT));
+            allowUnauthedMovementLoaded = true;
+        }
+        return allowUnauthedMovement;
+    }
+
+    private int getAllowedMovementRadius() {
+        if (!allowedMovementRadiusLoaded) {
+            Integer radius = settings.getProperty(ALLOWED_MOVEMENT_RADIUS);
+            allowedMovementRadius = radius == null ? 0 : radius;
+            allowedMovementRadiusLoaded = true;
+        }
+        return allowedMovementRadius;
+    }
+
+    private boolean isNoTeleport() {
+        if (!noTeleportLoaded) {
+            noTeleport = Boolean.TRUE.equals(settings.getProperty(RestrictionSettings.NO_TELEPORT));
+            noTeleportLoaded = true;
+        }
+        return noTeleport;
+    }
+
+    private boolean isAllowChat() {
+        if (!allowChatLoaded) {
+            allowChat = Boolean.TRUE.equals(settings.getProperty(RestrictionSettings.ALLOW_CHAT));
+            allowChatLoaded = true;
+        }
+        return allowChat;
+    }
+
+    private boolean isHideChat() {
+        if (!hideChatLoaded) {
+            hideChat = Boolean.TRUE.equals(settings.getProperty(RestrictionSettings.HIDE_CHAT));
+            hideChatLoaded = true;
+        }
+        return hideChat;
+    }
+
+    private Location getCachedSpawnLocation(World world) {
+        Location cached = cachedSpawnLocation;
+        World cachedWorld = cachedSpawnWorld;
+        if (cached != null && cachedWorld == world) {
+            return cached;
+        }
+        Location spawn = spawnLoader.getSpawnLocation(world);
+        cachedSpawnLocation = spawn;
+        cachedSpawnWorld = world;
+        return spawn;
     }
 
 }

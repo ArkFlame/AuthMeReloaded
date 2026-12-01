@@ -10,6 +10,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockMakers;
@@ -70,10 +72,32 @@ class DoubleLoginFixListenerTest {
         }).given(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(duplicate), any(Runnable.class));
 
         withBukkitServer(serverWithPlayers(first, duplicate),
-            () -> listener.onDuplicateNameJoin(mockInline(PlayerJoinEvent.class)));
+            () -> listener.onDuplicateNameJoin(joinEventFor(duplicate)));
 
         verify(first, never()).kickPlayer("Doubled login");
         verify(duplicate).kickPlayer("Doubled login");
+    }
+
+    @ParameterizedTest(name = "joiner position: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldAlwaysKickTheJoiningPlayerRegardlessOfOnlineOrder(boolean joinerFirst) {
+        given(commonService.getProperty(SecuritySettings.ANTI_GHOST_PLAYERS)).willReturn(true);
+        Player existing = mockPlayerWithName("Ghost");
+        Player joiner = mockPlayerWithName("ghost");
+        given(commonService.retrieveSingleMessage(joiner, MessageKey.DOUBLE_LOGIN_FIX))
+            .willReturn("Doubled login");
+        willAnswer(inv -> {
+            ((Runnable) inv.getArgument(1)).run();
+            return null;
+        }).given(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(joiner), any(Runnable.class));
+        Server server = joinerFirst
+            ? serverWithPlayers(joiner, existing)
+            : serverWithPlayers(existing, joiner);
+
+        withBukkitServer(server, () -> listener.onDuplicateNameJoin(joinEventFor(joiner)));
+
+        verify(joiner).kickPlayer("Doubled login");
+        verify(existing, never()).kickPlayer(anyString());
     }
 
     @Test
@@ -83,7 +107,7 @@ class DoubleLoginFixListenerTest {
         Player second = mockPlayerWithName("Bob");
 
         withBukkitServer(serverWithPlayers(first, second),
-            () -> listener.onDuplicateNameJoin(mockInline(PlayerJoinEvent.class)));
+            () -> listener.onDuplicateNameJoin(joinEventFor(second)));
 
         verify(first, never()).kickPlayer(anyString());
         verify(second, never()).kickPlayer(anyString());
@@ -97,7 +121,7 @@ class DoubleLoginFixListenerTest {
         Player named = mockPlayerWithName("Alice");
 
         withBukkitServer(serverWithPlayers(nameless, named),
-            () -> listener.onDuplicateNameJoin(mockInline(PlayerJoinEvent.class)));
+            () -> listener.onDuplicateNameJoin(joinEventFor(named)));
 
         verify(nameless, never()).kickPlayer(anyString());
         verify(named, never()).kickPlayer(anyString());
@@ -126,5 +150,11 @@ class DoubleLoginFixListenerTest {
         Server server = mockInline(Server.class);
         doReturn(Arrays.asList(players)).when(server).getOnlinePlayers();
         return server;
+    }
+
+    private static PlayerJoinEvent joinEventFor(Player player) {
+        PlayerJoinEvent event = mockInline(PlayerJoinEvent.class);
+        given(event.getPlayer()).willReturn(player);
+        return event;
     }
 }

@@ -79,7 +79,7 @@ class ListenerHotPathTest extends PlayerListenerMocks {
         given(player.getWorld()).willReturn(world);
         given(player.getLocation()).willReturn(new Location(world, 2, 0, 2));
         given(spawn.getWorld()).willReturn(world);
-        given(spawnLoader.getSpawnLocation(player)).willReturn(spawn);
+        given(spawnLoader.getSpawnLocation(world)).willReturn(spawn);
         given(listenerService.shouldCancelEvent(player)).willReturn(true);
         given(settings.getProperty(RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT)).willReturn(true);
         given(settings.getProperty(RestrictionSettings.ALLOWED_MOVEMENT_RADIUS)).willReturn(3);

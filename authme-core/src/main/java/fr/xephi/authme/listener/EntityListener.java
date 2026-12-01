@@ -57,7 +57,11 @@ public class EntityListener extends AbstractCancelListener implements Listener {
     // LOWEST blocks early; HIGHEST re-applies after other plugins may uncancel.
     @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
     public void onEntityInteract(EntityInteractEvent event) {
-        cancelIfUnauthorized(event);
+        // If LOWEST already cancelled, ignoreCancelled skips this handler in Bukkit; guard anyway so
+        // a direct call or an uncancelled re-dispatch never repeats the expensive lookup.
+        if (!event.isCancelled()) {
+            cancelIfUnauthorized(event);
+        }
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.LOWEST)

@@ -31,6 +31,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -53,6 +54,19 @@ class EntityListenerTest {
             .check(listener::onShoot, EntityShootBowEvent.class)
             .check(listener::onEntityInteract, EntityInteractEvent.class)
             .check(listener::onLowestEntityInteract, EntityInteractEvent.class);
+    }
+
+    @Test
+    void shouldNotRepeatLookupAtHighestWhenLowestAlreadyCancelled() {
+        EntityInteractEvent event = mock(EntityInteractEvent.class);
+        given(listenerService.shouldCancelEvent(event)).willReturn(true);
+
+        listener.onLowestEntityInteract(event);
+        given(event.isCancelled()).willReturn(true);
+        listener.onEntityInteract(event);
+
+        verify(listenerService, times(1)).shouldCancelEvent(event);
+        verify(event, times(1)).setCancelled(true);
     }
 
     @ParameterizedTest(name = "regain health, shouldCancel={0}")
