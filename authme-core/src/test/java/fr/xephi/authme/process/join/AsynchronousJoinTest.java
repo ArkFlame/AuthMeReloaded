@@ -196,6 +196,36 @@ public class AsynchronousJoinTest {
     }
 
     @Test
+    public void shouldReleaseJoinClaimWhenPendingRetryIsCancelledOnDisable() {
+        Player player = givenRegisteredPlayer();
+        CancellableTask retryHandle = mock(CancellableTask.class);
+        List<Runnable> retries = new ArrayList<>();
+        doAnswer(invocation -> {
+            retries.add(invocation.getArgument(1));
+            return retryHandle;
+        }).when(bukkitService).runTaskLater(eq(player), any(Runnable.class), anyLong());
+        ProcessSharedActions.beginQuit("Bobby");
+        try {
+            asynchronousJoin.processJoin(player);
+            // The pending retry keeps the claim while it is scheduled.
+            asynchronousJoin.processJoin(player);
+            assertThat(retries.size(), is(1));
+            verifyNoInteractions(database, limboService);
+        } finally {
+            ProcessSharedActions.endQuit("Bobby");
+        }
+
+        // Plugin disable cancels the retry; the claim must be dropped with it.
+        asynchronousJoin.clearJoining();
+        verify(retryHandle).cancel();
+
+        asynchronousJoin.processJoin(player);
+
+        verify(database, times(1)).getAuth("bobby");
+        verify(limboService, times(1)).createLimboPlayer(player, true);
+    }
+
+    @Test
     public void shouldStopRetryingStaleQuitMarkerAndKickPlayer() {
         Player player = givenRegisteredPlayer();
         given(service.retrieveSingleMessage(player, MessageKey.ERROR)).willReturn("Please reconnect");

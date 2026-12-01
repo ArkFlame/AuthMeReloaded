@@ -59,8 +59,13 @@ public class AsyncChangePassword implements AsynchronousProcess {
             }
 
             updateCachedPassword(name, hashedPassword);
-            sessionService.revokeSession(name);
             commonService.send(player, MessageKey.PASSWORD_CHANGED_SUCCESS);
+            // Best-effort: the password is already persisted, so a revoke failure must not hide the success.
+            try {
+                sessionService.revokeSession(name);
+            } catch (RuntimeException e) {
+                logger.logException("Could not revoke session of '" + name + "' after password change:", e);
+            }
             logger.info(playerName + " changed his password");
         } else {
             commonService.send(player, MessageKey.WRONG_PASSWORD);

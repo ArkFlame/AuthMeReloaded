@@ -56,6 +56,7 @@ import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -399,6 +400,45 @@ class AsynchronousLoginTest {
     }
 
     @Test
+    void shouldRedirectQuietNonProxyLogin() {
+        Player player = mockPlayer("bobby", "203.0.113.5");
+        given(player.isOnline()).willReturn(true);
+        PlayerAuth auth = PlayerAuth.builder().name("bobby").build();
+        given(playerCache.isAuthenticated("bobby")).willReturn(false);
+        givenExistingPlayerWithValidPassword(auth);
+        given(dataSource.getAllAuthsByIp("203.0.113.5")).willReturn(List.of("bobby"));
+        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(false);
+        given(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
+
+        asynchronousLogin.login(player, "hunter2", true, false);
+
+        // Quiet only suppresses messages; the player still needs the BungeeCord redirect.
+        verify(syncProcessManager).processSyncPlayerLogin(player, true, List.of("bobby"));
+        verify(syncProcessManager, never()).processSyncPlayerLoginFromProxy(any(Player.class), anyBoolean(), any());
+    }
+
+    @Test
+    void shouldStopQueryingLoggedStateOnceIpLimitIsReached() {
+        Player player = mockPlayerWithName("owner");
+        given(commonService.getProperty(RestrictionSettings.MAX_LOGIN_PER_IP)).willReturn(1);
+        given(commonService.hasPermission(player, PlayerStatePermission.ALLOW_MULTIPLE_ACCOUNTS)).willReturn(false);
+        Player first = mockPlayer("albania", "1.1.1.1");
+        given(dataSource.isLogged("albania")).willReturn(true);
+        // Lenient: this player is only inspected if the early exit regresses.
+        Player second = mock(Player.class);
+        var firstAddress = first.getAddress();
+        lenient().when(second.getName()).thenReturn("brazil");
+        lenient().when(second.getAddress()).thenReturn(firstAddress);
+        given(bukkitService.getOnlinePlayers()).willReturn(List.of(first, second));
+
+        boolean result = asynchronousLogin.hasReachedMaxLoggedInPlayersForIp(player, "1.1.1.1");
+
+        assertThat(result, equalTo(true));
+        verify(dataSource, times(1)).isLogged(anyString());
+        verify(dataSource, never()).isLogged("brazil");
+    }
+
+    @Test
     void shouldResolveWrongPasswordKickMessageOnPlayerThread() {
         String name = "bobby";
         Player player = mockPlayer(name, "203.0.113.5");
@@ -546,7 +586,7 @@ class AsynchronousLoginTest {
         Player otherIpPlayer = mock(Player.class);
         TestHelper.mockIpAddressToPlayer(otherIpPlayer, "3.3.3.3");
 
-        List<Player> onlinePlayers = Arrays.asList(primaryOnline, primaryOffline, extraSameIpOnline, otherIpPlayer);
+        List<Player> onlinePlayers = Arrays.asList(otherIpPlayer, primaryOnline, primaryOffline, extraSameIpOnline);
         given(bukkitService.getOnlinePlayers()).willReturn(onlinePlayers);
     }
 }

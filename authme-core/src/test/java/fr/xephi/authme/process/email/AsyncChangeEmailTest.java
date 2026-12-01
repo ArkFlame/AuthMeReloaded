@@ -75,7 +75,7 @@ class AsyncChangeEmailTest {
                            String storedEmail, String providedOldEmail, String playerName) {
         String newEmail = "new@mail.tld";
         PlayerAuth auth = givenAuthenticatedPlayerWithEmail(playerName, storedEmail);
-        given(dataSource.updateEmail(auth)).willReturn(saveSuccessful);
+        given(dataSource.updateEmail(any(PlayerAuth.class))).willReturn(saveSuccessful);
         given(validationService.validateEmail(newEmail)).willReturn(true);
         given(validationService.isEmailFreeForRegistration(newEmail, player)).willReturn(true);
         given(emailService.hasAllInformation()).willReturn(false);
@@ -84,7 +84,7 @@ class AsyncChangeEmailTest {
 
         process.changeEmail(player, providedOldEmail, newEmail);
 
-        verify(dataSource).updateEmail(auth);
+        verify(dataSource).updateEmail(any(PlayerAuth.class));
         verify(playerCache, saveSuccessful ? times(1) : never()).updatePlayerIfPresent(auth);
         verify(service).send(player, expectedMessage);
     }

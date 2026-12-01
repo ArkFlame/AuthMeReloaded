@@ -24,6 +24,7 @@ import fr.xephi.authme.process.register.executors.EmailRegisterParams;
 import fr.xephi.authme.process.register.executors.PasswordRegisterParams;
 import fr.xephi.authme.process.register.executors.RegistrationMethod;
 import fr.xephi.authme.service.BukkitService;
+import fr.xephi.authme.service.CancellableTask;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.DialogStateService;
 import fr.xephi.authme.service.DialogWindowService;
@@ -57,6 +58,7 @@ import org.bukkit.entity.Player;
 import javax.inject.Inject;
 import java.net.InetSocketAddress;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -85,6 +87,9 @@ public class AsynchronousJoin implements AsynchronousProcess {
 
     /** Lowercase names whose join is in progress; a second JOIN event for the same player is ignored. */
     private final Set<String> joining = ConcurrentHashMap.newKeySet();
+
+    /** Pending quit-retry tasks by lowercase name, so a disable can cancel them and release the claim. */
+    private final Map<String, CancellableTask> pendingRetries = new ConcurrentHashMap<>();
 
     /** Overrides the pre-auth event wait bound (for tests). */
     void setPreAuthEventTimeoutMillis(long millis) {
@@ -207,6 +212,8 @@ public class AsynchronousJoin implements AsynchronousProcess {
      * The duplicate-join guard stays claimed across retries and is released on every terminal path.
      */
     private void runJoinAttempt(Player player, String name, int retries) {
+        // This attempt's task (if any) is running now; it no longer needs cancelling.
+        pendingRetries.remove(name);
         // processJoin() already checked online for the first attempt; only retries need a fresh check.
         if (retries > 0 && !player.isOnline()) {
             joining.remove(name);
@@ -222,8 +229,9 @@ public class AsynchronousJoin implements AsynchronousProcess {
         }
         if (retries < MAX_QUIT_RETRIES) {
             try {
-                bukkitService.runTaskLater(player,
+                CancellableTask retry = bukkitService.runTaskLater(player,
                     () -> runJoinAttempt(player, name, retries + 1), QUIT_RETRY_DELAY_TICKS);
+                pendingRetries.put(name, retry);
                 return; // the pending retry keeps the duplicate-join guard
             } catch (RuntimeException e) {
                 logger.warning("Could not schedule join retry for " + player.getName() + ": " + e);
@@ -238,6 +246,22 @@ public class AsynchronousJoin implements AsynchronousProcess {
         } finally {
             joining.remove(name);
         }
+    }
+
+    /**
+     * Cancels pending join retries and releases every claimed name. Called on plugin disable so a
+     * retry cancelled with its scheduling task cannot leave a name claimed for the JVM lifetime.
+     */
+    public void clearJoining() {
+        for (CancellableTask retry : pendingRetries.values()) {
+            try {
+                retry.cancel();
+            } catch (RuntimeException e) {
+                logger.warning("Could not cancel pending join retry: " + e);
+            }
+        }
+        pendingRetries.clear();
+        joining.clear();
     }
 
     /** Runs one join after the duplicate-event guard has claimed the player. */
