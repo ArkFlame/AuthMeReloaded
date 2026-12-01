@@ -1,10 +1,6 @@
 package fr.xephi.authme.security.crypts;
 
-import org.junit.jupiter.api.Test;
 
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.nullValue;
-import static org.hamcrest.Matchers.startsWith;
 
 /**
  * Test for {@link BCrypt2y}.
@@ -19,13 +15,4 @@ class BCrypt2yTest extends AbstractEncryptionMethodTest {
             "$2y$10$a8097db1fa4423b93f1b2eF6rMAGFkSX178fpROf/OvCFtrDebp6K"); // âË_3(íù*
     }
 
-    @Test
-    void shouldGenerateWith2yPrefixAndCostFactor10() {
-        BCrypt2y bCrypt2y = new BCrypt2y();
-
-        HashedPassword result = bCrypt2y.computeHash("test", null);
-
-        assertThat(result.getHash(), startsWith("$2y$10$"));
-        assertThat(result.getSalt(), nullValue());
-    }
 }

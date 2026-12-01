@@ -2,14 +2,10 @@ package fr.xephi.authme.service;
 
 import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.data.auth.PlayerAuth;
-import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.data.limbo.LimboPlayer;
-import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.events.FirstSpawnTeleportEvent;
 import fr.xephi.authme.events.SpawnTeleportEvent;
 import fr.xephi.authme.platform.PlatformAdapter;
-import fr.xephi.authme.settings.Settings;
-import fr.xephi.authme.settings.SpawnLoader;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.Location;
@@ -17,15 +13,13 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.InjectMocks;
 
 import java.util.Arrays;
 import java.util.Map;
@@ -47,26 +41,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 /**
  * Test for {@link TeleportationService}.
  */
-@ExtendWith(MockitoExtension.class)
-class TeleportationServiceTest {
+class TeleportationServiceTest extends TeleportationServiceTestFixture {
 
     @InjectMocks
     private TeleportationService teleportationService;
 
-    @Mock
-    private Settings settings;
 
-    @Mock
-    private BukkitService bukkitService;
 
-    @Mock
-    private SpawnLoader spawnLoader;
 
-    @Mock
-    private PlayerCache playerCache;
 
-    @Mock
-    private DataSource dataSource;
 
     @Mock
     private PlatformAdapter platformAdapter;

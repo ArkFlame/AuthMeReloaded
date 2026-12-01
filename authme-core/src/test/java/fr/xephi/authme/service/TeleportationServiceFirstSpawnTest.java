@@ -1,23 +1,17 @@
 package fr.xephi.authme.service;
 
-import fr.xephi.authme.data.auth.PlayerCache;
-import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.platform.TeleportAdapter;
-import fr.xephi.authme.settings.Settings;
-import fr.xephi.authme.settings.SpawnLoader;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.InjectMocks;
 
 import java.util.stream.Stream;
 
@@ -33,27 +27,16 @@ import static org.mockito.Mockito.verify;
 /**
  * Tests that first-time players are spawned at the configured first spawn (issue #3094).
  */
-@ExtendWith(MockitoExtension.class)
 @org.mockito.junit.jupiter.MockitoSettings(strictness = org.mockito.quality.Strictness.LENIENT)
-class TeleportationServiceFirstSpawnTest {
+class TeleportationServiceFirstSpawnTest extends TeleportationServiceTestFixture {
 
     @InjectMocks
     private TeleportationService teleportationService;
 
-    @Mock
-    private Settings settings;
 
-    @Mock
-    private BukkitService bukkitService;
 
-    @Mock
-    private SpawnLoader spawnLoader;
 
-    @Mock
-    private PlayerCache playerCache;
 
-    @Mock
-    private DataSource dataSource;
 
     @Mock
     private TeleportAdapter teleportAdapter;

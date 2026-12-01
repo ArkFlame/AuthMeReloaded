@@ -1,28 +1,22 @@
 package fr.xephi.authme.service;
 
-import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.auth.PlayerAuth;
-import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.events.RestoreSessionEvent;
 import fr.xephi.authme.message.MessageKey;
-import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.permission.PlayerStatePermission;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import org.bukkit.entity.Player;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
@@ -38,33 +32,14 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 /**
  * Test for {@link SessionService}.
  */
-@ExtendWith(MockitoExtension.class)
-class SessionServiceTest {
+class SessionServiceTest extends SessionServiceTestFixture {
 
     private static final String NAME = "Bobby";
     private static final String IP = "127.3.12.15";
 
-    private SessionService sessionService;
-
-    @Mock
-    private DataSource dataSource;
-    @Mock
-    private CommonService commonService;
-    @Mock
-    private BukkitService bukkitService;
-    @Mock
-    private PermissionsManager permissionsManager;
-
-    @BeforeAll
-    static void initLogger() {
-        TestHelper.setupLogger();
-    }
-
     @BeforeEach
     void createSessionService() {
-        given(commonService.getProperty(PluginSettings.SESSIONS_ENABLED)).willReturn(true);
-        given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(8);
-        sessionService = new SessionService(commonService, bukkitService, dataSource, permissionsManager, null);
+        createService(8, null);
     }
 
     @Test
@@ -85,8 +60,7 @@ class SessionServiceTest {
     @Test
     void shouldCheckIfUserHasSession() {
         // given
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn(NAME);
+        Player player = mockPlayerWithName(NAME);
         given(dataSource.hasSession(NAME)).willReturn(false);
 
         // when
@@ -168,8 +142,7 @@ class SessionServiceTest {
     @Test
     void shouldNotResumeSessionForPlayerWithDisabledSessionPermission() {
         // given
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn(NAME);
+        Player player = mockPlayerWithName(NAME);
         given(dataSource.hasSession(NAME)).willReturn(true);
         given(permissionsManager.hasPermission(player, PlayerStatePermission.DISABLE_SESSION)).willReturn(true);
 

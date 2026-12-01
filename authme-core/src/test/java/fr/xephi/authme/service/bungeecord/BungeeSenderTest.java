@@ -2,16 +2,9 @@ package fr.xephi.authme.service.bungeecord;
 
 import com.google.common.io.ByteArrayDataInput;
 import com.google.common.io.ByteStreams;
-import fr.xephi.authme.AuthMe;
-import fr.xephi.authme.service.BukkitService;
-import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.HooksSettings;
-import org.bukkit.Server;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.messaging.Messenger;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -19,9 +12,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.MockMakers;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -35,24 +25,12 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-@ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.WARN)
-class BungeeSenderTest {
+class BungeeSenderTest extends BungeeTestFixture {
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private AuthMe plugin;
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private BukkitService bukkitService;
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Settings settings;
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Server server;
 
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Messenger messenger;
 
     @Mock(mockMaker = MockMakers.INLINE)
     private Player carrier;
@@ -60,11 +38,6 @@ class BungeeSenderTest {
     @Captor
     private ArgumentCaptor<byte[]> payloadCaptor;
 
-    @BeforeEach
-    void setUp() {
-        given(plugin.getServer()).willReturn(server);
-        given(server.getMessenger()).willReturn(messenger);
-    }
 
     @Test
     void shouldRegisterOutgoingChannelsWhenEnabled() {
