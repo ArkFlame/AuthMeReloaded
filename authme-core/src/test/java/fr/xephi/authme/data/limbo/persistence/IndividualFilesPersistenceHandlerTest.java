@@ -23,6 +23,7 @@ import java.nio.file.Files;
 import java.util.Collections;
 import java.util.UUID;
 
+import static fr.xephi.authme.data.limbo.persistence.PersistenceTestFixtures.mockPlayer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
@@ -58,12 +59,6 @@ class IndividualFilesPersistenceHandlerTest {
             new File(playerFolder, "data.json").toPath());
 
         handler = new IndividualFilesPersistenceHandler(dataFolder, bukkitService);
-    }
-
-    private static Player mockPlayer(UUID uuid) {
-        Player player = mock(Player.class);
-        given(player.getUniqueId()).willReturn(uuid);
-        return player;
     }
 
     @Test
