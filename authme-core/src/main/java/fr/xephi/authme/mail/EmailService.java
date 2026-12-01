@@ -158,14 +158,47 @@ public class EmailService {
 
     /**
      * Replaces the common tags and then each tag/value pair (in the given order).
+     * All substituted values are HTML-escaped: names, passwords and codes are
+     * user-controlled and must not be able to inject markup into the mail body.
      */
     private String replaceTags(String mailText, String name, String... tagValuePairs) {
         String text = mailText
-            .replace("<playername />", name)
-            .replace("<servername />", settings.getProperty(PluginSettings.SERVER_NAME));
+            .replace("<playername />", escapeHtml(name))
+            .replace("<servername />", escapeHtml(settings.getProperty(PluginSettings.SERVER_NAME)));
         for (int i = 0; i < tagValuePairs.length; i += 2) {
-            text = text.replace(tagValuePairs[i], tagValuePairs[i + 1]);
+            text = text.replace(tagValuePairs[i], escapeHtml(tagValuePairs[i + 1]));
         }
         return text;
+    }
+
+    /** Escapes the characters that could introduce an HTML tag or entity. */
+    private static String escapeHtml(String value) {
+        if (value == null) {
+            return null;
+        }
+        StringBuilder escaped = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); ++i) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '&':
+                    escaped.append("&amp;");
+                    break;
+                case '<':
+                    escaped.append("&lt;");
+                    break;
+                case '>':
+                    escaped.append("&gt;");
+                    break;
+                case '"':
+                    escaped.append("&quot;");
+                    break;
+                case '\'':
+                    escaped.append("&#39;");
+                    break;
+                default:
+                    escaped.append(c);
+            }
+        }
+        return escaped.toString();
     }
 }

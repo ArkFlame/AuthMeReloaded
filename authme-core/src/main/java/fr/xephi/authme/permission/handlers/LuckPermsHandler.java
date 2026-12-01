@@ -134,6 +134,8 @@ public class LuckPermsHandler implements PermissionHandler {
             return Collections.emptyList();
         }
 
+        // Resolve the primary group once instead of on every comparison in the sort below.
+        String primaryGroup = user.getPrimaryGroup();
         return user.getDistinctNodes().stream()
             .filter(node -> node instanceof InheritanceNode)
             .map(node -> (InheritanceNode) node)
@@ -145,7 +147,7 @@ public class LuckPermsHandler implements PermissionHandler {
                 return new LuckPermGroup(group, node.getContexts());
             })
             .filter(Objects::nonNull)
-            .sorted((o1, o2) -> sortGroups(user, o1, o2))
+            .sorted((o1, o2) -> sortGroups(primaryGroup, o1, o2))
             .map(g -> new UserGroup(g.getGroup().getName(), g.getContexts().toFlattenedMap()))
             .collect(Collectors.toList());
     }
@@ -191,10 +193,9 @@ public class LuckPermsHandler implements PermissionHandler {
         return builder.build();
     }
 
-    private int sortGroups(User user, LuckPermGroup o1, LuckPermGroup o2) {
+    private static int sortGroups(String primaryGroup, LuckPermGroup o1, LuckPermGroup o2) {
         Group group1 = o1.getGroup();
         Group group2 = o2.getGroup();
-        String primaryGroup = user.getPrimaryGroup();
         boolean isPrimary1 = group1.getName().equals(primaryGroup);
         if (isPrimary1 != group2.getName().equals(primaryGroup)) {
             return isPrimary1 ? -1 : 1;

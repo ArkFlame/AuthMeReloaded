@@ -23,6 +23,10 @@ import java.util.Properties;
  */
 public class SendMailSsl {
 
+    /** Bounds SMTP network I/O so a broken mail server cannot hang the calling thread indefinitely. */
+    static final int MAIL_CONNECTION_TIMEOUT_MS = 10_000;
+    static final int MAIL_SOCKET_TIMEOUT_MS = 10_000;
+
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(SendMailSsl.class);
 
     @Inject
@@ -79,6 +83,9 @@ public class SendMailSsl {
         email.setAuthentication(settings.getProperty(EmailSettings.MAIL_ACCOUNT),
             settings.getProperty(EmailSettings.MAIL_PASSWORD));
         email.setDebug(settings.getProperty(PluginSettings.LOG_LEVEL).includes(LogLevel.DEBUG));
+        // Set before the session is obtained (the OAuth2 path reads its properties below).
+        email.setSocketConnectionTimeout(MAIL_CONNECTION_TIMEOUT_MS);
+        email.setSocketTimeout(MAIL_SOCKET_TIMEOUT_MS);
 
         setPropertiesForPort(email, port);
         return email;
