@@ -1,6 +1,8 @@
 package fr.xephi.authme.command;
 
+import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.command.executable.HelpCommand;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.util.StringUtils;
 import fr.xephi.authme.util.Utils;
@@ -24,6 +26,8 @@ import static fr.xephi.authme.command.FoundResultStatus.UNKNOWN_LABEL;
  * Maps incoming command parts to the correct {@link CommandDescription}.
  */
 public class CommandMapper {
+
+    private static final ConsoleLogger LOGGER = ConsoleLoggerFactory.get(CommandMapper.class);
 
     /**
      * The class of the help command, to which the base label should also be passed in the arguments.
@@ -49,11 +53,13 @@ public class CommandMapper {
         Set<Class<? extends ExecutableCommand>> classes = new HashSet<>();
         for (CommandDescription base : commandInitializer.getCommands()) {
             classes.add(base.getExecutableCommand());
-            registerFirstLabel(bases, base.getLabels(), base);
+            registerFirstLabel(bases, base.getLabels(), base, "base");
             Map<String, CommandDescription> baseChildren = new LinkedHashMap<>();
+            String childScope = base.getLabels().isEmpty() ? "child"
+                : "child of '" + base.getLabels().get(0) + "'";
             for (CommandDescription child : base.getChildren()) {
                 classes.add(child.getExecutableCommand());
-                registerFirstLabel(baseChildren, child.getLabels(), child);
+                registerFirstLabel(baseChildren, child.getLabels(), child, childScope);
             }
             children.put(base, Collections.unmodifiableMap(baseChildren));
         }
@@ -62,11 +68,24 @@ public class CommandMapper {
         this.commandClasses = Collections.unmodifiableSet(classes);
     }
 
-    /** Registers a label only if absent, so the first registered command deterministically wins. */
+    /**
+     * Registers a label only if absent, so the first registered command deterministically wins.
+     * Conflicts are reported once per rejected command, naming both the kept and the ignored command.
+     */
     private static void registerFirstLabel(Map<String, CommandDescription> map, List<String> labels,
-                                           CommandDescription command) {
+                                           CommandDescription command, String scope) {
+        List<String> conflicting = new ArrayList<>(labels.size());
         for (String label : labels) {
-            map.putIfAbsent(label.toLowerCase(Locale.ROOT), command);
+            String key = label.toLowerCase(Locale.ROOT);
+            CommandDescription existing = map.putIfAbsent(key, command);
+            if (existing != null && existing != command) {
+                conflicting.add(key);
+            }
+        }
+        if (!conflicting.isEmpty()) {
+            LOGGER.warning("Ignoring " + scope + " label(s) " + conflicting + " of '"
+                + command.getDescription() + "': first registered command '"
+                + map.get(conflicting.get(0)).getDescription() + "' is kept");
         }
     }
 
