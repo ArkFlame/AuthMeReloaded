@@ -13,7 +13,9 @@ import fr.xephi.authme.security.crypts.description.Usage;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
+import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 
@@ -95,13 +97,26 @@ public class TwoFactor extends UnsaltedMethod {
         for (int i = -TIME_PRECISION; i <= TIME_PRECISION; ++i) {
             long hash = verifyCode(mac, t + i);
 
-            if (hash == code) {
+            if (codesEqual(hash, code)) {
                 return true;
             }
         }
 
         // The validation code is invalid.
         return false;
+    }
+
+    /**
+     * Compares the generated code with the user input in constant time over their encoded bytes.
+     *
+     * @param expected the code computed from the secret and time window
+     * @param provided the code supplied by the player
+     * @return true if both encode the same code
+     */
+    static boolean codesEqual(long expected, long provided) {
+        return MessageDigest.isEqual(
+            Long.toString(expected).getBytes(StandardCharsets.US_ASCII),
+            Long.toString(provided).getBytes(StandardCharsets.US_ASCII));
     }
 
     private static int verifyCode(Mac mac, long t) {

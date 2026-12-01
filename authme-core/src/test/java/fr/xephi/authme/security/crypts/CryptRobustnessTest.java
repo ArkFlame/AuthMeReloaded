@@ -74,6 +74,49 @@ class CryptRobustnessTest {
     }
 
     @Test
+    void shouldRejectMalformedBcryptSaltWithoutThrowing() {
+        // Length- and prefix-valid, but the salt is not BCrypt base64: bcprov throws unless caught.
+        String malformed = "$2a$10$" + "!".repeat(22) + "a".repeat(31);
+        assertThat(BCryptHasher.comparePassword("pw", malformed), is(false));
+    }
+
+    @Test
+    void shouldCapBcryptCostAt17() {
+        String tail = "a".repeat(53);
+        assertThat(BCryptHasher.MAX_COST, equalTo(17));
+        assertThat(BCryptHasher.comparePassword("pw", "$2a$18$" + tail), is(false));
+        assertThat(BCryptHasher.comparePassword("pw", "$2a$31$" + tail), is(false));
+    }
+
+    @Test
+    void shouldDispatchPbkdf2VariantsByStoredHashShape() {
+        String pbkdf2Hash = "pbkdf2_sha256$10000$b25801311edf"
+            + "$093E38B16DFF13FCE5CD64D5D888EE6E0376A3E572FE5DA6749515EA0F384413223A21C464B0BE899E64084D1FFEFD44F2AC768453C87F41B42CC6954C416900";
+        String djangoHash = "pbkdf2_sha256$15000$50a7ff2d7e00$t7Qx2CfzMhGEbyCa3Wk5nJvNjj3N+FdxhpwJDerl4Fs=";
+        Pbkdf2 pbkdf2 = new Pbkdf2(CryptTestSettings.withPbkdf2Rounds(4128));
+        Pbkdf2Django django = new Pbkdf2Django();
+
+        assertThat(pbkdf2.comparePassword("password", new HashedPassword(djangoHash), ""), is(false));
+        assertThat(django.comparePassword("password", new HashedPassword(pbkdf2Hash), ""), is(false));
+        assertThat(pbkdf2.comparePassword("password", new HashedPassword(pbkdf2Hash), ""), is(true));
+        assertThat(django.comparePassword("password", new HashedPassword(djangoHash), ""), is(true));
+    }
+
+    @Test
+    void shouldDeriveOnceForSharedPbkdf2Prefix() {
+        String pbkdf2Hash = "pbkdf2_sha256$10000$b25801311edf"
+            + "$093E38B16DFF13FCE5CD64D5D888EE6E0376A3E572FE5DA6749515EA0F384413223A21C464B0BE899E64084D1FFEFD44F2AC768453C87F41B42CC6954C416900";
+        String djangoHash = "pbkdf2_sha256$15000$50a7ff2d7e00$t7Qx2CfzMhGEbyCa3Wk5nJvNjj3N+FdxhpwJDerl4Fs=";
+        String pbkdf2Field = pbkdf2Hash.substring(pbkdf2Hash.lastIndexOf('$') + 1);
+        String djangoField = djangoHash.substring(djangoHash.lastIndexOf('$') + 1);
+        // Both variants share the pbkdf2_sha256 prefix, but only the matching hash field shape may run a KDF.
+        assertThat(Pbkdf2.isCompatibleHash(pbkdf2Field), is(true));
+        assertThat(Pbkdf2.isCompatibleHash(djangoField), is(false));
+        assertThat(Pbkdf2Django.isCompatibleHash(djangoField), is(true));
+        assertThat(Pbkdf2Django.isCompatibleHash(pbkdf2Field), is(false));
+    }
+
+    @Test
     void shouldRejectAbsurdAndBlankPbkdf2Fields() {
         Pbkdf2 method = new Pbkdf2(CryptTestSettings.withPbkdf2Rounds(4128));
         // An unbounded iteration count would keep the verification busy for years.

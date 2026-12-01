@@ -16,7 +16,9 @@ import javax.crypto.spec.SecretKeySpec;
 public final class HashUtils {
 
     private static final char[] HEX_CHARS = "0123456789abcdef".toCharArray();
-    private static final Charset DEFAULT_CHARSET = Charset.defaultCharset();
+    // Pinned to UTF-8: Charset.defaultCharset() made non-ASCII password hashes host-dependent, so a
+    // database moved between hosts failed verification. Existing non-ASCII rows rehash once on next login.
+    private static final Charset DEFAULT_CHARSET = StandardCharsets.UTF_8;
     private static final Logger LOGGER = Logger.getLogger(HashUtils.class.getName());
 
     private HashUtils() {

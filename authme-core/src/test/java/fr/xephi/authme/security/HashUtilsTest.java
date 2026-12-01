@@ -5,6 +5,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
@@ -114,6 +115,27 @@ class HashUtilsTest {
     void shouldRejectNullMacArguments() {
         assertThrows(IllegalArgumentException.class, () -> HashUtils.createMac("HmacSHA256", null));
         assertThrows(IllegalArgumentException.class, () -> HashUtils.createMac(null, new byte[]{1}));
+    }
+
+    @Test
+    void shouldHashNonAsciiPasswordsAsUtf8() throws Exception {
+        String password = "pässwörd-ñ";
+        byte[] utf8 = password.getBytes(StandardCharsets.UTF_8);
+
+        assertThat(HashUtils.md5(password), equalTo(hexDigest("MD5", utf8)));
+        assertThat(HashUtils.sha1(password), equalTo(hexDigest("SHA-1", utf8)));
+        assertThat(HashUtils.sha256(password), equalTo(hexDigest("SHA-256", utf8)));
+        assertThat(HashUtils.sha512(password), equalTo(hexDigest("SHA-512", utf8)));
+    }
+
+    private static String hexDigest(String algorithm, byte[] input) throws Exception {
+        byte[] digest = MessageDigest.getInstance(algorithm).digest(input);
+        StringBuilder result = new StringBuilder(digest.length * 2);
+        for (byte b : digest) {
+            result.append(Character.forDigit((b >> 4) & 0xF, 16));
+            result.append(Character.forDigit(b & 0xF, 16));
+        }
+        return result.toString();
     }
 
     private static void assertHashes(Function<String, String> hashFunction, String[] correctHashes) {

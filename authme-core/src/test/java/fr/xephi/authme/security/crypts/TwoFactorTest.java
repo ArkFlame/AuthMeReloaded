@@ -35,6 +35,14 @@ class TwoFactorTest {
         assertThat(url, equalTo(expected));
     }
 
+    @Test
+    void shouldCompareCodesInConstantTime() {
+        assertThat(TwoFactor.codesEqual(123456, 123456), equalTo(true));
+        assertThat(TwoFactor.codesEqual(123456, 123457), equalTo(false));
+        assertThat(TwoFactor.codesEqual(12345, 123456), equalTo(false));
+        assertThat(TwoFactor.codesEqual(654321, 123456), equalTo(false));
+    }
+
     @ParameterizedTest(name = "reject hash {0} with input {1}")
     @MethodSource("invalidCredentials")
     void shouldRejectInvalidCredentials(String givenHash, String inputPassword) {

@@ -3,6 +3,7 @@ package fr.xephi.authme.settings;
 import ch.jalu.configme.properties.Property;
 import ch.jalu.configme.resource.PropertyReader;
 import fr.xephi.authme.process.register.RegistrationType;
+import fr.xephi.authme.security.crypts.BCryptHasher;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
 import fr.xephi.authme.settings.properties.EmailSettings;
 import fr.xephi.authme.settings.properties.HooksSettings;
@@ -113,9 +114,9 @@ public final class SettingsValidator {
                 + RegistrationSettings.UNREGISTER_AFTER_MINUTES.getPath() + "': must be greater than zero");
         }
         Integer bcryptRounds = reader.getInt(HooksSettings.BCRYPT_LOG2_ROUND.getPath());
-        if (bcryptRounds != null && (bcryptRounds < 4 || bcryptRounds > 31)) {
+        if (bcryptRounds != null && (bcryptRounds < 4 || bcryptRounds > BCryptHasher.MAX_COST)) {
             errors.add("Invalid value '" + bcryptRounds + "' for '" + HooksSettings.BCRYPT_LOG2_ROUND.getPath()
-                + "': must be between 4 and 31");
+                + "': must be between 4 and " + BCryptHasher.MAX_COST);
         }
         validateRequiredStrings(reader, errors);
         for (Property<?> property : ENUMS) {

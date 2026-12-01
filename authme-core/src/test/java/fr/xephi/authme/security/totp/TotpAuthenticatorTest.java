@@ -16,8 +16,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -78,14 +76,15 @@ class TotpAuthenticatorTest {
 
         assertThat(key1.getTotpKey(), stringWithLength(32));
         assertThat(key2.getTotpKey(), stringWithLength(32));
-        assertThat(key1.getAuthenticatorQrCodeUrl(), startsWith("https://api.qrserver.com/v1/create-qr-code/?data="));
-        assertThat(key1.getAuthenticatorQrCodeUrl(), containsString(issuer));
-        assertThat(key1.getAuthenticatorQrCodeUrl(), containsString("margin=10"));
-        assertThat(key2.getAuthenticatorQrCodeUrl(), startsWith("https://api.qrserver.com/v1/create-qr-code/?data="));
+        String uri = key1.getAuthenticatorQrCodeUrl();
+        assertThat(uri, startsWith("otpauth://totp/"));
+        assertThat(uri, containsString("secret=" + key1.getTotpKey()));
+        assertThat(uri, containsString("issuer=" + issuer));
+        // The secret must never leave the server through a third-party QR rendering host.
+        assertThat(uri, not(containsString("http")));
+        assertThat(uri, not(containsString("qrserver")));
+        assertThat(key2.getAuthenticatorQrCodeUrl(), startsWith("otpauth://totp/"));
         assertThat(key1.getTotpKey(), not(equalTo(key2.getTotpKey())));
-        assertThat(key1.getAuthenticatorQrCodeUrl(), containsString(URLEncoder.encode(
-            "otpauth://totp/" + issuer + ":Bobby?secret=" + key1.getTotpKey() + "&issuer=" + issuer + "&",
-            StandardCharsets.UTF_8)));
     }
 
     @Test
