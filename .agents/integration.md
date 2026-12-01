@@ -151,7 +151,26 @@ the full final reactor above. No test was deleted.
 - WS-155 is merged but partial: the geoip2 exclusions shipped, while the googleauth HTTP exclusion is
   BLOCKED because TOTP QR generation calls `URIBuilder`; the changes do not affect this reactor.
 
-## Fresh reactor: `integration-final12.log` (current)
+## Fresh reactor: `integration-final13.log` (current)
+
+- Code state `cd0970a9b5131172e9fe0fcfd2dce9f6337b0c16` (fast-forward of WS-227 from `ab0880829`).
+  All WS-217..WS-227 merges landed before the run; WS-218 was blocked with no code, WS-219/223/224
+  are report-only, and the WS-228 docs-only finalization inherits this evidence.
+- Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+- Result: `FINAL13_EXIT=0`, exit 0, BUILD SUCCESS, total time 01:06 min; all eight reactor projects
+  SUCCESS; 0 failures and 0 errors.
+- Module test counts: API 61, Core 2,353 (58 skipped), Bungee 75, Velocity 89, Tools 29, Spigot 182
+  (1 skipped) — 2,789 tests total; the root and Spigot-1.8 modules have no tests.
+- Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/integration-final13.log`.
+- Package verification: `package-final13.log`, `PKG13_EXIT=0`; the shaded Spigot jar is 27,088,934 B
+  with `Multi-Release: true` and `Implementation-Version: 6.0.2-SNAPSHOT`, and still bundles relocated
+  ConfigMe/Hikari/SLF4J, the SQLite/MySQL/MariaDB/PostgreSQL drivers, bcprov and geoip2, with zero
+  JUnit/Mockito/Hamcrest classes.
+- Wave summary: test dedup (WS-217), SQLite read concurrency (WS-220), tools fixes (WS-221), Bungee
+  tab completion (WS-222), single-source wire/codec dedup (WS-225), simplification removals (WS-226)
+  and allocation fixes (WS-227) — leanness measured by removed duplication and hot-path work.
+
+## Prior reactor: `integration-final12.log`
 
 - Code state `7d73d43463345c4c42538c4d1d33428685fac9c1` (test-only fix on top of the WS-210 merge
   `e9d37449d`). All WS-186..WS-215 merges landed before the run; WS-194 and WS-195 were stopped at

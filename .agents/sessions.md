@@ -7,9 +7,9 @@ worker finishes. The pool is now closed at 0 active and no unmerged `ws/*` branc
 Verified-hash rule: before merge, the orchestrator confirmed the reported hash
 with `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on
 the worker branch, and merged in dependency order. `verified` means the workstream is included in the
-authoritative final reactor (`integration-final12.log`, BUILD SUCCESS, exit 0); a worker's scoped
-test result alone is evidence for its scope only. Final code state: `7d73d4346`, covered by
-`integration-final12.log`; the WS-216 docs-only finalization inherits that evidence. Never run two
+authoritative final reactor (`integration-final13.log`, BUILD SUCCESS, exit 0); a worker's scoped
+test result alone is evidence for its scope only. Final code state: `cd0970a9b`, covered by
+`integration-final13.log`; the WS-228 docs-only finalization inherits that evidence. Never run two
 Maven commands against the same `authme-core/target`.
 
 Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and
@@ -285,6 +285,27 @@ merged; WS-205..209 are read-only audits. All are covered by `integration-final1
 | WS-214 | ws/214-spigot-platform-fixes | ws-214 | ses_dcc81fa25ffeou3c9bwsKTV6Qw | completed/merged |
 | WS-215 | ws/215-tools-fixes | ws-215 | ses_dcc89d4baffeD36yNtf5MSWaqP | completed/merged |
 
-The pool is stopped at 0 active. The final reactor `integration-final12.log` ran at code state
-`7d73d4346` with `FINAL12_EXIT=0` and BUILD SUCCESS in 01:19; WS-216 is the docs-only finalization on
-`ws/216-final-docs` and inherits that evidence. No unmerged `ws/*` branch remains.
+## Wave 10: conversion, concurrency, dedup and allocation fixes (WS-217..227)
+
+All rows are based on `fb44e9ac4` unless noted and are completed/merged; WS-218 was blocked with no
+code, WS-219/223/224 are report-only, and WS-222/224/227 landed by fast-forward. Every row is covered
+by `integration-final13.log` at `cd0970a9b`.
+
+| ID | Branch | Worktree | Session | Status |
+|---|---|---|---|---|
+| WS-217 | ws/217-test-dedup | ws-217 | ses_dcc5bd74dffemXhlO0DegTA5Hg | completed/merged |
+| WS-218 | ws/218-converter-batching | ws-218 | ses_dcc5bd748ffeHQ6MC8tSSEMQmu | blocked/report-only, no code |
+| WS-219 | ws/219-dead-code | ws-219 | ses_dcc16f843ffevbEHOcn5C5v1cg | completed/merged (report-only) |
+| WS-220 | ws/220-sqlite-concurrency | ws-220 | ses_dcc5b2997ffeLdbPleaDNg7V8S | completed/merged |
+| WS-221 | ws/221-tools-fixes | ws-221 | ses_dcc5b298dffe1KxpHujkum87NR | completed/merged |
+| WS-222 | ws/222-bungee-tab | ws-222 | ses_dcc5aeda1ffeF2RKbgo609YYE0 | completed/merged (fast-forward) |
+| WS-223 | ws/223-allocation-audit | ws-223 | ses_dcc16b264ffepyDO2sd3UvRe3G | completed/merged (audit) |
+| WS-224 | ws/224-simplification-audit | ws-224 | ses_dcc16b262ffeHbwxG9mV91PL4u | completed/merged (audit, fast-forward) |
+| WS-225 | ws/225-wire-codec-dedup | ws-225 | ses_dcc11b452ffe2TQ3lJd98k8avg | completed/merged |
+| WS-226 | ws/226-simplification-fixes | ws-226 | ses_dcc11b447ffe41wgJQ9KHjCl82 | completed/merged |
+| WS-227 | ws/227-allocation-fixes | ws-227 | ses_dcc043ffcffehfP2gAco7BPynU | completed/merged (fast-forward) |
+| WS-228 | ws/228-final-docs | ws-228 | this session | docs-only finalization |
+
+The pool is closed at 0 active. The final reactor `integration-final13.log` ran at code state
+`cd0970a9b` with `FINAL13_EXIT=0` and BUILD SUCCESS in 01:06; WS-228 is the docs-only finalization on
+`ws/228-final-docs` and inherits that evidence. No unmerged `ws/*` branch remains.

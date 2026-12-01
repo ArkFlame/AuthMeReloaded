@@ -1,18 +1,19 @@
 # Workstream registry
 
-Snapshot: final code state `7d73d4346` (test-only fix on top of WS-210 merge `e9d37449d`); verified
-by `integration-final12.log` (2,777 tests, 0 failures/errors, 59 skipped). This registry is current for
-the WS-216 docs-only finalization, which inherits that reactor.
+Snapshot: final code state `cd0970a9b` (fast-forward of WS-227 from `ab0880829`); verified by
+`integration-final13.log` (2,789 tests, 0 failures/errors, 59 skipped). This registry is current for
+the WS-228 docs-only finalization, which inherits that reactor.
 Every hash below
 was checked with `git cat-file -t <hash>`; merged rows use the merge/first-landing commit on `master`
 (fast-forwards use the tip itself), and the outcome names the branch tip where it differs. `n/a`
-means no own commit. WS-158, WS-170, WS-185 and WS-216 are docs-only, so the code evidence is
+means no own commit. WS-158, WS-170, WS-185, WS-216 and WS-228 are docs-only, so the code evidence is
 unchanged.
 
 Statuses: `verified` = merged and covered by the earlier authoritative reactor
 (`integration-final3.log`, FINAL3_EXIT=0); `merged` = landed and covered by an authoritative reactor
 (`integration-final4.log` for rows through WS-157, `integration-final12.log` at `7d73d4346` for
-WS-159..WS-215), including docs-only rows; `audit` = read-only report merged with the same coverage;
+WS-159..WS-215, `integration-final13.log` at `cd0970a9b` for WS-217..WS-227), including docs-only
+rows; `audit` = read-only report merged with the same coverage;
 `reported` = commit/report on a branch, never merged; `planned` = never opened; `n/a` = opened but
 produced no own commit.
 
@@ -244,13 +245,33 @@ All rows landed and are covered by `integration-final12.log` at `7d73d4346`.
 | WS-214 | Spigot platform fixes | ws/214-spigot-platform-fixes | 7e39e8e06 | merged | Tip `078e08ba1`: Spigot teleport and Folia shutdown fixes. |
 | WS-215 | Tools fixes | ws/215-tools-fixes | 598eea09d | merged | Tip `69af4ceff`: tools JUnit suite and reproducible docs. |
 
+## Wave 10: conversion, concurrency, dedup and allocation fixes (WS-217..228)
+
+All rows are based on `fb44e9ac4` unless noted and covered by `integration-final13.log` at
+`cd0970a9b`; no unmerged `ws/*` branch remains.
+
+| ID | Scope | Branch | Hash | Status | Outcome |
+|---|---|---|---|---|---|
+| WS-217 | Test dedup | ws/217-test-dedup | 3c0e1fde4 | merged | Tip `8be1e6b27`: removed duplicate `CacheDataSourceCloseTest.auth`, shared `PersistenceTestFixtures.mockPlayer`; 30 scoped tests. |
+| WS-218 | Converter batching | ws/218-converter-batching | n/a | blocked | No code: converters cannot batch through single-row `DataSource.saveAuth`, and schema SQL duplication would change semantics; report only, 95 scoped tests. |
+| WS-219 | Dead-code sweep | ws/219-dead-code | ab0880829 | audit | Tip `4ea0b48cb`: report only, eight sweeps found every candidate reflection/test-referenced; 2,353 Core tests, zero code removed. |
+| WS-220 | SQLite concurrency | ws/220-sqlite-concurrency | df028b176 | merged | Tip `515edc0bb`: read-only point/bulk connections, WAL deliberately off; 161 scoped tests. |
+| WS-221 | Tools fixes | ws/221-tools-fixes | 86c9e0348 | merged | Tip `2bdfb5d1f`: DrawDependency output under target, FQN keys, YamlFileLoader, JDK21 guard, prefix constant; 29 tools tests. |
+| WS-222 | Bungee tab completion | ws/222-bungee-tab | 039b4c6ff | merged | Tip/merge `039b4c6ff`: Bungee `TabExecutor` for `/abreloadproxy`; backend `/authme` completion remains backend-owned; 60 scoped tests. |
+| WS-223 | Allocation audit | ws/223-allocation-audit | eafb6c661 | audit | Tip `abf4a7cd3`: report-only audit, 2 P2 + 8 P3 allocation findings; 517 scoped tests. |
+| WS-224 | Simplification audit | ws/224-simplification-audit | 60710fa0c | audit | Tip/merge `60710fa0c`: report-only audit, 4 P2 + 4 P3 safe simplification candidates; 772 scoped tests. |
+| WS-225 | Wire/codec dedup | ws/225-wire-codec-dedup | 11225fe35 | merged | Tip `29ba2036b`: single `ProxyMessageType`/wire-id source, core AES/CFB8 codecs reused by Bungee; 16 files +89/−160, 145 scoped tests. |
+| WS-226 | Simplification fixes | ws/226-simplification-fixes | 64b77cd6f | merged | Tip `dfd8e2043`: five Folia overrides removed, per-adapter scheduler handle, uncached Bungee config, shared command target helper, shared BCrypt compare, extracted `restrictionsFor`; 14 files +97/−54, 445 scoped tests. |
+| WS-227 | Allocation fixes | ws/227-allocation-fixes | cd0970a9b | merged | Tip/merge `cd0970a9b` (fast-forward): one global hop for other-account/admin notifications, single limbo location read, lazy limbo fallback, no duplicate lowercasing, StringBuilder Bungee chunks, String/null locale, one-pass tempban cleanup; 24 files +222/−70, 731 scoped tests. |
+| WS-228 | Final docs | ws/228-final-docs | n/a | merged | This docs commit: final13 reconciliation, docs-only, inherits `integration-final13.log`. |
+
 WS-119's hash is the fast-forward merge on `master`; the branch's own docs commits are `554713d079`
 and `5b6ce72a1`. WS-120, WS-146 and WS-156 were fast-forwarded; WS-160 and WS-166 landed directly on
 `master` without a merge commit. WS-155 is merged but only partial because the googleauth HTTP
 exclusion is unsafe for TOTP QR generation (WS-159 then removed that dependency path instead).
-`7d73d4346` is the final code state; the WS-216 docs-only finalization on `ws/216-final-docs`
-inherits `integration-final12.log`. WS-158, WS-170 and WS-185 are docs-only, WS-175 and WS-164 were
-never opened, WS-184 landed by fast-forward, WS-171 landed directly on `master`, and no `ws/*` branch
-is unmerged.
+`cd0970a9b` is the final code state; the WS-228 docs-only finalization on `ws/228-final-docs`
+inherits `integration-final13.log`. WS-158, WS-170, WS-185 and WS-216 are docs-only, WS-175 and
+WS-164 were never opened, WS-184 and WS-227 landed by fast-forward, WS-171 landed directly on
+`master`, and no `ws/*` branch is unmerged.
 Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
 [sessions.md](sessions.md).

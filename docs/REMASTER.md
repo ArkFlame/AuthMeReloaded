@@ -11,12 +11,15 @@ permissions, plugin id/name and package names are part of that contract.
 
 ## Final metrics
 
-Final verified delta from baseline `8c586db9f` at code state `7d73d4346`, where the authoritative
-`integration-final12.log` ran: 446 commits, 897 files changed, +37,297/−5,050 lines, 552 main Java
-files (baseline 544) and 525 test Java files (baseline 414); main Java lines 47,813 baseline → 54,811
-final, test lines 62,059. Every opened workstream is merged into `master`; WS-34, WS-35, WS-65,
-WS-164 and WS-175 were never opened, WS-194 and WS-195 were stopped at the worker cap, and the
-WS-158, WS-170, WS-185 and WS-216 finalizations are docs-only. See
+Final verified delta from baseline `8c586db9f` at code state `cd0970a9b`, where the authoritative
+`integration-final13.log` ran: 466 commits, 931 files changed, +38,841/−5,399 lines, 549 main Java
+files (baseline 544) and 531 test Java files (baseline 414); main Java lines 47,813 baseline → 54,953
+final, test lines 62,482. Main LOC rose slightly in this wave: targeted removals (wire enum/codec
+dedup −71 code LOC, simplification net −3) were offset by reliability/performance fixes, so leanness
+is measured by removed duplication and hot-path work, not only raw LOC. Every opened workstream is
+merged into `master`; WS-34, WS-35, WS-65, WS-164 and WS-175 were never opened, WS-194 and WS-195 were
+stopped at the worker cap, WS-218 was blocked with no code, and the WS-158, WS-170, WS-185, WS-216 and
+WS-228 finalizations are docs-only. See
 [.agents/registry.md](../.agents/registry.md) for the per-workstream record.
 
 The final performance and reliability systems are:
@@ -192,26 +195,37 @@ A worker writes only its own report under `.agents/reports/`.
   NOCASE (ws-201); settings validation, docs and config migration are aligned (ws-204); API contract
   restorations land (ws-211); the tools module gains a JUnit suite and reproducible docs (ws-215);
   lifecycle fixes land (ws-212).
+- **Conversion, concurrency, dedup and allocation fixes (WS-217..227)**: test fixtures are
+  deduplicated (ws-217); converters cannot batch through the single-row `DataSource.saveAuth`
+  without changing semantics, so converter batching stays blocked (ws-218); a dead-code sweep found
+  every candidate reflection/test-referenced and removed nothing (ws-219); SQLite gains read-only
+  point/bulk connections with WAL deliberately off (ws-220); tools fixes cover DrawDependency output,
+  FQN keys and a JDK 21 guard (ws-221); Bungee `/abreloadproxy` gains completion (ws-222); audits
+  recorded allocation and simplification candidates (ws-223, ws-224); a single `ProxyMessageType`
+  and wire-id source plus shared core AES/CFB8 codecs remove Bungee duplication (ws-225); Folia
+  overrides, scheduler handles, Bungee config and command/BCrypt helpers are simplified (ws-226); and
+  allocation fixes cut notification hops, limbo reads, lowercasing, Bungee chunk strings and tempban
+  cleanup passes (ws-227).
 
 ## Final verification
 
-The authoritative full reactor ran at code state `7d73d4346` (test-only fix on top of WS-210 merge
-`e9d37449d`). The WS-216 finalization changes only documentation, so the code evidence below still
+The authoritative full reactor ran at code state `cd0970a9b` (fast-forward of WS-227 from
+`ab0880829`). The WS-228 finalization changes only documentation, so the code evidence below still
 applies:
 
 ```
 JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true
 ```
 
-BUILD SUCCESS in 01:19 min, `FINAL12_EXIT=0`, all eight reactor projects SUCCESS; API 61 tests,
-core 2,350 (58 skipped), Bungee 72, Velocity 89, Tools 23, Spigot 182 (1 skipped) — 2,777 tests
-total, 0 failures and 0 errors. Evidence: `integration-final12.log` in
-`/run/media/linsaftw/SDD/GitHub/ArkFlame/`. The prior `integration-final11.log` on `e9d37449d` failed
-with 2 Core errors in `DistributedFilesPersistenceHandlerTest` (a mocked `Location.clone()` returned
-null against WS-210's defensive limbo snapshot clone); `7d73d4346` fixes the test helper to return a
-real `Location`, test-only. `integration-final10.log` reported 2,664 tests, and
-`integration-final7.log` / `integration-final6.log` reported 2,639. Package verification on the same
-code state: `package-final12.log`, `PKG12_EXIT=0`. Earlier history is in
+BUILD SUCCESS in 01:06 min, `FINAL13_EXIT=0`, all eight reactor projects SUCCESS; API 61 tests,
+core 2,353 (58 skipped), Bungee 75, Velocity 89, Tools 29, Spigot 182 (1 skipped) — 2,789 tests
+total, 0 failures and 0 errors. Evidence: `integration-final13.log` in
+`/run/media/linsaftw/SDD/GitHub/ArkFlame/`. The prior reactor `integration-final12.log` at
+`7d73d4346` reported 2,777 tests; `integration-final11.log` on `e9d37449d` failed with 2 Core errors
+in `DistributedFilesPersistenceHandlerTest` (a mocked `Location.clone()` returned null against
+WS-210's defensive limbo snapshot clone), fixed test-only at `7d73d4346`. `integration-final10.log`
+reported 2,664 tests, and `integration-final7.log` / `integration-final6.log` reported 2,639. Package
+verification on the final state: `package-final13.log`, `PKG13_EXIT=0`. Earlier history is in
 [.agents/integration.md](../.agents/integration.md).
 
 ## Current status
