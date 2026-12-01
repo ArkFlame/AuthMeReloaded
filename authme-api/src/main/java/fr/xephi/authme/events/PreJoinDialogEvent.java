@@ -3,6 +3,7 @@ package fr.xephi.authme.events;
 import org.bukkit.event.HandlerList;
 
 import java.net.InetAddress;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -40,20 +41,20 @@ public class PreJoinDialogEvent extends AbstractCancellableEvent {
     private final boolean registered;
 
     /**
-     * @param playerName the player name as supplied by the configuration-phase profile
+     * @param playerName the player name as supplied by the configuration-phase profile, never {@code null}
      * @param playerId the player's unique id, may be {@code null} if the profile has none
      * @param address the client address, may be {@code null} if it is not available yet
-     * @param dialogType the dialog AuthMe is about to show
+     * @param dialogType the dialog AuthMe is about to show, never {@code null}
      * @param registered whether the player has a registered account
      * @param isAsync {@code true} because the configuration phase runs off the main thread
      */
     public PreJoinDialogEvent(String playerName, UUID playerId, InetAddress address, DialogType dialogType,
                               boolean registered, boolean isAsync) {
         super(isAsync);
-        this.playerName = playerName;
+        this.playerName = Objects.requireNonNull(playerName, "playerName");
         this.playerId = playerId;
         this.address = address;
-        this.dialogType = dialogType;
+        this.dialogType = Objects.requireNonNull(dialogType, "dialogType");
         this.registered = registered;
     }
 

@@ -47,6 +47,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -300,6 +301,29 @@ class AuthMeApiTest {
     }
 
     @Test
+    void shouldReturnNullForUnloadedWorld() {
+        // given
+        String name = "Walter";
+        Player player = mockPlayerWithName(name);
+        PlayerAuth auth = PlayerAuth.builder().name(name)
+            .locWorld("deleted_world")
+            .locX(1.0)
+            .locY(2.0)
+            .locZ(3.0)
+            .build();
+        given(playerCache.getAuth(name)).willReturn(auth);
+        Server server = mock(Server.class);
+        ReflectionTestUtils.setField(Bukkit.class, null, "server", server);
+        given(server.getWorld(auth.getWorld())).willReturn(null);
+
+        // when
+        Location result = api.getLastLocation(player);
+
+        // then
+        assertThat(result, nullValue());
+    }
+
+    @Test
     void shouldCheckForRegisteredName() {
         // given
         String name = "toaster";
@@ -433,6 +457,12 @@ class AuthMeApiTest {
 
         // then
         verify(management).forceLoginFromProxy(playerName);
+    }
+
+    @Test
+    void shouldRejectNullNameForProxyForceLogin() {
+        assertThrows(IllegalArgumentException.class, () -> api.forceLoginFromProxy(null));
+        verifyNoInteractions(management);
     }
 
     @Test

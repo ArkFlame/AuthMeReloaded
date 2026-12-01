@@ -16,6 +16,7 @@ import fr.xephi.authme.service.ValidationService;
 import fr.xephi.authme.util.PlayerUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
@@ -147,12 +148,16 @@ public class AuthMeApi {
      * Get the last location of an online player.
      *
      * @param player The player to process
-     * @return The location of the player, or null if no location has been stored
+     * @return The location of the player, or null if no location has been stored or its world is not loaded
      */
     public Location getLastLocation(Player player) {
         PlayerAuth auth = playerCache.getAuth(player.getName());
-        return auth == null ? null : new Location(Bukkit.getWorld(auth.getWorld()),
-            auth.getQuitLocX(), auth.getQuitLocY(), auth.getQuitLocZ(), auth.getYaw(), auth.getPitch());
+        if (auth == null) {
+            return null;
+        }
+        World world = Bukkit.getWorld(auth.getWorld());
+        return world == null ? null
+            : new Location(world, auth.getQuitLocX(), auth.getQuitLocY(), auth.getQuitLocZ(), auth.getYaw(), auth.getPitch());
     }
 
     /**
@@ -284,6 +289,9 @@ public class AuthMeApi {
      * @throws IllegalArgumentException if playerName is null
      */
     public void forceLoginFromProxy(String playerName) {
+        if (playerName == null) {
+            throw new IllegalArgumentException("playerName must not be null");
+        }
         management.forceLoginFromProxy(playerName);
     }
 
@@ -346,7 +354,8 @@ public class AuthMeApi {
     }
 
     /**
-     * Get all the registered names (lowercase). This reads every account from the database, so it blocks:
+     * Get all the registered names (lowercase). This reads every account from the database and
+     * materializes them into a new list, an O(accounts) blocking cost that grows with the account count:
      * do not call it from the main or a region thread.
      *
      * @return a new list of the registered names
@@ -356,8 +365,9 @@ public class AuthMeApi {
     }
 
     /**
-     * Get all the registered real-names (original case). This reads every account from the database, so it
-     * blocks: do not call it from the main or a region thread.
+     * Get all the registered real-names (original case). This reads every account from the database and
+     * materializes them into a new list, an O(accounts) blocking cost that grows with the account count:
+     * do not call it from the main or a region thread.
      *
      * @return a new list of the registered real-names
      */
