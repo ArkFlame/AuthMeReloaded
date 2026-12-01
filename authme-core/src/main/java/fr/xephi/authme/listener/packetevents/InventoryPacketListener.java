@@ -40,6 +40,11 @@ public class InventoryPacketListener extends PacketListenerAbstract {
         if (event.isCancelled()) {
             return;
         }
+        // No player (shutdown/reload) means there is nobody to hide the inventory from: skip
+        // wrapper construction (reflection) and the cache/DB lookups below.
+        if (event.getPlayer() == null) {
+            return;
+        }
         PacketTypeCommon packetType = event.getPacketType();
         if (packetType != PacketType.Play.Server.WINDOW_ITEMS && packetType != PacketType.Play.Server.SET_SLOT) {
             return;
@@ -61,6 +66,9 @@ public class InventoryPacketListener extends PacketListenerAbstract {
     }
 
     public void sendBlankInventoryPacket(Player player) {
+        if (player == null) {
+            return;
+        }
         try {
             List<ItemStack> items = blankItems;
             if (items == null) {

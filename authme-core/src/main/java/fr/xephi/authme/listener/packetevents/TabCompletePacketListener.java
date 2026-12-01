@@ -22,7 +22,7 @@ public class TabCompletePacketListener extends PacketListenerAbstract {
         if (event.getPacketType() == PacketType.Play.Client.TAB_COMPLETE) {
             Player player = event.getPlayer();
             String name = player == null ? null : player.getName();
-            if (name != null && !playerCache.isAuthenticated(name)) {
+            if (name != null && !name.isEmpty() && !playerCache.isAuthenticated(name)) {
                 event.setCancelled(true);
             }
         }
