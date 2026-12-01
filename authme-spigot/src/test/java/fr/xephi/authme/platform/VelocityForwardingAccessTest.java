@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
+import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
@@ -69,6 +70,42 @@ class VelocityForwardingAccessTest {
         assertThat(attempts.get(), is(2));
     }
 
+
+    @Test
+    void readFailureStreakIsReportedAgainAfterASuccessfulRead() throws ReflectiveOperationException {
+        CountingLoader loader = new CountingLoader();
+        VelocityForwardingAccess access =
+            new VelocityForwardingAccess(loader, ProxyConfig.class.getName());
+        Logger logger = Logger.getLogger(VelocityForwardingAccess.class.getName());
+        Level previousLevel = logger.getLevel();
+        logger.setLevel(Level.FINE);
+        CapturingHandler handler = new CapturingHandler();
+        logger.addHandler(handler);
+        try {
+            VelocityForwardingAccess.Handles good = access.resolve();
+            VelocityForwardingAccess.Handles broken = new VelocityForwardingAccess.Handles(
+                new Object(), ProxyConfig.class.getField("proxies"), Proxies.class.getField("velocity"),
+                Velocity.class.getField("enabled"), null);
+            java.lang.reflect.Field handles = VelocityForwardingAccess.class.getDeclaredField("handles");
+            handles.setAccessible(true);
+
+            handles.set(access, broken);
+            assertThat(access.check(), is(false));
+            assertThat(access.check(), is(false));
+            assertThat(handler.records.size(), is(1));
+
+            handles.set(access, good);
+            assertThat(access.check(), is(true));
+
+            handles.set(access, broken);
+            assertThat(access.check(), is(false));
+
+            // One report per failure streak, so the second streak is reported again.
+            assertThat(handler.records.size(), is(2));
+        } finally {
+            logger.removeHandler(handler);
+        }
+    }
     /** Mirrors the shape of Paper's GlobalConfiguration.proxies.velocity.enabled chain. */
     public static final class ProxyConfig {
         private static final ProxyConfig INSTANCE = new ProxyConfig();

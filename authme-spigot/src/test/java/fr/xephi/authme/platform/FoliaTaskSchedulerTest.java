@@ -12,6 +12,8 @@ import org.mockito.MockMakers;
 
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -24,7 +26,7 @@ import static org.mockito.Mockito.withSettings;
 
 class FoliaTaskSchedulerTest {
 
-    private final FoliaTaskScheduler scheduler = new FoliaTaskScheduler();
+    private final FoliaTaskScheduler scheduler = new FoliaTaskScheduler(onGlobalThread());
 
     @Test
     void doesNotSubmitTaskAfterPluginDisable() {
@@ -114,6 +116,73 @@ class FoliaTaskSchedulerTest {
         scheduler.shutdown();
 
         verify(scheduledTask, times(1)).cancel();
+    }
+
+
+    @Test
+    void doesNotSubmitAnyTaskAfterShutdown() {
+        AuthMe plugin = enabledPlugin(true);
+        Entity entity = mock(Entity.class);
+        EntityScheduler entityScheduler = mock(EntityScheduler.class);
+        given(entity.getScheduler()).willReturn(entityScheduler);
+        Runnable task = mock(Runnable.class);
+
+        scheduler.shutdown();
+        scheduler.runOnEntityThread(plugin, entity, task);
+        scheduler.runDelayedOnEntityThread(plugin, entity, task, 1L);
+        scheduler.runAtFixedRateOnEntityThread(plugin, entity, task, 1L, 1L);
+
+        verify(entityScheduler, never()).run(any(), any(), any());
+        verify(entityScheduler, never()).runDelayed(any(), any(), any(), anyLong());
+        verify(entityScheduler, never()).runAtFixedRate(any(), any(), any(), anyLong(), anyLong());
+    }
+
+    @Test
+    void schedulerRejectionDoesNotEscapeIntoTheCaller() {
+        AuthMe plugin = enabledPlugin(true);
+        Entity entity = mock(Entity.class);
+        EntityScheduler entityScheduler = mock(EntityScheduler.class);
+        given(entity.getScheduler()).willReturn(entityScheduler);
+        given(entityScheduler.run(any(), any(), any())).willThrow(new IllegalStateException("rejected"));
+        given(entityScheduler.runDelayed(any(), any(), any(), anyLong()))
+            .willThrow(new IllegalStateException("rejected"));
+        given(entityScheduler.runAtFixedRate(any(), any(), any(), anyLong(), anyLong()))
+            .willThrow(new IllegalStateException("rejected"));
+        Runnable task = mock(Runnable.class);
+
+        assertDoesNotThrow(() -> scheduler.runOnEntityThread(plugin, entity, task));
+        assertDoesNotThrow(() -> scheduler.runDelayedOnEntityThread(plugin, entity, task, 1L).cancel());
+        assertDoesNotThrow(() -> scheduler.runAtFixedRateOnEntityThread(plugin, entity, task, 1L, 1L).cancel());
+    }
+
+    @Test
+    void disableListenerRegistrationIsDeferredToTheGlobalThread() {
+        AuthMe plugin = enabledPlugin(true);
+        PluginManager pluginManager = plugin.getServer().getPluginManager();
+        Entity entity = mock(Entity.class);
+        EntityScheduler entityScheduler = mock(EntityScheduler.class);
+        given(entity.getScheduler()).willReturn(entityScheduler);
+        given(entityScheduler.run(any(), isNull(), isNull())).willReturn(mock(ScheduledTask.class));
+
+        SchedulerProvider offThread = mock(SchedulerProvider.class);
+        given(offThread.isGlobalThread()).willReturn(false);
+        ArgumentCaptor<Runnable> registration = ArgumentCaptor.forClass(Runnable.class);
+        FoliaTaskScheduler deferred = new FoliaTaskScheduler(offThread);
+
+        deferred.runOnEntityThread(plugin, entity, mock(Runnable.class));
+        deferred.runOnEntityThread(plugin, entity, mock(Runnable.class));
+
+        verify(pluginManager, never()).registerEvents(any(), any());
+        verify(offThread, times(1)).runOnGlobalThread(any(), registration.capture());
+
+        registration.getValue().run();
+        verify(pluginManager, times(1)).registerEvents(any(), any());
+    }
+
+    private static SchedulerProvider onGlobalThread() {
+        SchedulerProvider scheduler = mock(SchedulerProvider.class);
+        given(scheduler.isGlobalThread()).willReturn(true);
+        return scheduler;
     }
 
     @SuppressWarnings("unchecked")

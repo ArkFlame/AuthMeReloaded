@@ -162,6 +162,48 @@ public class PendingConnectionRegistryTest {
         assertThat(registry.holdsClaim("Bobby", newConnection(50_000)), is(false));
     }
 
+
+    @Test
+    public void shouldTreatConnectionsWithoutAddressAsDistinct() {
+        PlayerConnection first = mock(PlayerConnection.class);
+        given(first.getAddress()).willReturn(null);
+        given(first.isConnected()).willReturn(true);
+        PlayerConnection second = mock(PlayerConnection.class);
+        given(second.getAddress()).willReturn(null);
+        given(second.isConnected()).willReturn(true);
+
+        assertThat(registry.tryClaim("Bobby", first, TTL), is(true));
+        assertThat(registry.tryClaim("Bobby", second, TTL), is(false));
+        assertThat(registry.holdsClaim("Bobby", first), is(true));
+    }
+
+    @Test
+    public void shouldPruneAtMostTheBoundOfExpiredClaimsPerJoin() throws ReflectiveOperationException {
+        int total = PendingConnectionRegistry.MAX_PRUNED_PER_CLAIM * 2;
+        for (int index = 0; index < total; index++) {
+            seedExpiredClaim("Expired" + index, newConnection(50_000 + index));
+        }
+        assertThat(registry.claimCount(), is(total));
+
+        registry.tryClaim("Newcomer", newConnection(60_000), TTL);
+
+        assertThat(registry.claimCount(), is(total - PendingConnectionRegistry.MAX_PRUNED_PER_CLAIM + 1));
+    }
+
+    /** Seeds an already expired claim directly, bypassing the bounded prune in {@code tryClaim}. */
+    private void seedExpiredClaim(String name, PlayerConnection connection) throws ReflectiveOperationException {
+        Class<?> claimClass = Class.forName(PendingConnectionRegistry.class.getName() + "$Claim");
+        java.lang.reflect.Constructor<?> constructor =
+            claimClass.getDeclaredConstructor(String.class, PlayerConnection.class, long.class);
+        constructor.setAccessible(true);
+        Object claim = constructor.newInstance(name, connection, 0L);
+        java.lang.reflect.Field claimsField = PendingConnectionRegistry.class.getDeclaredField("claims");
+        claimsField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> claims = (java.util.Map<String, Object>) claimsField.get(registry);
+        claims.put(name.toLowerCase(java.util.Locale.ROOT), claim);
+    }
+
     private PlayerConnection claim(String name, int port, long ttl) {
         PlayerConnection connection = newConnection(port);
         registry.tryClaim(name, connection, ttl);

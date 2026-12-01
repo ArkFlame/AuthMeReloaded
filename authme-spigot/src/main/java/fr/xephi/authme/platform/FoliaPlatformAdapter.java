@@ -19,7 +19,7 @@ import java.util.List;
 public class FoliaPlatformAdapter extends AbstractPaperPlatformAdapter {
 
     private final SchedulerProvider scheduler = SchedulerProviders.folia();
-    private final FoliaTaskScheduler taskScheduler = new FoliaTaskScheduler();
+    private final FoliaTaskScheduler taskScheduler = new FoliaTaskScheduler(scheduler);
 
     @Override
     public boolean isOwnedByCurrentThread(Entity entity) {

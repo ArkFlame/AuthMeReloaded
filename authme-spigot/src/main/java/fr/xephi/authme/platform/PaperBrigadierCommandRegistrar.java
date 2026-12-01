@@ -207,7 +207,8 @@ final class PaperBrigadierCommandRegistrar {
     }
 
     private int executeInput(CommandContext<CommandSourceStack> context) {
-        commandExecutor.apply(context.getSource().getSender(), CommandUtils.splitInput(context.getInput()));
-        return COMMAND_SUCCESS;
+        Boolean executed = commandExecutor.apply(context.getSource().getSender(),
+            CommandUtils.splitInput(context.getInput()));
+        return Boolean.TRUE.equals(executed) ? COMMAND_SUCCESS : 0;
     }
 }

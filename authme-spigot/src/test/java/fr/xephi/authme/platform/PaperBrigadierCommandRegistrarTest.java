@@ -105,6 +105,24 @@ public class PaperBrigadierCommandRegistrarTest {
         assertThat(dispatcher.getRoot().getChild("authme").getChild("reg"), notNullValue());
     }
 
+
+    @ParameterizedTest
+    @MethodSource("executorResults")
+    public void shouldReportSuccessOnlyWhenTheExecutorAccepts(boolean accepted, int expectedResult)
+            throws Exception {
+        PaperBrigadierCommandRegistrar registrarUnderTest = new PaperBrigadierCommandRegistrar(
+            (commandSender, parts) -> accepted, (commandSender, parts) -> List.of());
+        CommandDispatcher<CommandSourceStack> dispatcherUnderTest = new CommandDispatcher<>();
+        registrarUnderTest.buildRegistrations(createCommands())
+            .forEach(registration -> dispatcherUnderTest.getRoot().addChild(registration.getNode()));
+
+        assertThat(dispatcherUnderTest.execute("login", sourceStack), equalTo(expectedResult));
+    }
+
+    private static Stream<Arguments> executorResults() {
+        return Stream.of(Arguments.of(true, 1), Arguments.of(false, 0));
+    }
+
     private static Collection<CommandDescription> createCommands() {
         CommandDescription authmeBase = command(List.of("authme"), "AuthMe root", List.of(), List.of());
         CommandDescription authmeRegister = command(List.of("register", "reg"),

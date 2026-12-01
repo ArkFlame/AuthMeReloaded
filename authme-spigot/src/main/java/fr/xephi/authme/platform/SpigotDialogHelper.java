@@ -86,11 +86,11 @@ final class SpigotDialogHelper {
     }
 
     static void showRecoveryCodeDialog(Player player, DialogWindowSpec dialog) {
-        show(player, newSingleActionDialog(dialog, "email code $(code)").columns(dialog.buttonColumns()));
+        show(player, newSingleActionDialog(dialog, "email code $(code)"));
     }
 
     static void showNewPasswordDialog(Player player, DialogWindowSpec dialog) {
-        show(player, newSingleActionDialog(dialog, "email setpassword $(password)").columns(dialog.buttonColumns()));
+        show(player, newSingleActionDialog(dialog, "email setpassword $(password)"));
     }
 
     static void showRegisterDialog(Player player, RegistrationType type, RegisterSecondaryArgument secondArg,
@@ -101,7 +101,8 @@ final class SpigotDialogHelper {
     /** Builds the common single-button dialog used by every dialog except the multi-button login dialog. */
     private static MultiActionDialog newSingleActionDialog(DialogWindowSpec dialog, String commandTemplate) {
         return new MultiActionDialog(newDialogBase(dialog),
-            new ActionButton(toTextComponent(dialog.primaryButtonLabel()), new RunCommandAction(commandTemplate)));
+            new ActionButton(toTextComponent(dialog.primaryButtonLabel()), new RunCommandAction(commandTemplate)))
+            .columns(dialog.buttonColumns());
     }
 
     static void closeDialog(Player player) {

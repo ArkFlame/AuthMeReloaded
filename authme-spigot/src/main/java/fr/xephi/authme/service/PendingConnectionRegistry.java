@@ -11,17 +11,17 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class PendingConnectionRegistry {
 
+    /** Upper bound of expired claims dropped per join, so a login never sweeps the whole map. */
+    static final int MAX_PRUNED_PER_CLAIM = 16;
+
     private final Map<String, Claim> claims = new ConcurrentHashMap<>();
 
     public boolean tryClaim(String name, PlayerConnection connection, long ttlMillis) {
         String connectionKey = connectionKey(connection);
         long now = System.currentTimeMillis();
-        // Drop timed-out claims so a connection that never closed cannot retain its PlayerConnection.
-        claims.forEach((ignored, claim) -> {
-            if (claim.isExpired(now)) {
-                claims.remove(ignored, claim);
-            }
-        });
+        // Drop a bounded number of timed-out claims so a connection that never closed cannot retain its
+        // PlayerConnection, without turning every join into a full sweep of the map.
+        pruneExpiredClaims(now);
         long expiresAt = now + ttlMillis;
         Claim claim = claims.compute(normalize(name), (ignored, existing) -> {
             if (existing == null || existing.isStale() || existing.connectionKey.equals(connectionKey)) {
@@ -60,9 +60,21 @@ public class PendingConnectionRegistry {
         return name.toLowerCase(Locale.ROOT);
     }
 
-    // The ephemeral port makes this unique per connection and unchanged across the phase switch
+    private void pruneExpiredClaims(long now) {
+        int pruned = 0;
+        for (Map.Entry<String, Claim> entry : claims.entrySet()) {
+            if (entry.getValue().isExpired(now) && claims.remove(entry.getKey(), entry.getValue())
+                && ++pruned >= MAX_PRUNED_PER_CLAIM) {
+                return;
+            }
+        }
+    }
+
+    // The ephemeral port makes this unique per connection and unchanged across the phase switch. A missing
+    // address falls back to the connection identity, so two such connections are never treated as one.
     private static String connectionKey(PlayerConnection connection) {
-        return String.valueOf(connection.getAddress());
+        Object address = connection.getAddress();
+        return address != null ? address.toString() : "connection@" + System.identityHashCode(connection);
     }
 
     private static final class Claim {

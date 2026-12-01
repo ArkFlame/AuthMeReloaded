@@ -83,6 +83,25 @@ public class SpigotDialogHelperTest {
                 "register $(email) $(confirm)"));
     }
 
+
+    @ParameterizedTest
+    @MethodSource("registerDialogColumns")
+    public void showRegisterDialogHonoursButtonColumns(boolean stackButtons, int expectedColumns) {
+        SpigotDialogPlayer player = mock(SpigotDialogPlayer.class);
+        DialogWindowSpec dialog = new DialogWindowSpec("Register",
+            List.of(new DialogInputSpec("password", "Password", 100)), "Register", "Cancel",
+            false, false, null, null, stackButtons);
+
+        SpigotDialogHelper.showRegisterDialog(player, RegistrationType.PASSWORD,
+            RegisterSecondaryArgument.NONE, dialog);
+
+        assertThat(captureDialog(player).columns(), is(expectedColumns));
+    }
+
+    private static Stream<Arguments> registerDialogColumns() {
+        return Stream.of(Arguments.of(true, 1), Arguments.of(false, 2));
+    }
+
     private static MultiActionDialog captureDialog(SpigotDialogPlayer player) {
         ArgumentCaptor<MultiActionDialog> captor = ArgumentCaptor.forClass(MultiActionDialog.class);
         verify(player).showDialog(captor.capture());

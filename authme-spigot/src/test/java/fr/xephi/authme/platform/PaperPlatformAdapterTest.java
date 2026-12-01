@@ -20,6 +20,10 @@ import org.bukkit.event.player.PlayerKickEvent;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import io.papermc.paper.threadedregions.scheduler.EntityScheduler;
+import org.bukkit.plugin.java.JavaPlugin;
+import fr.xephi.authme.AuthMe;
+
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -29,10 +33,13 @@ import static fr.xephi.authme.platform.PlatformTestFixtures.expectedListeners;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 public class PaperPlatformAdapterTest {
@@ -62,6 +69,7 @@ public class PaperPlatformAdapterTest {
             PaperChatListener.class,
             PaperDialogFlowListener.class,
             PaperProxyAutoLoginListener.class,
+            PaperTeleportShutdownListener.class,
             PaperPlayerSpawnLocationListener.class,
             PaperLoginValidationListener.class,
             PlayerOpenSignListener.class)));
@@ -122,6 +130,76 @@ public class PaperPlatformAdapterTest {
 
         // then
         assertThat(reason, is("You were kicked"));
+    }
+
+    @Test
+    public void throwingChainedSchedulerCompletesExceptionallyAndDropsEntry() {
+        UUID uuid = UUID.randomUUID();
+        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(player.getUniqueId()).willReturn(uuid);
+        Location first = mock(Location.class, withSettings().mockMaker(MockMakers.INLINE));
+        Location second = mock(Location.class, withSettings().mockMaker(MockMakers.INLINE));
+        CompletableFuture<Boolean> firstTeleport = new CompletableFuture<>();
+        given(player.teleportAsync(first)).willReturn(firstTeleport);
+        EntityScheduler entityScheduler = mock(EntityScheduler.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(player.getScheduler()).willReturn(entityScheduler);
+        given(entityScheduler.run(any(), any(), any())).willThrow(new IllegalStateException("plugin unloaded"));
+
+        try (MockedStatic<JavaPlugin> javaPluginMock =
+                 mockStatic(JavaPlugin.class, withSettings().mockMaker(MockMakers.INLINE))) {
+            javaPluginMock.when(() -> JavaPlugin.getPlugin(AuthMe.class)).thenReturn(null);
+
+            adapter.teleportPlayer(player, first);
+            adapter.teleportPlayer(player, second);
+            CompletableFuture<Boolean> chained = adapter.pendingTeleportFuture(uuid);
+            assertThat(chained.isDone(), is(false));
+
+            firstTeleport.complete(true);
+
+            assertThat(chained.isCompletedExceptionally(), is(true));
+            assertThat(adapter.pendingTeleportCount(), is(0));
+            assertThat(adapter.pendingTeleportFuture(uuid), is(nullValue()));
+            verify(player, times(1)).teleportAsync(first);
+            verify(player, org.mockito.Mockito.never()).teleportAsync(second);
+        }
+    }
+
+    @Test
+    public void shutdownThenTeleportRetainsNothing() {
+        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(player.getUniqueId()).willReturn(UUID.randomUUID());
+        Location location = mock(Location.class, withSettings().mockMaker(MockMakers.INLINE));
+        CompletableFuture<Boolean> teleport = new CompletableFuture<>();
+        given(player.teleportAsync(location)).willReturn(teleport);
+
+        adapter.shutdown();
+        adapter.teleportPlayer(player, location);
+
+        assertThat(adapter.pendingTeleportCount(), is(0));
+        assertThat(teleport.isCancelled(), is(true));
+    }
+
+    @Test
+    public void pluginDisableListenerShutsDownPendingTeleportsIdempotently() {
+        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(player.getUniqueId()).willReturn(UUID.randomUUID());
+        Location location = mock(Location.class, withSettings().mockMaker(MockMakers.INLINE));
+        CompletableFuture<Boolean> teleport = new CompletableFuture<>();
+        given(player.teleportAsync(location)).willReturn(teleport);
+        adapter.teleportPlayer(player, location);
+        assertThat(adapter.pendingTeleportCount(), is(1));
+
+        AuthMe plugin = mock(AuthMe.class, withSettings().mockMaker(MockMakers.INLINE));
+        PaperTeleportShutdownListener listener = new PaperTeleportShutdownListener(plugin, adapter);
+        org.bukkit.event.server.PluginDisableEvent event =
+            mock(org.bukkit.event.server.PluginDisableEvent.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(event.getPlugin()).willReturn(plugin);
+
+        listener.onPluginDisable(event);
+        listener.onPluginDisable(event);
+
+        assertThat(adapter.pendingTeleportCount(), is(0));
+        assertThat(teleport.isCancelled(), is(true));
     }
 }
 
