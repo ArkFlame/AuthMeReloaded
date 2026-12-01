@@ -20,6 +20,7 @@ import java.net.InetSocketAddress;
 import java.security.GeneralSecurityException;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -145,26 +146,32 @@ final class ProxyPremiumVerificationPacketListener extends PacketListenerAbstrac
 
         // handle runs once for both outcomes: chaining thenAccept + exceptionally would resume login twice
         // if the success callback itself failed.
-        loginVerifier.completeVerification(verification, sharedSecret, encryptedVerifyToken)
-            .handle((maybeUuid, error) -> {
-                try {
-                    if (error != null) {
-                        warningLogger.accept("Unexpected proxy premium verification error for '" + username
-                            + "': " + error.getMessage());
-                        handlePendingVerificationFailure(username, pendingPremiumEnrollment);
-                    } else {
-                        onVerificationCompleted(username, maybeUuid, pendingPremiumEnrollment);
-                    }
-                } finally {
-                    resumeLogin(user, username, clientVersion, playerUuid);
+        handleVerificationResult(
+            loginVerifier.completeVerification(verification, sharedSecret, encryptedVerifyToken),
+            username, pendingPremiumEnrollment, () -> resumeLogin(user, username, clientVersion, playerUuid));
+    }
+
+    /** Failure path also runs for a future completed exceptionally at shutdown; resume is never skipped. */
+    void handleVerificationResult(CompletableFuture<Optional<UUID>> future, String username,
+                                  boolean pendingPremiumEnrollment, Runnable resumeLogin) {
+        future.handle((maybeUuid, error) -> {
+            try {
+                if (error != null) {
+                    warningLogger.accept("Unexpected proxy premium verification error for '" + username
+                        + "': " + error.getMessage());
+                    handlePendingVerificationFailure(username, pendingPremiumEnrollment);
+                } else {
+                    onVerificationCompleted(username, maybeUuid, pendingPremiumEnrollment);
                 }
-                return null;
-            })
-            .exceptionally(error -> {
-                warningLogger.accept("Failed to resume proxy premium login for '" + username + "': "
-                    + error.getMessage());
-                return null;
-            });
+            } finally {
+                resumeLogin.run();
+            }
+            return null;
+        }).exceptionally(error -> {
+            warningLogger.accept("Failed to resume proxy premium login for '" + username + "': "
+                + error.getMessage());
+            return null;
+        });
     }
 
     void onVerificationCompleted(String username, Optional<UUID> maybeUuid, boolean pendingPremiumEnrollment) {
