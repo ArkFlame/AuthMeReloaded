@@ -7,6 +7,7 @@ import com.velocitypowered.api.event.connection.PreLoginEvent;
 import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.player.PlayerChatEvent;
+import com.velocitypowered.api.event.player.GameProfileRequestEvent;
 import com.velocitypowered.api.event.player.ServerConnectedEvent;
 import com.velocitypowered.api.event.player.ServerPreConnectEvent;
 import com.velocitypowered.api.event.player.configuration.PlayerEnterConfigurationEvent;
@@ -19,6 +20,7 @@ import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.ChannelRegistrar;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.proxy.server.ServerInfo;
+import com.velocitypowered.api.util.GameProfile;
 import fr.xephi.authme.velocity.events.AuthMeVelocityLoginEvent;
 import fr.xephi.authme.velocity.events.AuthMeVelocityLogoutEvent;
 import net.kyori.adventure.text.Component;
@@ -40,6 +42,7 @@ import org.slf4j.Logger;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -873,6 +876,99 @@ class VelocityProxyBridgeTest {
         restarted.shutdown();
 
         assertEquals(PreLoginEvent.PreLoginComponentResult.forceOnlineMode().toString(), event.getResult().toString());
+    }
+
+    @Test
+    void shouldKeepPendingPremiumVerificationAcrossEnrollmentKickDisconnect() {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("premium.pending.set", "Alice"));
+        given(sourceConnection.getServer()).willReturn(authServer);
+        stubAuthServer();
+        given(player.getUsername()).willReturn("Alice");
+        given(proxyServer.getPlayer("Alice")).willReturn(Optional.of(player));
+
+        VelocityProxyBridge bridge = newBridge();
+        bridge.onPluginMessage(pluginMessageEvent);
+
+        // /premium enrollment kicks the player; Velocity fires this disconnect before the reconnect.
+        bridge.onDisconnect(new DisconnectEvent(player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+
+        PreLoginEvent reconnect = new PreLoginEvent(mock(InboundConnection.class), "Alice", null);
+        bridge.onPreLogin(reconnect);
+
+        assertEquals(PreLoginEvent.PreLoginComponentResult.forceOnlineMode().toString(),
+            reconnect.getResult().toString());
+    }
+
+    @Test
+    void shouldNotResendAutoLoginAfterExplicitLogoutOfVerifiedPremiumPlayer() {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("premium.pending.set", "Alice"));
+        given(sourceConnection.getServer()).willReturn(authServer);
+        stubAuthServer();
+        given(proxyServer.getPlayer("Alice")).willReturn(Optional.empty());
+
+        VelocityProxyBridge bridge = newBridge();
+        bridge.onPluginMessage(pluginMessageEvent);
+        bridge.onGameProfileRequest(new GameProfileRequestEvent(mock(InboundConnection.class),
+            new GameProfile(UUID.fromString("8d6d0684-d8b4-4d40-8d2d-0dd4df5555c8"), "Alice", List.of()), true));
+
+        stubPlayerOnAuthServer("Alice");
+        given(currentServer.sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class)))
+            .willReturn(true);
+        bridge.onServerConnected(new ServerConnectedEvent(player, authServer, null));
+
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("logout", "Alice"));
+        given(sourceConnection.getServer()).willReturn(nonAuthServer);
+        stubNonAuthServer();
+        given(proxyServer.getPlayer("alice")).willReturn(Optional.of(player));
+        bridge.onPluginMessage(pluginMessageEvent);
+
+        // The next switch after /logout must not re-send perform.login for the cleared premium UUID.
+        bridge.onServerConnected(new ServerConnectedEvent(player, authServer, null));
+
+        verify(currentServer, times(2))
+            .sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
+    }
+
+    @Test
+    void shouldNotMarkAuthenticatedOnAckWithoutPendingAutoLogin() {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("perform.login.ack", "Alice"));
+        given(sourceConnection.getServer()).willReturn(nonAuthServer);
+        stubNonAuthServer();
+        given(player.getUsername()).willReturn("Alice");
+        given(player.getCurrentServer()).willReturn(Optional.of(currentServer));
+        given(currentServer.getServer()).willReturn(nonAuthServer);
+
+        VelocityProxyBridge bridge = newBridge();
+        bridge.onPluginMessage(pluginMessageEvent);
+        bridge.onServerConnected(new ServerConnectedEvent(player, nonAuthServer, null));
+
+        // A stale/duplicate ACK must not authenticate the name for its next connection.
+        verify(currentServer, never()).sendPluginMessage(any(), any(byte[].class));
+    }
+
+    @Test
+    void shouldCancelPendingAutoLoginRetriesWhenReloadDisablesAutoLogin() {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
+        given(sourceConnection.getServer()).willReturn(authServer);
+        stubPlayerOnAuthServer("Alice");
+        given(currentServer.sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class)))
+            .willReturn(true);
+
+        VelocityProxyBridge bridge = newBridge();
+        ProxyTestFixtures.ManualRetryScheduler scheduler = new ProxyTestFixtures.ManualRetryScheduler(bridge);
+        bridge.onPluginMessage(pluginMessageEvent);
+        bridge.onServerConnected(new ServerConnectedEvent(player, authServer, null));
+
+        bridge.reload(ProxyTestFixtures.configuration(false, false));
+        scheduler.runAll();
+
+        // Only the handshake and the initial perform.login were sent; the retry is cancelled.
+        verify(currentServer, times(2))
+            .sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
     }
 
     private void stubAuthServer() {
