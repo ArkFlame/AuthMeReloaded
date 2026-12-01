@@ -23,7 +23,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -59,7 +61,7 @@ class BackupServiceTest {
         enableSqliteBackup();
         assertTrue(new File(tempFolder, "authme.db").createNewFile());
         ExecutorService executor = Executors.newSingleThreadExecutor();
-        BackupService service = new BackupService(tempFolder, settings, executor);
+        BackupService service = new BackupService(tempFolder, settings, inlineScheduler(), executor);
         CountDownLatch finished = new CountDownLatch(1);
         AtomicReference<Thread> senderThread = new AtomicReference<>();
         AtomicReference<String> message = new AtomicReference<>();
@@ -85,7 +87,7 @@ class BackupServiceTest {
         // given
         enableSqliteBackup();
         ExecutorService executor = mock(ExecutorService.class);
-        BackupService service = new BackupService(tempFolder, settings, executor);
+        BackupService service = new BackupService(tempFolder, settings, inlineScheduler(), executor);
         // when - the first backup is queued but never runs, so it stays in progress
         service.doBackup(BackupService.BackupCause.COMMAND, sender);
         service.doBackup(BackupService.BackupCause.COMMAND, sender);
@@ -102,7 +104,7 @@ class BackupServiceTest {
         enableSqliteBackup();
         ExecutorService executor = mock(ExecutorService.class);
         doThrow(new RejectedExecutionException("Executor is shut down")).when(executor).execute(any(Runnable.class));
-        BackupService service = new BackupService(tempFolder, settings, executor);
+        BackupService service = new BackupService(tempFolder, settings, inlineScheduler(), executor);
         // when
         service.doBackup(BackupService.BackupCause.COMMAND, sender);
         service.doBackup(BackupService.BackupCause.COMMAND, sender);
@@ -118,13 +120,78 @@ class BackupServiceTest {
         // given
         ExecutorService executor = mock(ExecutorService.class);
         given(executor.awaitTermination(anyLong(), eq(TimeUnit.SECONDS))).willReturn(true);
-        BackupService service = new BackupService(tempFolder, settings, executor);
+        BackupService service = new BackupService(tempFolder, settings, inlineScheduler(), executor);
         // when
         service.shutdown();
         // then
         verify(executor).shutdown();
         verify(executor).awaitTermination(anyLong(), eq(TimeUnit.SECONDS));
         verify(executor, never()).shutdownNow();
+    }
+
+    @Test
+    void shouldDispatchSuccessFeedbackOnMainThread() throws IOException, InterruptedException {
+        // given
+        enableSqliteBackup();
+        assertTrue(new File(tempFolder, "authme.db").createNewFile());
+        // when / then
+        assertFeedbackIsScheduledOnMainThread("A backup has been performed successfully");
+    }
+
+    @Test
+    void shouldDispatchFailureFeedbackOnMainThread() throws InterruptedException {
+        // given - the database file is missing, so the file copy fails
+        enableSqliteBackup();
+        // when / then
+        assertFeedbackIsScheduledOnMainThread("Error while performing a backup");
+    }
+
+    private void assertFeedbackIsScheduledOnMainThread(String expectedMessage) throws InterruptedException {
+        ExecutorService executor = mock(ExecutorService.class);
+        AtomicReference<Runnable> backupTask = new AtomicReference<>();
+        doAnswer(invocation -> {
+            backupTask.set(invocation.getArgument(0));
+            return null;
+        }).when(executor).execute(any(Runnable.class));
+
+        BukkitService bukkitService = mock(BukkitService.class);
+        AtomicReference<Runnable> feedbackTask = new AtomicReference<>();
+        doAnswer(invocation -> {
+            feedbackTask.set(invocation.getArgument(0));
+            return null;
+        }).when(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(any(Runnable.class));
+
+        BackupService service = new BackupService(tempFolder, settings, bukkitService, executor);
+        service.doBackup(BackupService.BackupCause.COMMAND, sender);
+
+        Thread backupThread = new Thread(backupTask.get(), "test-backup");
+        backupThread.start();
+        backupThread.join();
+        // the backup executor hands the result to the scheduler but never sends it itself
+        verify(sender, never()).sendMessage(anyString());
+        assertNotNull(feedbackTask.get());
+
+        AtomicReference<String> feedbackThread = new AtomicReference<>();
+        Thread mainThread = new Thread(() -> {
+            feedbackThread.set(Thread.currentThread().getName());
+            feedbackTask.get().run();
+        }, "test-main");
+        mainThread.start();
+        mainThread.join();
+
+        assertEquals("test-main", feedbackThread.get());
+        ArgumentCaptor<String> messages = ArgumentCaptor.forClass(String.class);
+        verify(sender).sendMessage(messages.capture());
+        assertThat(messages.getValue(), containsString(expectedMessage));
+    }
+
+    private static BukkitService inlineScheduler() {
+        BukkitService bukkitService = mock(BukkitService.class);
+        lenient().doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(0)).run();
+            return null;
+        }).when(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(any(Runnable.class));
+        return bukkitService;
     }
 
     private void enableSqliteBackup() {

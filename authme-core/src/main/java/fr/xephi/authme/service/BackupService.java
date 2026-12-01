@@ -40,6 +40,7 @@ public class BackupService {
     private final File dataFolder;
     private final File backupFolder;
     private final Settings settings;
+    private final BukkitService bukkitService;
     private final ExecutorService executor;
     private final AtomicBoolean backupInProgress = new AtomicBoolean();
 
@@ -50,8 +51,8 @@ public class BackupService {
      * @param settings the plugin settings
      */
     @Inject
-    public BackupService(@DataFolder File dataFolder, Settings settings) {
-        this(dataFolder, settings, Executors.newSingleThreadExecutor(runnable -> {
+    public BackupService(@DataFolder File dataFolder, Settings settings, BukkitService bukkitService) {
+        this(dataFolder, settings, bukkitService, Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "authme-backup");
             thread.setDaemon(true);
             return thread;
@@ -59,10 +60,11 @@ public class BackupService {
     }
 
     @VisibleForTesting
-    BackupService(File dataFolder, Settings settings, ExecutorService executor) {
+    BackupService(File dataFolder, Settings settings, BukkitService bukkitService, ExecutorService executor) {
         this.dataFolder = dataFolder;
         this.backupFolder = new File(dataFolder, "backups");
         this.settings = settings;
+        this.bukkitService = bukkitService;
         this.executor = executor;
     }
 
@@ -105,12 +107,22 @@ public class BackupService {
         try {
             executor.execute(() -> {
                 try {
-                    if (doBackup()) {
-                        logAndSendMessage(sender,
-                            "A backup has been performed successfully. Cause of the backup: " + cause.name());
-                    } else {
-                        logAndSendWarning(sender,
-                            "Error while performing a backup! Cause of the backup: " + cause.name());
+                    boolean success = doBackup();
+                    String message = success
+                        ? "A backup has been performed successfully. Cause of the backup: " + cause.name()
+                        : "Error while performing a backup! Cause of the backup: " + cause.name();
+                    Runnable feedback = () -> {
+                        if (success) {
+                            logAndSendMessage(sender, message);
+                        } else {
+                            logAndSendWarning(sender, message);
+                        }
+                    };
+                    try {
+                        bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(feedback);
+                    } catch (RuntimeException e) {
+                        logger.logException("Could not schedule backup feedback (cause: " + cause.name()
+                            + "). Backup result: " + message, e);
                     }
                 } finally {
                     backupInProgress.set(false);
