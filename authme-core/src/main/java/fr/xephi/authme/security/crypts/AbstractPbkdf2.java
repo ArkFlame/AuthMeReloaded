@@ -17,6 +17,15 @@ public abstract class AbstractPbkdf2 extends HexSaltedMethod {
 
     private static final Pattern DOLLAR_SPLITTER = Pattern.compile("\\$");
 
+    /**
+     * Upper bound for an iteration count read from a stored hash. Legitimate hashes stay far below this
+     * (Django 5.x uses up to 1,000,000); the cap stops a tampered hash from burning CPU indefinitely.
+     */
+    static final int MAX_ITERATIONS = 2_000_000;
+
+    /** Upper bound for the encoded salt and hash fields of a stored hash, in characters. */
+    static final int MAX_PART_LENGTH = 1024;
+
     protected final int numberOfRounds;
 
     protected AbstractPbkdf2(Settings settings, int defaultRounds) {
@@ -64,13 +73,18 @@ public abstract class AbstractPbkdf2 extends HexSaltedMethod {
         if (storedHash == null) {
             return null;
         }
-        String[] parts = DOLLAR_SPLITTER.split(storedHash);
+        // Limit -1 keeps trailing empty fields so a hash without a hash part is rejected below.
+        String[] parts = DOLLAR_SPLITTER.split(storedHash, -1);
         if (parts.length != 4) {
             return null;
         }
         Integer iterations = Ints.tryParse(parts[1]);
-        if (iterations == null) {
+        if (iterations == null || iterations <= 0 || iterations > MAX_ITERATIONS) {
             logger.warning("Cannot read number of rounds for " + methodName + ": '" + parts[1] + "'");
+            return null;
+        }
+        if (parts[2].isEmpty() || parts[2].length() > MAX_PART_LENGTH
+            || parts[3].isEmpty() || parts[3].length() > MAX_PART_LENGTH) {
             return null;
         }
         return new HashParts(iterations, parts[2], parts[3]);
@@ -117,6 +131,9 @@ public abstract class AbstractPbkdf2 extends HexSaltedMethod {
      */
     protected static boolean verifyKey(String password, byte[] saltBytes, int iterations, byte[] expectedKey,
                                         Charset charset) {
+        if (password == null || password.isEmpty()) {
+            return false;
+        }
         byte[] computed = deriveKey(password, saltBytes, iterations, expectedKey.length, charset);
         return isEqual(computed, expectedKey);
     }

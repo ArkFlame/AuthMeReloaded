@@ -38,7 +38,7 @@ public class Wbb4 implements EncryptionMethod {
         String hash = hashedPassword.getHash();
         // BCrypt hash format: $2a$<2-digit-cost>$<22-char-salt><31-char-hash>
         // Salt starts at index 7 ($2a$08$ = 7 chars), is 22 chars long
-        if (hash == null || hash.length() < 29) {
+        if (password == null || password.isEmpty() || hash == null || hash.length() < 29) {
             return false;
         }
         try {

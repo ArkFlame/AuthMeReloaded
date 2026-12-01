@@ -20,6 +20,8 @@ public class Pbkdf2Base64 extends AbstractPbkdf2 {
     private static final int DEFAULT_ROUNDS = 120_000;
     private static final int SALT_BYTES = 16;
     private static final int HASH_BYTES = 32;
+    private static final Base64.Encoder ENCODER = Base64.getEncoder();
+    private static final Base64.Decoder DECODER = Base64.getDecoder();
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(Pbkdf2Base64.class);
 
@@ -30,9 +32,9 @@ public class Pbkdf2Base64 extends AbstractPbkdf2 {
 
     @Override
     public String computeHash(String password, String salt, String name) {
-        byte[] saltBytes = Base64.getDecoder().decode(salt);
+        byte[] saltBytes = DECODER.decode(salt);
         byte[] hash = deriveKey(password, saltBytes, numberOfRounds, HASH_BYTES, StandardCharsets.UTF_8);
-        return hashPrefix("pbkdf2", numberOfRounds, salt) + Base64.getEncoder().encodeToString(hash);
+        return hashPrefix("pbkdf2", numberOfRounds, salt) + ENCODER.encodeToString(hash);
     }
 
     @Override
@@ -42,8 +44,8 @@ public class Pbkdf2Base64 extends AbstractPbkdf2 {
             return false;
         }
         try {
-            byte[] saltBytes = Base64.getDecoder().decode(parts.getSalt());
-            byte[] expectedKey = Base64.getDecoder().decode(parts.getHash());
+            byte[] saltBytes = DECODER.decode(parts.getSalt());
+            byte[] expectedKey = DECODER.decode(parts.getHash());
             return verifyKey(password, saltBytes, parts.getIterations(), expectedKey, StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {
             return false;
@@ -52,7 +54,7 @@ public class Pbkdf2Base64 extends AbstractPbkdf2 {
 
     @Override
     public String generateSalt() {
-        return Base64.getEncoder().encodeToString(SaltBytes.random(SALT_BYTES));
+        return ENCODER.encodeToString(SaltBytes.random(SALT_BYTES));
     }
 
     @Override

@@ -25,6 +25,9 @@ public abstract class UsernameSaltMethod implements EncryptionMethod {
 
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
+        if (password == null || password.isEmpty()) {
+            return false;
+        }
         return isEqual(hashedPassword.getHash(), computeHash(password, name).getHash());
     }
 

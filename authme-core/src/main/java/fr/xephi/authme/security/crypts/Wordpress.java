@@ -32,7 +32,7 @@ public class Wordpress extends UnsaltedMethod {
             return output;
         }
         int countLog2 = PhpassCodec.ITOA64.indexOf(setting.charAt(3));
-        if (countLog2 < 7 || countLog2 > 30) {
+        if (countLog2 < 7 || countLog2 > PhpassCodec.MAX_ITERATION_LOG2) {
             return output;
         }
         int count = 1 << countLog2;
@@ -59,7 +59,7 @@ public class Wordpress extends UnsaltedMethod {
     private String gensaltPrivate(byte[] input) {
         String output = "$P$";
         int iterationCountLog2 = 8;
-        output += PhpassCodec.ITOA64.charAt(Math.min(iterationCountLog2 + 5, 30));
+        output += PhpassCodec.ITOA64.charAt(Math.min(iterationCountLog2 + 5, PhpassCodec.MAX_ITERATION_LOG2));
         output += PhpassCodec.encode64(input, 6);
         return output;
     }
@@ -72,7 +72,7 @@ public class Wordpress extends UnsaltedMethod {
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
         String hash = hashedPassword.getHash();
-        if (hash == null) {
+        if (password == null || password.isEmpty() || hash == null) {
             return false;
         }
         String comparedHash = crypt(password, hash);

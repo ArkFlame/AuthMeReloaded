@@ -33,6 +33,9 @@ public abstract class BCryptBasedHash implements EncryptionMethod {
 
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
+        if (password == null || password.isEmpty()) {
+            return false;
+        }
         return BCryptHasher.comparePassword(password, hashedPassword.getHash());
     }
 

@@ -47,10 +47,36 @@ public class BCryptHasher {
      * @return true if the password matches the hash, false otherwise
      */
     public static boolean comparePassword(String password, String hash) {
-        if (hash != null && isValidBcryptHash(hash)) {
-            return OpenBSDBCrypt.checkPassword(hash, password.toCharArray());
+        if (password == null || password.isEmpty() || !isValidBcryptHash(hash) || !hasValidCost(hash)) {
+            return false;
         }
-        return false;
+        return OpenBSDBCrypt.checkPassword(hash, password.toCharArray());
+    }
+
+    /**
+     * Validates the version and cost embedded in a BCrypt hash. {@link #isValidBcryptHash(String)} only
+     * checks the prefix and length, so a tampered hash could otherwise request an arbitrary log2 cost and
+     * keep the server busy for an unbounded time.
+     *
+     * @param hash a hash already checked by {@link #isValidBcryptHash(String)}
+     * @return true if the version is supported and the cost is within the documented 4-31 range
+     */
+    private static boolean hasValidCost(String hash) {
+        // Layout: $2a$08$<22 salt chars><31 hash chars>; version is at index 2, cost at indexes 4-5.
+        if (hash.charAt(3) != '$') {
+            return false;
+        }
+        char version = hash.charAt(2);
+        if (version != 'a' && version != 'b' && version != 'y') {
+            return false;
+        }
+        char tens = hash.charAt(4);
+        char ones = hash.charAt(5);
+        if (tens < '0' || tens > '9' || ones < '0' || ones > '9') {
+            return false;
+        }
+        int cost = (tens - '0') * 10 + (ones - '0');
+        return cost >= 4 && cost <= 31;
     }
 
     /**

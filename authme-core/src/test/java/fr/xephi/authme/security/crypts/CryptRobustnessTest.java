@@ -72,4 +72,81 @@ class CryptRobustnessTest {
         assertThat(new Md5vB().computeHash("pw", salt, "player"),
             equalTo("$MD5vb$" + salt + "$" + md5(md5("pw") + salt)));
     }
+
+    @Test
+    void shouldRejectAbsurdAndBlankPbkdf2Fields() {
+        Pbkdf2 method = new Pbkdf2(CryptTestSettings.withPbkdf2Rounds(4128));
+        // An unbounded iteration count would keep the verification busy for years.
+        assertThat(method.comparePassword("pw",
+            new HashedPassword("pbkdf2_sha256$2147483647$salt$zzzz"), ""), is(false));
+        assertThat(method.comparePassword("pw", new HashedPassword("pbkdf2_sha256$0$salt$zzzz"), ""), is(false));
+        assertThat(method.comparePassword("pw", new HashedPassword("pbkdf2_sha256$4128$$zzzz"), ""), is(false));
+        assertThat(method.comparePassword("pw", new HashedPassword("pbkdf2_sha256$4128$salt$"), ""), is(false));
+        assertThat(method.comparePassword("pw",
+            new HashedPassword("pbkdf2_sha256$4128$" + "a".repeat(AbstractPbkdf2.MAX_PART_LENGTH + 1) + "$zzzz"),
+            ""), is(false));
+    }
+
+    @Test
+    void shouldRejectAbsurdArgon2Parameters() {
+        Argon2 method = new Argon2();
+        assertThat(method.comparePassword("pw",
+            new HashedPassword("$argon2i$v=19$m=2147483647,t=2,p=1$c2FsdA$aGFzaA"), ""), is(false));
+        assertThat(method.comparePassword("pw",
+            new HashedPassword("$argon2i$v=19$m=65536,t=999,p=1$c2FsdA$aGFzaA"), ""), is(false));
+        assertThat(method.comparePassword("pw",
+            new HashedPassword("$argon2i$v=19$m=65536,t=2,p=999$c2FsdA$aGFzaA"), ""), is(false));
+        assertThat(method.comparePassword("pw",
+            new HashedPassword("$argon2i$v=19$m=65536,t=2$c2FsdA$aGFzaA"), ""), is(false));
+        // Known vector must still verify after the bounds were added.
+        assertThat(method.comparePassword("password", new HashedPassword(
+            "$argon2i$v=19$m=65536,t=2,p=1$dOP8NiXsPTcMgzI4Z8Rbew$ShdowtoTEWTL5UTFz1UgQOigb9JOlm4ZxWPA6WbIeUw"),
+            ""), is(true));
+    }
+
+    @Test
+    void shouldRejectInvalidBcryptCostAndVersion() {
+        String tail = "a".repeat(53); // 60 characters in total: "$2a$NN$" + 53
+        assertThat(BCryptHasher.comparePassword("pw", "$2a$99$" + tail), is(false));
+        assertThat(BCryptHasher.comparePassword("pw", "$2a$xy$" + tail), is(false));
+        assertThat(BCryptHasher.comparePassword("pw", "$2x$10$" + tail), is(false));
+        assertThat(BCryptHasher.comparePassword("pw", "$2a10$$" + tail), is(false));
+        assertThat(BCryptHasher.comparePassword("password",
+            "$2a$10$6iATmYgwJVc3YONhVcZFve3Cfb5GnwvKhJ20r.hMjmcNkIT9.Uh9K"), is(true));
+    }
+
+    @Test
+    void shouldRejectAbsurdPhpassIterationCounts() {
+        String countChar = String.valueOf(PhpassCodec.ITOA64.charAt(30)); // 2^30 rounds
+        assertThat(new Wordpress().comparePassword("pw",
+            new HashedPassword("$P$" + countChar + "12345678abcdefghijklmnopqrst"), ""), is(false));
+        assertThat(new PhpBB().comparePassword("pw",
+            new HashedPassword("$H$" + countChar + "12345678abcdefghijklmnopqrstuv"), ""), is(false));
+        assertThat(new Wordpress().comparePassword("password",
+            new HashedPassword("$P$B9wyjxuU4yrfjnnHNGSzH9ti9CC0Os1"), ""), is(true));
+    }
+
+    @Test
+    void shouldRejectEmptyPasswordBeforeHashing() {
+        HashedPassword anyHash = new HashedPassword("anything");
+        assertThat(new Md5().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Sha256().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Salted2Md5(CryptTestSettings.withDoubleMd5SaltLength(8))
+            .comparePassword("", anyHash, "player"), is(false));
+        assertThat(new CrazyCrypt1().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Joomla().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Wbb4().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Wordpress68().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Smf().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Ipb4().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new TwoFactor().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Wordpress().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new PhpBB().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new BCrypt2y().comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Pbkdf2(CryptTestSettings.withPbkdf2Rounds(4128))
+            .comparePassword("", anyHash, "player"), is(false));
+        assertThat(new Argon2().comparePassword("", anyHash, "player"), is(false));
+        assertThat(BCryptHasher.comparePassword("", "$2a$10$6iATmYgwJVc3YONhVcZFve3Cfb5GnwvKhJ20r.hMjmcNkIT9.Uh9K"),
+            is(false));
+    }
 }

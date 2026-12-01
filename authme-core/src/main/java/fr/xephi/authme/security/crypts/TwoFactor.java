@@ -62,6 +62,9 @@ public class TwoFactor extends UnsaltedMethod {
 
     @Override
     public boolean comparePassword(String password, HashedPassword hashedPassword, String name) {
+        if (password == null || password.isEmpty()) {
+            return false;
+        }
         try {
             return checkPassword(hashedPassword.getHash(), password);
         } catch (Exception e) {
