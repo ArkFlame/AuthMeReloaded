@@ -24,16 +24,19 @@ import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.projectiles.ProjectileSource;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryEvent;
@@ -64,10 +67,15 @@ import javax.inject.Inject;
 import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import static fr.xephi.authme.settings.properties.RestrictionSettings.ALLOWED_MOVEMENT_RADIUS;
 import static fr.xephi.authme.settings.properties.RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT;
@@ -113,6 +121,18 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
     private static final Set<String> BLOCKED_TELEPORT_CAUSES = new HashSet<>(Arrays.asList(
         "ENDER_PEARL", "CHORUS_FRUIT", "CONSUMABLE_EFFECT", "NETHER_PORTAL",
         "END_PORTAL", "END_GATEWAY", "SPECTATE"));
+
+    // Track in-flight pearls at launch so quit only reads this player's pearls, not the whole world.
+    // Both dimensions are bounded, so a pearl that never hits (e.g. on a crash) cannot grow this forever.
+    private static final int MAX_TRACKED_SHOOTERS = 128;
+    private static final int MAX_PEARLS_PER_SHOOTER = 16;
+    private final Map<UUID, LinkedHashSet<EnderPearl>> pearlsByShooter =
+        new LinkedHashMap<UUID, LinkedHashSet<EnderPearl>>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<UUID, LinkedHashSet<EnderPearl>> eldest) {
+                return size() > MAX_TRACKED_SHOOTERS;
+            }
+        };
 
     // Lowest priority to apply fast protection checks
     @EventHandler(priority = EventPriority.LOWEST)
@@ -258,6 +278,26 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
         }
     }
 
+    @EventHandler(ignoreCancelled = true, priority = EventPriority.HIGHEST)
+    public void onEnderPearlLaunch(ProjectileLaunchEvent event) {
+        Projectile projectile = event.getEntity();
+        if (!(projectile instanceof EnderPearl)) {
+            return;
+        }
+        ProjectileSource shooter = projectile.getShooter();
+        if (shooter instanceof Player) {
+            trackPearl(((Player) shooter).getUniqueId(), (EnderPearl) projectile);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onEnderPearlHit(ProjectileHitEvent event) {
+        Projectile projectile = event.getEntity();
+        if (projectile instanceof EnderPearl) {
+            untrackPearl((EnderPearl) projectile);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
@@ -291,15 +331,13 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
     }
 
     private void saveStateBeforeQuit(Player player) {
-        // In-flight pearls belong to the player's own world: no server-wide world iteration on every quit.
-        World world = player.getWorld();
+        // Only the quitting player's tracked pearls are read; no world-wide entity scan.
+        Set<EnderPearl> tracked = removeTrackedPearls(player.getUniqueId());
         Set<EnderPearlRestoreData> pearls = new HashSet<>();
-        if (world != null) {
-            for (EnderPearl pearl : world.getEntitiesByClass(EnderPearl.class)) {
-                // Folia: check region ownership before touching the pearl's data.
-                if (bukkitService.isOwnedByCurrentThread(pearl) && player.equals(pearl.getShooter())) {
-                    pearls.add(new EnderPearlRestoreData(pearl.getUniqueId(), pearl.getLocation(), pearl.getVelocity()));
-                }
+        for (EnderPearl pearl : tracked) {
+            // Folia: check region ownership before touching the pearl's data.
+            if (bukkitService.isOwnedByCurrentThread(pearl)) {
+                pearls.add(new EnderPearlRestoreData(pearl.getUniqueId(), pearl.getLocation(), pearl.getVelocity()));
             }
         }
         if (!pearls.isEmpty()) {
@@ -312,6 +350,44 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
             if (vehicle != null) {
                 limboService.saveVehicleForPlayer(player, vehicle.getUniqueId(), vehicle.getType());
             }
+        }
+    }
+
+    private void trackPearl(UUID shooterId, EnderPearl pearl) {
+        synchronized (pearlsByShooter) {
+            LinkedHashSet<EnderPearl> pearls = pearlsByShooter.computeIfAbsent(shooterId, k -> new LinkedHashSet<>(4));
+            pearls.add(pearl);
+            while (pearls.size() > MAX_PEARLS_PER_SHOOTER) {
+                Iterator<EnderPearl> it = pearls.iterator();
+                it.next();
+                it.remove();
+            }
+        }
+    }
+
+    private void untrackPearl(EnderPearl pearl) {
+        synchronized (pearlsByShooter) {
+            Iterator<Map.Entry<UUID, LinkedHashSet<EnderPearl>>> it = pearlsByShooter.entrySet().iterator();
+            while (it.hasNext()) {
+                LinkedHashSet<EnderPearl> pearls = it.next().getValue();
+                if (pearls.remove(pearl) && pearls.isEmpty()) {
+                    it.remove();
+                }
+            }
+        }
+    }
+
+    private Set<EnderPearl> removeTrackedPearls(UUID shooterId) {
+        synchronized (pearlsByShooter) {
+            Set<EnderPearl> pearls = pearlsByShooter.remove(shooterId);
+            return pearls == null ? Collections.<EnderPearl>emptySet() : pearls;
+        }
+    }
+
+    /** Visible to tests so the bounded cache can be checked without world access. */
+    int getTrackedShooterCount() {
+        synchronized (pearlsByShooter) {
+            return pearlsByShooter.size();
         }
     }
 

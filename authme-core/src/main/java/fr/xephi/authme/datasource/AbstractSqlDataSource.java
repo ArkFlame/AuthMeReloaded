@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import ch.jalu.datasourcecolumns.data.DataSourceValue;
 import ch.jalu.datasourcecolumns.data.DataSourceValueImpl;
 import ch.jalu.datasourcecolumns.data.DataSourceValues;
+import ch.jalu.datasourcecolumns.data.UpdateValues;
 import ch.jalu.datasourcecolumns.predicate.AlwaysTruePredicate;
 import ch.jalu.datasourcecolumns.predicate.Predicate;
 import fr.xephi.authme.ConsoleLogger;
@@ -113,6 +114,26 @@ public abstract class AbstractSqlDataSource implements DataSource {
     @Override
     public boolean updateSession(PlayerAuth auth) {
         return columnsHandler.update(auth, AuthMeColumns.LAST_IP, AuthMeColumns.LAST_LOGIN, AuthMeColumns.NICK_NAME);
+    }
+
+    @Override
+    public boolean updateOnQuit(PlayerAuth auth) {
+        // One UPDATE covers every column touched on quit, so a single connection borrow suffices
+        // regardless of the SQL dialect (all values are bound as statement parameters).
+        UpdateValues.Builder<ColumnContext> values = with(AuthMeColumns.LAST_IP, auth.getLastIp())
+            .and(AuthMeColumns.LAST_LOGIN, auth.getLastLogin())
+            .and(AuthMeColumns.NICK_NAME, auth.getRealName())
+            .and(AuthMeColumns.IS_LOGGED, 0)
+            .and(AuthMeColumns.HAS_SESSION, 0);
+        if (auth.getWorld() != null) {
+            values.and(AuthMeColumns.LOCATION_X, auth.getQuitLocX())
+                .and(AuthMeColumns.LOCATION_Y, auth.getQuitLocY())
+                .and(AuthMeColumns.LOCATION_Z, auth.getQuitLocZ())
+                .and(AuthMeColumns.LOCATION_WORLD, auth.getWorld())
+                .and(AuthMeColumns.LOCATION_YAW, auth.getYaw())
+                .and(AuthMeColumns.LOCATION_PITCH, auth.getPitch());
+        }
+        return columnsHandler.update(auth.getNickname(), values.build());
     }
 
     @Override

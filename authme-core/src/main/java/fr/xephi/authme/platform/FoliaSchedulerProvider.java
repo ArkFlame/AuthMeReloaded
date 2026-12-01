@@ -130,10 +130,11 @@ final class FoliaSchedulerProvider implements SchedulerProvider {
         }
     }
 
-    private static Object invoke(Method method, Object receiver, Object... arguments) {
+    static Object invoke(Method method, Object receiver, Object... arguments) {
         try {
             return method.invoke(receiver, arguments);
         } catch (Exception e) {
+            ReflectionFailureLogger.logOnce("Folia#" + method.getName(), e);
             return null;
         }
     }

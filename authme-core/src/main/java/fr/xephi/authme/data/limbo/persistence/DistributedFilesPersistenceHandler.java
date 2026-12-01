@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Persistence handler for LimboPlayer objects by distributing the objects to store
@@ -36,6 +37,8 @@ class DistributedFilesPersistenceHandler implements LimboPersistenceHandler {
     private final File cacheFolder;
     private final Gson gson;
     private final SegmentNameBuilder segmentNameBuilder;
+    /** One lock per segment file: different segments can read and write in parallel. */
+    private final ConcurrentHashMap<String, Object> segmentLocks = new ConcurrentHashMap<>();
 
     @Inject
     DistributedFilesPersistenceHandler(@DataFolder File dataFolder, BukkitService bukkitService, Settings settings) {
@@ -48,35 +51,44 @@ class DistributedFilesPersistenceHandler implements LimboPersistenceHandler {
     }
 
     @Override
-    public synchronized LimboPlayer getLimboPlayer(Player player) {
+    public LimboPlayer getLimboPlayer(Player player) {
         String uuid = player.getUniqueId().toString();
-        Map<String, LimboPlayer> entries = readLimboPlayers(getPlayerSegmentFile(uuid));
-        return entries == null ? null : entries.get(uuid);
+        String segmentName = segmentNameBuilder.createSegmentName(uuid);
+        synchronized (segmentLock(segmentName)) {
+            Map<String, LimboPlayer> entries = readLimboPlayers(segmentFile(segmentName));
+            return entries == null ? null : entries.get(uuid);
+        }
     }
 
     @Override
-    public synchronized void saveLimboPlayer(Player player, LimboPlayer limbo) {
+    public void saveLimboPlayer(Player player, LimboPlayer limbo) {
         String uuid = player.getUniqueId().toString();
-        File file = getPlayerSegmentFile(uuid);
-        boolean exists = file.exists();
-        Map<String, LimboPlayer> entries = exists ? readLimboPlayers(file) : null;
-        if (!exists) {
-            FileUtils.create(file);
-        }
-        if (entries == null) {
-            entries = new HashMap<>();
-        }
-        entries.put(uuid, limbo);
-        saveEntries(entries, file);
-    }
-
-    @Override
-    public synchronized void removeLimboPlayer(Player player) {
-        String uuid = player.getUniqueId().toString();
-        File file = getPlayerSegmentFile(uuid);
-        Map<String, LimboPlayer> entries = readLimboPlayers(file);
-        if (entries != null && entries.remove(uuid) != null) {
+        String segmentName = segmentNameBuilder.createSegmentName(uuid);
+        synchronized (segmentLock(segmentName)) {
+            File file = segmentFile(segmentName);
+            boolean exists = file.exists();
+            Map<String, LimboPlayer> entries = exists ? readLimboPlayers(file) : null;
+            if (!exists) {
+                FileUtils.create(file);
+            }
+            if (entries == null) {
+                entries = new HashMap<>();
+            }
+            entries.put(uuid, limbo);
             saveEntries(entries, file);
+        }
+    }
+
+    @Override
+    public void removeLimboPlayer(Player player) {
+        String uuid = player.getUniqueId().toString();
+        String segmentName = segmentNameBuilder.createSegmentName(uuid);
+        synchronized (segmentLock(segmentName)) {
+            File file = segmentFile(segmentName);
+            Map<String, LimboPlayer> entries = readLimboPlayers(file);
+            if (entries != null && entries.remove(uuid) != null) {
+                saveEntries(entries, file);
+            }
         }
     }
 
@@ -116,8 +128,9 @@ class DistributedFilesPersistenceHandler implements LimboPersistenceHandler {
         return null;
     }
 
-    private File getPlayerSegmentFile(String uuid) {
-        return segmentFile(segmentNameBuilder.createSegmentName(uuid));
+    /** Segment names come from a bounded UUID prefix, so the number of locks is bounded by the segment count. */
+    private Object segmentLock(String segmentName) {
+        return segmentLocks.computeIfAbsent(segmentName, name -> new Object());
     }
 
     private File segmentFile(String segmentName) {

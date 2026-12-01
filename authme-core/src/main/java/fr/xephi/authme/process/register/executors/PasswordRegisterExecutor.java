@@ -11,6 +11,6 @@ class PasswordRegisterExecutor extends AbstractPasswordRegisterExecutor<Password
 
     @Override
     public PlayerAuth createPlayerAuthObject(PasswordRegisterParams params) {
-        return createPlayerAuth(params.getPlayer(), params.getHashedPassword(), params.getEmail());
+        return createPlayerAuth(params, params.getHashedPassword(), params.getEmail());
     }
 }

@@ -13,6 +13,7 @@ import fr.xephi.authme.settings.properties.PremiumSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doNothing;
@@ -111,6 +113,28 @@ class PacketEventsServiceTest {
             service.reload(settings);
 
             verify(packetInterceptionAdapter).unregisterInventoryProtection();
+        }
+    }
+
+    @Test
+    void shouldNotHoldRegistrationLockDuringDatabaseRead() {
+        stubSettings(true, true);
+        try (MockedStatic<Bukkit> bukkit = mockBukkit()) {
+            PacketEventsService service = newService();
+            service.disable(); // clear the flags registered by the constructor's initial reload
+            Player player = org.mockito.Mockito.mock(Player.class);
+            given(player.getName()).willReturn("unauthed");
+            given(bukkitService.getOnlinePlayers()).willReturn(java.util.Collections.singletonList(player));
+            given(playerCache.isAuthenticated("unauthed")).willReturn(false);
+            given(dataSource.isAuthAvailable("unauthed")).willAnswer(invocation -> {
+                assertFalse(Thread.holdsLock(service), "DB read must not run under the registration lock");
+                return true;
+            });
+
+            service.setup();
+
+            verify(dataSource).isAuthAvailable("unauthed");
+            verify(packetInterceptionAdapter).sendBlankInventoryPacket(player);
         }
     }
 

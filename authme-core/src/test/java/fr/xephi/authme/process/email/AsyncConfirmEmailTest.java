@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -102,6 +103,43 @@ class AsyncConfirmEmailTest {
         asyncConfirmEmail.confirmEmail(player, "123456");
 
         verify(dataSource, never()).updateEmail(any(PlayerAuth.class));
+        verify(pendingEmailVerificationCache, never()).removePending("TestEr");
+    }
+
+    @Test
+    void shouldNotAcceptTheSameCodeTwice() {
+        given(player.getName()).willReturn("TestEr");
+        PendingEmailVerificationCache.PendingEntry entry =
+            new PendingEmailVerificationCache.PendingEntry("new@mail.example", "123456");
+        given(pendingEmailVerificationCache.getEntry("TestEr")).willReturn(entry, null);
+        PlayerAuth auth = mock(PlayerAuth.class);
+        given(playerCache.getAuth("tester")).willReturn(auth);
+        given(dataSource.updateEmail(auth)).willReturn(true);
+
+        asyncConfirmEmail.confirmEmail(player, "123456");
+        asyncConfirmEmail.confirmEmail(player, "123456");
+
+        verify(dataSource, times(1)).updateEmail(auth);
+        verify(pendingEmailVerificationCache, times(1)).removePending("TestEr");
+        verify(service).send(player, MessageKey.EMAIL_CONFIRM_SUCCESS);
+        verify(service).send(player, MessageKey.EMAIL_CONFIRM_CODE_EXPIRED);
+    }
+
+    @Test
+    void shouldKeepPendingEntryWhenEmailSaveThrows() {
+        given(player.getName()).willReturn("TestEr");
+        PendingEmailVerificationCache.PendingEntry entry =
+            new PendingEmailVerificationCache.PendingEntry("new@mail.example", "123456");
+        given(pendingEmailVerificationCache.getEntry("TestEr")).willReturn(entry);
+        PlayerAuth auth = mock(PlayerAuth.class);
+        given(playerCache.getAuth("tester")).willReturn(auth);
+        given(dataSource.updateEmail(auth)).willThrow(new IllegalStateException("db down"));
+
+        asyncConfirmEmail.confirmEmail(player, "123456");
+
+        verify(auth).setEmail("new@mail.example");
+        verify(auth).setEmail(null);
+        verify(service).send(player, MessageKey.ERROR);
         verify(pendingEmailVerificationCache, never()).removePending("TestEr");
     }
 }

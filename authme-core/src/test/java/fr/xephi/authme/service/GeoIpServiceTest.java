@@ -31,8 +31,14 @@ import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
@@ -226,6 +232,129 @@ class GeoIpServiceTest {
         // then
         verify(connection).setConnectTimeout(5000);
         verify(connection).setReadTimeout(5000);
+    }
+
+    @Test
+    void shouldCachePositiveLookupResults() throws Exception {
+        // given
+        InetAddress ip = InetAddress.getByName("24.45.167.89");
+        given(lookupService.country(ip)).willReturn(createCountryResponse("EC", "Ecuador"));
+        given(settings.getProperty(ProtectionSettings.ENABLE_GEOIP)).willReturn(true);
+
+        // when
+        String first = geoIpService.getCountryCode(ip.getHostAddress());
+        String second = geoIpService.getCountryCode(ip.getHostAddress());
+
+        // then: the second lookup is served from the positive cache
+        assertThat(first, equalTo("EC"));
+        assertThat(second, equalTo("EC"));
+        verify(lookupService, times(1)).country(ip);
+    }
+
+    @Test
+    void shouldInvalidateCachesOnReload() throws Exception {
+        // given
+        InetAddress ip = InetAddress.getByName("24.45.167.89");
+        given(lookupService.country(ip)).willReturn(createCountryResponse("EC", "Ecuador"));
+        given(settings.getProperty(ProtectionSettings.ENABLE_GEOIP)).willReturn(true);
+        assertThat(geoIpService.getCountryCode(ip.getHostAddress()), equalTo("EC"));
+
+        DatabaseReader replacement = mock(DatabaseReader.class);
+        given(replacement.country(ip)).willReturn(createCountryResponse("BR", "Brazil"));
+
+        // when
+        geoIpService.installReader(replacement);
+
+        // then: the cached country and the superseded reader are both gone
+        assertThat(geoIpService.getCountryCode(ip.getHostAddress()), equalTo("BR"));
+        verify(replacement).country(ip);
+        verify(lookupService, times(1)).country(ip);
+        verify(lookupService).close();
+    }
+
+    @Test
+    void shouldInvalidateUnknownCacheOnReload() throws Exception {
+        // given
+        InetAddress ip = InetAddress.getByName("24.45.167.89");
+        given(lookupService.country(ip)).willReturn(null);
+        given(settings.getProperty(ProtectionSettings.ENABLE_GEOIP)).willReturn(true);
+        assertThat(geoIpService.getCountryCode(ip.getHostAddress()), equalTo("--"));
+        assertThat(geoIpService.getCountryCode(ip.getHostAddress()), equalTo("--"));
+        verify(lookupService, times(1)).country(ip);
+
+        DatabaseReader replacement = mock(DatabaseReader.class);
+        given(replacement.country(ip)).willReturn(createCountryResponse("BR", "Brazil"));
+
+        // when / then: a former miss is resolved again once a new reader is installed
+        geoIpService.installReader(replacement);
+        assertThat(geoIpService.getCountryCode(ip.getHostAddress()), equalTo("BR"));
+        verify(replacement).country(ip);
+    }
+
+    @Test
+    void shouldCloseSupersededReaderExactlyOnceOnRepeatedReloads() throws Exception {
+        // given
+        DatabaseReader second = mock(DatabaseReader.class);
+        DatabaseReader third = mock(DatabaseReader.class);
+
+        // when
+        geoIpService.installReader(second);
+        geoIpService.installReader(third);
+
+        // then: each superseded reader is closed once, the active one never
+        verify(lookupService, times(1)).close();
+        verify(second, times(1)).close();
+        verify(third, never()).close();
+    }
+
+    @Test
+    void shouldScheduleSingleDownloadUnderConcurrentLookups() throws Exception {
+        // given
+        BukkitService bukkitService = mock(BukkitService.class);
+        given(settings.getProperty(ProtectionSettings.ENABLE_GEOIP)).willReturn(true);
+        GeoIpService service = new GeoIpService(dataFolder, bukkitService, settings, null);
+        int threads = 8;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<String>> results = new ArrayList<>(threads);
+
+        // when: many threads race to initialize a missing database
+        try {
+            for (int i = 0; i < threads; i++) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return service.getCountryCode("24.45.167.89");
+                }));
+            }
+            start.countDown();
+            for (Future<String> result : results) {
+                assertThat(result.get(5, TimeUnit.SECONDS), equalTo("--"));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        // then: the initialization guard prevents duplicate downloads
+        verify(bukkitService, times(1)).runTaskAsynchronously(any());
+    }
+
+    @Test
+    void shouldKeepActiveReaderWhenLoadFails() throws Exception {
+        // given: the data folder is empty, so building a reader from the missing database fails
+        Method startReading = GeoIpService.class.getDeclaredMethod("startReading");
+        startReading.setAccessible(true);
+
+        // when
+        InvocationTargetException result = assertThrows(InvocationTargetException.class,
+            () -> startReading.invoke(geoIpService));
+
+        // then: the failure is checked, the active reader stays installed and is never closed
+        assertThat(result.getCause(), instanceOf(IOException.class));
+        verify(lookupService, never()).close();
+        InetAddress ip = InetAddress.getByName("24.45.167.89");
+        given(lookupService.country(ip)).willReturn(createCountryResponse("EC", "Ecuador"));
+        given(settings.getProperty(ProtectionSettings.ENABLE_GEOIP)).willReturn(true);
+        assertThat(geoIpService.getCountryCode(ip.getHostAddress()), equalTo("EC"));
     }
 
     private static CountryResponse createCountryResponse(String countryCode, String countryName) {

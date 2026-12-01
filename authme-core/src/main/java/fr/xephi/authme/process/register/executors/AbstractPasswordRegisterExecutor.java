@@ -72,7 +72,7 @@ abstract class AbstractPasswordRegisterExecutor<P extends AbstractPasswordRegist
      * do have an email may override it.
      */
     protected PlayerAuth createPlayerAuthObject(P params) {
-        return createPlayerAuth(params.getPlayer(), params.getHashedPassword(), null);
+        return createPlayerAuth(params, params.getHashedPassword(), null);
     }
 
     /**

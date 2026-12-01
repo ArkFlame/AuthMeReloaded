@@ -3,6 +3,8 @@ package fr.xephi.authme.command;
 import fr.xephi.authme.command.TestCommandsUtil.TestLoginCommand;
 import fr.xephi.authme.command.TestCommandsUtil.TestRegisterCommand;
 import fr.xephi.authme.command.TestCommandsUtil.TestUnregisterCommand;
+import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.command.executable.HelpCommand;
 import fr.xephi.authme.permission.PermissionNode;
 import fr.xephi.authme.permission.PermissionsManager;
@@ -15,12 +17,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Logger;
 import java.util.stream.Stream;
 
 import static fr.xephi.authme.command.TestCommandsUtil.getCommandWithLabel;
@@ -29,6 +33,7 @@ import static java.util.Collections.singletonList;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
@@ -37,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
@@ -286,6 +292,36 @@ class CommandMapperTest {
         // then
         assertThat(commandClasses, containsInAnyOrder(ExecutableCommand.class, HelpCommand.class,
             TestLoginCommand.class, TestRegisterCommand.class, TestUnregisterCommand.class));
+    }
+
+    @Test
+    void shouldWarnOnceAboutDuplicateChildLabelAndKeepFirstRegistration() {
+        Logger logger = TestHelper.setupLogger();
+        CommandDescription base = getCommandWithLabel(commands, "authme");
+        CommandDescription first = getCommandWithLabel(commands, "authme", "login");
+        CommandDescription duplicate = CommandDescription.builder()
+            .parent(base)
+            .labels("LOGIN", "loginAlias")
+            .description("Duplicate login command")
+            .detailedDescription("Duplicate.")
+            .executableCommand(TestRegisterCommand.class)
+            .build();
+        base.getChildren().add(duplicate);
+        try {
+            mapper = new CommandMapper(commandInitializer, permissionsManager);
+
+            FoundCommandResult result = mapper.mapPartsToCommand(null, asList("authme", "login"));
+            assertThat(result.getCommandDescription(), equalTo(first));
+
+            ArgumentCaptor<String> warnings = ArgumentCaptor.forClass(String.class);
+            verify(logger).warning(warnings.capture());
+            assertThat(warnings.getValue(), containsString("login"));
+            assertThat(warnings.getValue(), containsString("login cmd"));
+            assertThat(warnings.getValue(), containsString("Duplicate login command"));
+        } finally {
+            base.getChildren().remove(duplicate);
+            ConsoleLogger.initialize(null, null);
+        }
     }
 
     private void setPermission(boolean allowed) {
