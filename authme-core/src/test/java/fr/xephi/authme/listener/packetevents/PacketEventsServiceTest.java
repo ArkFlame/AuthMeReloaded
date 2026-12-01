@@ -138,6 +138,20 @@ class PacketEventsServiceTest {
         }
     }
 
+    @Test
+    void shouldCacheEnvironmentProbesAcrossSetups() {
+        stubSettings(true, true);
+        try (MockedStatic<Bukkit> bukkit = mockBukkit()) {
+            PacketEventsService service = newService();
+            service.setup();
+            service.setup();
+
+            verify(pluginManager, times(1)).isPluginEnabled("packetevents");
+            verify(packetInterceptionAdapter, times(1)).isProxyForwardingEnabled();
+            verify(server, times(1)).getOnlineMode();
+        }
+    }
+
     private void stubSettings(boolean protectInventory, boolean denyTabComplete) {
         given(settings.getProperty(RestrictionSettings.PROTECT_INVENTORY_BEFORE_LOGIN)).willReturn(protectInventory);
         given(settings.getProperty(RestrictionSettings.DENY_TABCOMPLETE_BEFORE_LOGIN)).willReturn(denyTabComplete);

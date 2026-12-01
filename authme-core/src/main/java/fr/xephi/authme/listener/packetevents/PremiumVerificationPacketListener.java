@@ -72,6 +72,10 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
 
     private void handleLoginStart(PacketReceiveEvent event) {
         User user = event.getUser();
+        // The connection may already be gone during shutdown/reload: avoid wrapping and DB work.
+        if (user == null) {
+            return;
+        }
         String connectionKey = connectionKey(user);
         // The address can vanish while the server shuts down; let vanilla handle that login.
         if (connectionKey == null) {
@@ -114,6 +118,9 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
 
     private void handleEncryptionResponse(PacketReceiveEvent event) {
         User user = event.getUser();
+        if (user == null) {
+            return;
+        }
         String connectionKey = connectionKey(user);
         if (connectionKey == null) {
             return;
@@ -131,17 +138,22 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
         event.setCancelled(true);
 
         byte[] encVerifyToken = wrapper.getEncryptedVerifyToken().orElse(null);
+        byte[] encryptedSharedSecret = wrapper.getEncryptedSharedSecret();
         byte[] sharedSecret = null;
         if (encVerifyToken == null) {
             // Client sent a signed nonce (1.19.1+) instead of our plain verify token;
             // fall through to password auth without verifying.
             logger.warning("Player '" + username + "' returned a signed nonce during premium "
                 + "verification (expected plain verify token). Resuming without premium bypass.");
+        } else if (encryptedSharedSecret == null || encryptedSharedSecret.length == 0) {
+            // An empty/absent shared secret cannot be decrypted or installed; resume safely.
+            logger.warning("Player '" + username + "' sent an empty shared secret during premium "
+                + "verification. Resuming without premium bypass.");
         } else {
             // RSA-decrypt the shared secret synchronously on the event loop so that Netty
             // encryption is installed before the client's next (already AES-encrypted) packet.
             try {
-                sharedSecret = loginVerifier.decryptData(wrapper.getEncryptedSharedSecret());
+                sharedSecret = loginVerifier.decryptData(encryptedSharedSecret);
             } catch (GeneralSecurityException e) {
                 logger.warning("RSA decryption failed for '" + username + "': " + e.getMessage());
             }
@@ -175,19 +187,27 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
      * before {@code splitter} and {@code encrypt} before {@code prepender}.
      */
     private void enableChannelEncryption(Object channel, byte[] sharedSecret) {
+        if (channel == null || sharedSecret == null || sharedSecret.length == 0) {
+            return;
+        }
         try {
             Cipher decryptCipher = createCipher(Cipher.DECRYPT_MODE, sharedSecret);
             Cipher encryptCipher = createCipher(Cipher.ENCRYPT_MODE, sharedSecret);
 
-            ChannelPipeline pipeline = (ChannelPipeline) ChannelHelper.getPipeline(channel);
+            Object pipelineObject = ChannelHelper.getPipeline(channel);
+            if (!(pipelineObject instanceof ChannelPipeline)) {
+                logger.warning("Failed to install AES cipher handlers: channel pipeline is unavailable");
+                return;
+            }
+            ChannelPipeline pipeline = (ChannelPipeline) pipelineObject;
             // A re-injected response must not add a second pair of cipher handlers.
             if (pipeline.get("decrypt") != null || pipeline.get("encrypt") != null) {
                 return;
             }
             pipeline.addBefore("splitter", "decrypt", new AesCfb8Decoder(decryptCipher));
             pipeline.addBefore("prepender", "encrypt", new AesCfb8Encoder(encryptCipher));
-        } catch (GeneralSecurityException e) {
-            logger.warning("Failed to install AES cipher handlers: " + e.getMessage());
+        } catch (GeneralSecurityException | RuntimeException e) {
+            logger.logException("Failed to install AES cipher handlers", e);
         }
     }
 
@@ -204,8 +224,9 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
      * is forwarded for MC >= 1.20.2 clients and is {@code null} on older versions.
      */
     private void resumeLogin(User user, String username, ClientVersion clientVersion, UUID playerUUID) {
+        ClientVersion version = clientVersion == null ? ClientVersion.getLatest() : clientVersion;
         WrapperLoginClientLoginStart resumePacket =
-            new WrapperLoginClientLoginStart(clientVersion, username, null, playerUUID);
+            new WrapperLoginClientLoginStart(version, username, null, playerUUID);
         user.receivePacketSilently(resumePacket);
     }
 
