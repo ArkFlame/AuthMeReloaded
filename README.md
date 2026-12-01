@@ -40,7 +40,8 @@ for the two-pass Spigot build and adapter selection, and [docs/build.md](docs/bu
 
 ### Modules
 
-The reactor builds **seven modules**: four by default and three through the `java21-modules` profile.
+The reactor builds **seven submodules** — four by default and three through the `java21-modules`
+profile — plus the root aggregator, for **eight reactor modules** in total.
 Together they produce four plugin jars (Spigot-1.8, Spigot, Bungee, Velocity) plus the API jar; Paper
 and Folia ship inside the `Spigot` jar.
 

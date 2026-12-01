@@ -4,11 +4,12 @@ This page documents the main build, test, and tooling commands used in this repo
 background on the module layout and the single-jar remaster direction, see
 [ARCHITECTURE.md](ARCHITECTURE.md) and [MODULES.md](MODULES.md).
 
-The reactor comprises **seven modules**: four built by default and three added by the
-`java21-modules` profile (listed under Requirements below), producing **four plugin jars** —
-Spigot-1.8, Spigot, Bungee and Velocity — plus the API jar. Paper and Folia ship inside the
-`Spigot` jar. The former `authme-spigot-legacy` and `authme-spigot-1.21` modules are now one
-`authme-spigot` module; its two-pass compile is covered below.
+The reactor comprises **seven submodules**: four built by default and three added by the
+`java21-modules` profile (listed under Requirements below), plus the root aggregator — **eight
+reactor modules** in total. They produce **four plugin jars** — Spigot-1.8, Spigot, Bungee and
+Velocity — plus the API jar. Paper and Folia ship inside the `Spigot` jar. The former
+`authme-spigot-legacy` and `authme-spigot-1.21` modules are now one `authme-spigot` module;
+its two-pass compile is covered below.
 
 ## Requirements
 
@@ -53,14 +54,12 @@ mvn clean package -DskipLongHashTests
 mvn clean package -pl authme-bungee -am
 mvn clean package -pl authme-velocity -am
 mvn clean package -pl authme-spigot -am
-
-# Build without generating Javadoc
-mvn clean package -P skipJavadocGeneration
 ```
 
-On JDK 21+ builds, the full reactor also generates aggregated API docs for all built modules under
-`target/site/apidocs` at the repository root. The aggregate Javadoc step uses the same JDK that
-launches Maven, so it stays aligned with the active Java 21+ module set.
+With `-P release`, the full reactor also generates aggregated API docs for all built modules under
+`target/site/apidocs` at the repository root. Javadoc is skipped by default; the `release`
+profile enables it. The aggregate step uses the same JDK that launches Maven, so it stays aligned
+with the active Java 21+ module set.
 
 ## Test commands
 
