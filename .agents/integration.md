@@ -27,3 +27,13 @@ Scoped verification:
 - authme-bungee: PASS, BUILD SUCCESS.
 - authme-spigot: PASS, 125 tests, BUILD SUCCESS.
 - core full suite after command merge: `integration-core.log` (recorded below).
+
+## Batch 2 (settings, kernel, services, docs, audit)
+
+Merged: 02 (settings), 14 (service core), 19 (kernel), 28 (docs), 31 (test audit).
+Verification:
+- authme-core full suite before batch 2: 1810 tests, 58 skipped, PASS (`integration-core.log`).
+- service core scoped: 137 tests, PASS (exit 0).
+- A concurrent full-core run (`integration-core2.log`) failed with NoClassDefFoundError because two Maven
+  processes shared authme-core/target; rerun serially is the authoritative check (`integration-core3.log`).
+- Read-only test audit merged at `.agents/audits/ws-31-tests.md` (414 test classes, 30 actions).
