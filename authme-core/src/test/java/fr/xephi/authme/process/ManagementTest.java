@@ -13,6 +13,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Locale;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -49,13 +51,14 @@ class ManagementTest {
     @ParameterizedTest(name = "{0}, online={1}, approved={2}")
     @CsvSource({"Connor, true, true", "ConNor, false, true", "OfflinePlayer, false, false"})
     void shouldForceLoginFromProxyByName(String playerName, boolean online, boolean approved) {
+        String normalizedName = playerName.toLowerCase(Locale.ROOT);
         if (online) {
             Player player = mock(Player.class);
             when(bukkitService.getPlayerExact(playerName)).thenReturn(player);
             when(player.isOnline()).thenReturn(true);
         } else {
             when(bukkitService.getPlayerExact(playerName)).thenReturn(null);
-            when(preJoinDialogService.approvePreJoinForceLogin(playerName.toLowerCase())).thenReturn(approved);
+            when(preJoinDialogService.approvePreJoinForceLogin(normalizedName)).thenReturn(approved);
         }
 
         management.forceLoginFromProxy(playerName);
@@ -63,8 +66,9 @@ class ManagementTest {
         verify(proxySessionManager).processProxySessionMessage(playerName);
         if (online) {
             verify(bukkitService).runTaskOptionallyAsync(any(Runnable.class));
+            verify(preJoinDialogService, never()).approvePreJoinForceLogin(any());
         } else {
-            verify(preJoinDialogService).approvePreJoinForceLogin(playerName.toLowerCase());
+            verify(preJoinDialogService).approvePreJoinForceLogin(normalizedName);
             verify(bukkitService, never()).runTaskOptionallyAsync(any());
         }
     }
