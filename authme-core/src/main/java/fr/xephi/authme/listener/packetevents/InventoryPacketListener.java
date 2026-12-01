@@ -15,12 +15,15 @@ import fr.xephi.authme.output.ConsoleLoggerFactory;
 import org.bukkit.entity.Player;
 
 import java.util.Collections;
+import java.util.List;
 
 public class InventoryPacketListener extends PacketListenerAbstract {
 
     private static final int PLAYER_INVENTORY = 0;
     // Crafting (5) + Armor (4) + Main inventory (27) + Hotbar (9)
     private static final int INVENTORY_SIZE = 45;
+    // Built on first use: ItemStack.EMPTY needs the PacketEvents API to be initialized.
+    private static volatile List<ItemStack> blankItems;
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(InventoryPacketListener.class);
     private final PlayerCache playerCache;
@@ -59,8 +62,13 @@ public class InventoryPacketListener extends PacketListenerAbstract {
 
     public void sendBlankInventoryPacket(Player player) {
         try {
+            List<ItemStack> items = blankItems;
+            if (items == null) {
+                items = Collections.nCopies(INVENTORY_SIZE, ItemStack.EMPTY);
+                blankItems = items;
+            }
             PacketEvents.getAPI().getPlayerManager().sendPacket(player, new WrapperPlayServerWindowItems(
-                PLAYER_INVENTORY, 0, Collections.nCopies(INVENTORY_SIZE, ItemStack.EMPTY), ItemStack.EMPTY));
+                PLAYER_INVENTORY, 0, items, ItemStack.EMPTY));
         } catch (Exception e) {
             logger.logException("Error during sending blank inventory", e);
         }

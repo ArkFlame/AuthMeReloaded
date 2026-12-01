@@ -5,6 +5,7 @@ import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.settings.properties.SecuritySettings;
 import org.bukkit.Bukkit;
+import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -34,8 +35,13 @@ public class DoubleLoginFixListener implements Listener {
             return;
         }
 
-        Collection<? extends Player> onlinePlayers = Bukkit.getServer().getOnlinePlayers();
-        if (onlinePlayers == null || onlinePlayers.isEmpty()) {
+        Server server = Bukkit.getServer();
+        if (server == null) {
+            return;
+        }
+        Collection<? extends Player> onlinePlayers = server.getOnlinePlayers();
+        // A single online player cannot be a duplicate: skip the set and the per-name lowercasing.
+        if (onlinePlayers == null || onlinePlayers.size() < 2) {
             return;
         }
         Set<String> seenNames = new HashSet<>(onlinePlayers.size());

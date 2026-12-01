@@ -71,15 +71,19 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
     }
 
     private void handleLoginStart(PacketReceiveEvent event) {
+        User user = event.getUser();
+        String connectionKey = connectionKey(user);
+        // The address can vanish while the server shuts down; let vanilla handle that login.
+        if (connectionKey == null) {
+            return;
+        }
         WrapperLoginClientLoginStart wrapper = new WrapperLoginClientLoginStart(event);
         String username = wrapper.getUsername();
         if (username == null || !VALID_USERNAME.matcher(username).matches()) {
             return;
         }
 
-        User user = event.getUser();
         ClientVersion clientVersion = user.getClientVersion();
-        String connectionKey = connectionKey(user);
         // MC >= 1.20.2 includes the player UUID in LOGIN_START; must be forwarded when re-injecting
         UUID playerUUID = wrapper.getPlayerUUID().orElse(null);
 
@@ -111,6 +115,9 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
     private void handleEncryptionResponse(PacketReceiveEvent event) {
         User user = event.getUser();
         String connectionKey = connectionKey(user);
+        if (connectionKey == null) {
+            return;
+        }
 
         String username = loginVerifier.getPendingUsername(connectionKey);
         if (username == null) { // pending entries always carry a non-null username
@@ -173,6 +180,10 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
             Cipher encryptCipher = createCipher(Cipher.ENCRYPT_MODE, sharedSecret);
 
             ChannelPipeline pipeline = (ChannelPipeline) ChannelHelper.getPipeline(channel);
+            // A re-injected response must not add a second pair of cipher handlers.
+            if (pipeline.get("decrypt") != null || pipeline.get("encrypt") != null) {
+                return;
+            }
             pipeline.addBefore("splitter", "decrypt", new AesCfb8Decoder(decryptCipher));
             pipeline.addBefore("prepender", "encrypt", new AesCfb8Encoder(encryptCipher));
         } catch (GeneralSecurityException e) {
@@ -198,8 +209,12 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
         user.receivePacketSilently(resumePacket);
     }
 
+    /** Returns a stable key for the connection, or null if the address is already gone. */
     private static String connectionKey(User user) {
         InetSocketAddress addr = user.getAddress();
+        if (addr == null || addr.getAddress() == null) {
+            return null;
+        }
         return addr.getAddress().getHostAddress() + ":" + addr.getPort();
     }
 }
