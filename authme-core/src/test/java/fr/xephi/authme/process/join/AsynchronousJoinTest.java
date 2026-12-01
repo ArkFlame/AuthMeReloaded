@@ -59,6 +59,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -158,6 +159,78 @@ public class AsynchronousJoinTest {
         try {
             asynchronousJoin.processJoin(player);
             verifyNoInteractions(database, validationService, limboService);
+        } finally {
+            ProcessSharedActions.endQuit("Bobby");
+        }
+    }
+
+    /** Captures delayed tasks instead of running them, so retries can be driven deterministically. */
+    private List<Runnable> captureDelayedTasks(Player player) {
+        List<Runnable> tasks = new ArrayList<>();
+        doAnswer(invocation -> {
+            tasks.add(invocation.getArgument(1));
+            return mock(CancellableTask.class);
+        }).when(bukkitService).runTaskLater(eq(player), any(Runnable.class), anyLong());
+        return tasks;
+    }
+
+    @Test
+    public void shouldRunFullJoinAfterQuitMarkerClearsBeforeRetry() {
+        Player player = givenRegisteredPlayer();
+        List<Runnable> retries = captureDelayedTasks(player);
+        ProcessSharedActions.beginQuit("Bobby");
+        try {
+            asynchronousJoin.processJoin(player);
+            // A second JOIN event must be ignored while the retry is still pending.
+            asynchronousJoin.processJoin(player);
+            assertThat(retries.size(), is(1));
+            verifyNoInteractions(database, limboService);
+        } finally {
+            ProcessSharedActions.endQuit("Bobby");
+        }
+
+        retries.remove(0).run();
+
+        verify(database, times(1)).getAuth("bobby");
+        verify(limboService, times(1)).createLimboPlayer(player, true);
+    }
+
+    @Test
+    public void shouldStopRetryingStaleQuitMarkerAndKickPlayer() {
+        Player player = givenRegisteredPlayer();
+        given(service.retrieveSingleMessage(player, MessageKey.ERROR)).willReturn("Please reconnect");
+        List<Runnable> retries = captureDelayedTasks(player);
+        ProcessSharedActions.beginQuit("Bobby");
+        try {
+            asynchronousJoin.processJoin(player);
+            int executed = 0;
+            while (!retries.isEmpty() && executed < 20) {
+                retries.remove(0).run();
+                executed++;
+            }
+            assertThat(executed, is(5));
+            assertThat(retries.isEmpty(), is(true));
+            verify(bukkitService, times(5)).runTaskLater(eq(player), any(Runnable.class), anyLong());
+            verify(player).kickPlayer("Please reconnect");
+            verifyNoInteractions(database, limboService);
+        } finally {
+            ProcessSharedActions.endQuit("Bobby");
+        }
+    }
+
+    @Test
+    public void shouldNotRetryJoinForPlayerWhoWentOffline() {
+        Player player = givenRegisteredPlayer();
+        List<Runnable> retries = captureDelayedTasks(player);
+        ProcessSharedActions.beginQuit("Bobby");
+        try {
+            asynchronousJoin.processJoin(player);
+            given(player.isOnline()).willReturn(false);
+            retries.remove(0).run();
+
+            verify(bukkitService, times(1)).runTaskLater(eq(player), any(Runnable.class), anyLong());
+            verify(player, never()).kickPlayer(any());
+            verifyNoInteractions(database, limboService);
         } finally {
             ProcessSharedActions.endQuit("Bobby");
         }

@@ -77,6 +77,12 @@ public class AsynchronousJoin implements AsynchronousProcess {
     /** Upper bound for waiting on {@link PlayerPreAuthEvent} listeners before continuing the regular join. */
     private long preAuthEventTimeoutMillis = 10_000L;
 
+    /** Ticks between join retries while the previous session's quit is still being processed. */
+    private static final long QUIT_RETRY_DELAY_TICKS = 5L;
+
+    /** Maximum number of retries before a stuck quit marker is treated as a failed join. */
+    private static final int MAX_QUIT_RETRIES = 5;
+
     /** Lowercase names whose join is in progress; a second JOIN event for the same player is ignored. */
     private final Set<String> joining = ConcurrentHashMap.newKeySet();
 
@@ -193,8 +199,42 @@ public class AsynchronousJoin implements AsynchronousProcess {
             fine(() -> "Ignoring duplicate join event for " + player.getName());
             return;
         }
+        runJoinAttempt(player, name, 0);
+    }
+
+    /**
+     * Runs a join attempt, retrying briefly while the previous session's quit still owns the player.
+     * The duplicate-join guard stays claimed across retries and is released on every terminal path.
+     */
+    private void runJoinAttempt(Player player, String name, int retries) {
+        // processJoin() already checked online for the first attempt; only retries need a fresh check.
+        if (retries > 0 && !player.isOnline()) {
+            joining.remove(name);
+            return;
+        }
+        if (!ProcessSharedActions.isQuitting(name)) {
+            try {
+                processJoinInternal(player, name);
+            } finally {
+                joining.remove(name);
+            }
+            return;
+        }
+        if (retries < MAX_QUIT_RETRIES) {
+            try {
+                bukkitService.runTaskLater(player,
+                    () -> runJoinAttempt(player, name, retries + 1), QUIT_RETRY_DELAY_TICKS);
+                return; // the pending retry keeps the duplicate-join guard
+            } catch (RuntimeException e) {
+                logger.warning("Could not schedule join retry for " + player.getName() + ": " + e);
+            }
+        } else {
+            logger.warning("Join for " + player.getName() + " is still blocked by a quit marker after "
+                + retries + " retries; kicking to avoid a half-initialized session");
+        }
         try {
-            processJoinInternal(player, name);
+            ProcessSharedActions.kickPlayer(bukkitService, player,
+                service.retrieveSingleMessage(player, MessageKey.ERROR));
         } finally {
             joining.remove(name);
         }
@@ -202,10 +242,6 @@ public class AsynchronousJoin implements AsynchronousProcess {
 
     /** Runs one join after the duplicate-event guard has claimed the player. */
     private void processJoinInternal(Player player, String name) {
-        // A quit already in progress owns this player; skip the database lookup and all join work.
-        if (ProcessSharedActions.isQuitting(name)) {
-            return;
-        }
         // getAddress() is null if the player disconnected before this async task ran.
         InetSocketAddress address = player.getAddress();
         String ip = address == null ? null : address.getAddress().getHostAddress();
