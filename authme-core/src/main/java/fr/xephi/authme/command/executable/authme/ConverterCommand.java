@@ -69,7 +69,7 @@ public class ConverterCommand implements ExecutableCommand {
             ? null
             : CONVERTERS.get(converterName.toLowerCase(Locale.ROOT));
         if (converterClass == null) {
-            sender.sendMessage("Converters: " + String.join(", ", CONVERTERS.keySet()));
+            commonService.send(sender, MessageKey.CONVERTER_LIST, String.join(", ", CONVERTERS.keySet()));
             return;
         }
 
@@ -77,12 +77,11 @@ public class ConverterCommand implements ExecutableCommand {
         bukkitService.runTaskAsynchronously(() -> {
             try {
                 converter.execute(sender);
+                commonService.send(sender, MessageKey.CONVERTER_FINISHED, converterName);
             } catch (Exception e) {
                 commonService.send(sender, MessageKey.ERROR);
                 logger.logException("Error during conversion:", e);
             }
         });
-
-        sender.sendMessage("[AuthMe] Successfully started " + converterName);
     }
 }

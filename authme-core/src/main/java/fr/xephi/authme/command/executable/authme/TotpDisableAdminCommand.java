@@ -29,7 +29,8 @@ public class TotpDisableAdminCommand extends AbstractTotpAdminCommand {
             logger.info(sender.getName() + " disable two-factor authentication for '" + playerName + "'");
             Player onlinePlayer = bukkitService.getPlayerExact(playerName);
             if (onlinePlayer != null) {
-                getMessages().send(onlinePlayer, MessageKey.TWO_FACTOR_REMOVED_SUCCESS);
+                bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(onlinePlayer, () ->
+                    getMessages().send(onlinePlayer, MessageKey.TWO_FACTOR_REMOVED_SUCCESS));
             }
         } else {
             getMessages().send(sender, MessageKey.ERROR);

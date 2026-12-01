@@ -6,8 +6,10 @@ import fr.xephi.authme.data.captcha.RegistrationCaptchaManager;
 import fr.xephi.authme.data.limbo.LimboService;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
+import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import org.bukkit.entity.Player;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -22,6 +24,9 @@ import org.mockito.quality.Strictness;
 import java.util.Collections;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
+import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync;
+import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.verify;
@@ -54,6 +59,33 @@ public class CaptchaCommandTest {
 
     @Mock
     private DataSource dataSource;
+
+    @Mock
+    private BukkitService bukkitService;
+
+    @BeforeEach
+    void configureBukkitService() {
+        setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
+        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
+    }
+
+    @Test
+    public void shouldDoRegistrationLookupThroughAsyncHook() {
+        // given
+        String name = "player";
+        Player player = mockPlayerWithName(name);
+        given(playerCache.isAuthenticated(name)).willReturn(false);
+        given(loginCaptchaManager.isCaptchaRequired(name)).willReturn(false);
+        given(registrationCaptchaManager.isCaptchaRequired(name)).willReturn(false);
+        given(dataSource.isAuthAvailable(name)).willReturn(false);
+
+        // when
+        command.executeCommand(player, Collections.singletonList("code"));
+
+        // then
+        verify(bukkitService).runTaskOptionallyAsync(any(Runnable.class));
+        verify(commonService).send(player, MessageKey.USAGE_REGISTER);
+    }
 
     @Test
     public void shouldDetectIfPlayerIsLoggedIn() {

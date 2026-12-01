@@ -57,6 +57,11 @@ unregister:
 misc:
   accounts_owned_self: 'You own %count accounts:'
   accounts_owned_other: 'The player %name has %count accounts:'
+  accounts_more: '... and %count more'
+  converter_list: 'Available converters: %converters'
+  converter_finished: 'Converter %converter has finished.'
+  help_file_updated: 'Successfully updated the help file ''%file''.'
+  help_file_update_error: 'Could not update help file: %error'
   account_not_activated: '&cYour account isn''t activated yet, please check your emails!'
   password_changed: '&2Password changed successfully!'
   logout: '&2Logged out successfully!'

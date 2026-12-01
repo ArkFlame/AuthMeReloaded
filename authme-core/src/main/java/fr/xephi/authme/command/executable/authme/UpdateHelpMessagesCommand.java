@@ -3,7 +3,9 @@ package fr.xephi.authme.command.executable.authme;
 import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.command.ExecutableCommand;
 import fr.xephi.authme.command.help.HelpMessagesService;
+import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
+import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.HelpTranslationGenerator;
 import org.bukkit.command.CommandSender;
 
@@ -24,15 +26,17 @@ public class UpdateHelpMessagesCommand implements ExecutableCommand {
     private HelpTranslationGenerator helpTranslationGenerator;
     @Inject
     private HelpMessagesService helpMessagesService;
+    @Inject
+    private CommonService commonService;
 
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
         try {
             File updatedFile = helpTranslationGenerator.updateHelpFile();
             helpMessagesService.reloadMessagesFile();
-            sender.sendMessage("Successfully updated the help file '" + updatedFile.getName() + "'");
+            commonService.send(sender, MessageKey.HELP_FILE_UPDATED, updatedFile.getName());
         } catch (IOException e) {
-            sender.sendMessage("Could not update help file: " + e.getMessage());
+            commonService.send(sender, MessageKey.HELP_FILE_UPDATE_ERROR, e.getMessage());
             logger.logException("Could not update help file:", e);
         }
     }

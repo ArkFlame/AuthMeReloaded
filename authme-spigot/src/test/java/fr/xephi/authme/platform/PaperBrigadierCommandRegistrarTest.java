@@ -26,7 +26,6 @@ import static fr.xephi.authme.platform.BrigadierTestSupport.command;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.Mockito.lenient;
 
@@ -53,7 +52,7 @@ public class PaperBrigadierCommandRegistrarTest {
             executingSender.set(commandSender);
             executedCommands.add(parts);
             return true;
-        });
+        }, (commandSender, parts) -> List.of());
         dispatcher = new CommandDispatcher<>();
         lenient().when(sourceStack.getSender()).thenReturn(sender);
 
@@ -103,8 +102,7 @@ public class PaperBrigadierCommandRegistrarTest {
 
     @Test
     public void shouldRegisterChildAliasesInBrigadierTree() {
-        assertThat(dispatcher.getCompletionSuggestions(dispatcher.parse("authme ", sourceStack)).join()
-            .getList().stream().map(suggestion -> suggestion.getText()).toList(), hasItem("reg"));
+        assertThat(dispatcher.getRoot().getChild("authme").getChild("reg"), notNullValue());
     }
 
     private static Collection<CommandDescription> createCommands() {

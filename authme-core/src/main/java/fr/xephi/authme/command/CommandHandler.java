@@ -109,6 +109,29 @@ public class CommandHandler {
         return commandMapper.getTabCompletions(sender, parts);
     }
 
+    /**
+     * Returns tab completions for a platform command invocation. Platforms pass the command label and its
+     * arguments without a trailing empty argument, so an empty remainder is represented explicitly.
+     *
+     * @param sender the command sender, or null if no permission check should be made
+     * @param commandLabel the invoked command label
+     * @param args the arguments entered after the label
+     * @return immutable list of suggestions, possibly empty but never null
+     */
+    public List<String> getTabCompletions(CommandSender sender, String commandLabel, String[] args) {
+        List<String> parts = new ArrayList<>((args == null ? 0 : args.length) + 2);
+        addNonBlank(parts, commandLabel);
+        if (args != null) {
+            for (String argument : args) {
+                parts.add(argument == null ? "" : argument);
+            }
+        }
+        if (args == null || args.length == 0) {
+            parts.add("");
+        }
+        return commandMapper.getTabCompletions(sender, parts);
+    }
+
     private boolean processFilteredCommand(CommandSender sender, List<String> parts) {
         FoundCommandResult result = commandMapper.mapPartsToCommand(sender, parts);
         handleCommandResult(sender, result);
@@ -171,12 +194,6 @@ public class CommandHandler {
     }
 
     private void sendImproperArgumentsMessage(CommandSender sender, FoundCommandResult result) {
-        CommandDescription command = result.getCommandDescription();
-        if (!permissionsManager.hasPermission(sender, command.getPermission())) {
-            messages.send(sender, MessageKey.NO_PERMISSION);
-            return;
-        }
-
         MessageKey usageMessage = getExecutableCommand(result).getArgumentsMismatchMessage();
         if (usageMessage != null) {
             messages.send(sender, usageMessage);

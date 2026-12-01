@@ -9,6 +9,7 @@ import fr.xephi.authme.data.limbo.LimboMessageType;
 import fr.xephi.authme.data.limbo.LimboService;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
+import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import org.bukkit.entity.Player;
 
@@ -38,6 +39,9 @@ public class CaptchaCommand extends PlayerCommand {
     @Inject
     private DataSource dataSource;
 
+    @Inject
+    private BukkitService bukkitService;
+
     @Override
     public void runCommand(Player player, List<String> arguments) {
         final String name = player.getName();
@@ -54,15 +58,20 @@ public class CaptchaCommand extends PlayerCommand {
                 limboService.unmuteMessageTask(player);
             }
         } else {
-            final boolean isPlayerRegistered = dataSource.isAuthAvailable(name);
-            if (!isPlayerRegistered && registrationCaptchaManager.isCaptchaRequired(name)) {
-                checkCaptcha(player, arguments.get(0), registrationCaptchaManager,
-                    MessageKey.REGISTER_CAPTCHA_SUCCESS, MessageKey.REGISTER_MESSAGE);
-                limboService.resetMessageTask(player, LimboMessageType.REGISTER);
-            } else {
-                MessageKey errorMessage = isPlayerRegistered ? MessageKey.USAGE_LOGIN : MessageKey.USAGE_REGISTER;
-                commonService.send(player, errorMessage);
-            }
+            // The registration lookup hits the database: keep it off the server thread
+            bukkitService.runTaskOptionallyAsync(() -> {
+                final boolean isPlayerRegistered = dataSource.isAuthAvailable(name);
+                if (!isPlayerRegistered && registrationCaptchaManager.isCaptchaRequired(name)) {
+                    bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player, () -> {
+                        checkCaptcha(player, arguments.get(0), registrationCaptchaManager,
+                            MessageKey.REGISTER_CAPTCHA_SUCCESS, MessageKey.REGISTER_MESSAGE);
+                        limboService.resetMessageTask(player, LimboMessageType.REGISTER);
+                    });
+                } else {
+                    MessageKey errorMessage = isPlayerRegistered ? MessageKey.USAGE_LOGIN : MessageKey.USAGE_REGISTER;
+                    commonService.send(player, errorMessage);
+                }
+            });
         }
     }
 

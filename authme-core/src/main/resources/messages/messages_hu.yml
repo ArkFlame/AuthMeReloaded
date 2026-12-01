@@ -63,6 +63,11 @@ misc:
     usage_change_password: 'Használat: "/changepassword <régi jelszó> <új jelszó>".'
     accounts_owned_self: '%count db regisztrációd van:'
     accounts_owned_other: 'A %name nevű játékosnak, %count db regisztrációja van:'
+    accounts_more: '... and %count more'
+    converter_list: 'Available converters: %converters'
+    converter_finished: 'Converter %converter has finished.'
+    help_file_updated: 'Successfully updated the help file ''%file''.'
+    help_file_update_error: 'Could not update help file: %error'
 
 # Session messages
 session:

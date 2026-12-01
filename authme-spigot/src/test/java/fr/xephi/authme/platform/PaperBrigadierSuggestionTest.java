@@ -2,13 +2,11 @@ package fr.xephi.authme.platform;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestion;
-import fr.xephi.authme.command.CommandArgumentDescription;
-import fr.xephi.authme.command.CommandDescription;
+import fr.xephi.authme.command.CommandInitializer;
+import fr.xephi.authme.command.CommandMapper;
+import fr.xephi.authme.permission.PermissionsManager;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
-import org.bukkit.Bukkit;
-import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
-import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,75 +16,68 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
-import java.util.Collection;
 import java.util.List;
 
-import static fr.xephi.authme.platform.BrigadierTestSupport.command;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.containsInAnyOrder;
-import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.withSettings;
-import static org.mockito.Mockito.mockStatic;
 
-/** Tab completion for force-login targets must offer every online player, authenticated or not. */
+/** Tab completion for labels must come from the shared, permission-filtered command mapper. */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.WARN)
 public class PaperBrigadierSuggestionTest {
 
-    private PaperBrigadierCommandRegistrar registrar;
     private CommandDispatcher<CommandSourceStack> dispatcher;
 
     @Mock(mockMaker = MockMakers.INLINE)
     private CommandSourceStack sourceStack;
     @Mock(mockMaker = MockMakers.INLINE)
     private CommandSender sender;
-    @Mock(mockMaker = MockMakers.INLINE)
-    private Server server;
+    @Mock
+    private PermissionsManager permissionsManager;
 
     @BeforeEach
     public void setUp() {
-        registrar = new PaperBrigadierCommandRegistrar((commandSender, parts) -> true);
+        CommandMapper mapper = new CommandMapper(new CommandInitializer(), permissionsManager);
+        PaperBrigadierCommandRegistrar registrar =
+            new PaperBrigadierCommandRegistrar((commandSender, parts) -> true, mapper::getTabCompletions);
         dispatcher = new CommandDispatcher<>();
         lenient().when(sourceStack.getSender()).thenReturn(sender);
-        lenient().when(sender.getServer()).thenReturn(server);
-
-        CommandDescription forcelogin = command(List.of("forcelogin", "login"), "Enforce login player",
-            List.of(new CommandArgumentDescription("player", "Online player name", true)), List.of());
-        CommandDescription authme = command(List.of("authme"), "AuthMe root", List.of(), List.of(forcelogin));
-        CommandDescription login = command(List.of("login", "l", "log"), "Login",
-            List.of(new CommandArgumentDescription("password", "Password", false)), List.of());
-        for (PaperBrigadierCommandRegistration registration : registrar.buildRegistrations(List.of(authme, login))) {
+        for (PaperBrigadierCommandRegistration registration
+            : registrar.buildRegistrations(new CommandInitializer().getCommands())) {
             dispatcher.getRoot().addChild(registration.getNode());
         }
     }
 
     @Test
-    public void shouldSuggestAuthenticatedAndUnauthenticatedPlayersForForceLogin() {
-        doReturn(List.of(player("Alice"), player("Bob"))).when(server).getOnlinePlayers();
+    public void shouldCompleteChildLabelsFromSharedSource() {
+        given(permissionsManager.hasPermission(any(CommandSender.class), any())).willReturn(true);
 
-        assertThat(suggestionsFor("authme login "), containsInAnyOrder("Alice", "Bob"));
+        assertThat(suggestionsFor("authme re"), hasItem("register"));
     }
 
     @Test
-    public void shouldFallBackToBukkitOnlinePlayersForSuggestions() {
-        doReturn(null).when(server).getOnlinePlayers();
-        Collection<Player> players = List.of(player("Carol"), player("Dave"));
-        try (var bukkit = mockStatic(Bukkit.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            bukkit.when(Bukkit::getOnlinePlayers).thenReturn(players);
+    public void shouldNotLeakPrivilegedLabelsToUnpermittedSender() {
+        given(permissionsManager.hasPermission(any(CommandSender.class), any())).willReturn(false);
 
-            assertThat(suggestionsFor("authme forcelogin "), containsInAnyOrder("Carol", "Dave"));
-        }
+        assertThat(suggestionsFor("authme re"), not(hasItem("register")));
     }
 
     @Test
-    public void shouldNotOfferPlayerNamesForThePasswordArgument() {
-        doReturn(List.of(player("Alice"), player("Bob"))).when(server).getOnlinePlayers();
+    public void shouldCompleteChildLabelsWithoutArguments() {
+        given(permissionsManager.hasPermission(any(CommandSender.class), any())).willReturn(true);
 
-        assertThat(suggestionsFor("login "), hasSize(0));
+        assertThat(suggestionsFor("authme "), hasItem("unreg"));
+        assertThat(suggestionsFor("authme "), hasItem("unregister"));
+    }
+
+    @Test
+    public void shouldNotSuggestForUnknownBase() {
+        assertThat(suggestionsFor("bogus "), empty());
     }
 
     private List<String> suggestionsFor(String input) {
@@ -94,11 +85,4 @@ public class PaperBrigadierSuggestionTest {
             .map(Suggestion::getText)
             .toList();
     }
-
-    private static Player player(String name) {
-        Player player = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        given(player.getName()).willReturn(name);
-        return player;
-    }
-
 }

@@ -237,7 +237,8 @@ public abstract class AbstractPaperPlatformAdapter extends AbstractSpigotPlatfor
 
     @Override
     public void registerCommands(AuthMe plugin, CommandHandler commandHandler, Collection<CommandDescription> commands) {
-        new PaperBrigadierCommandRegistrar(commandHandler::processCommand).registerCommands(plugin, commands);
+        new PaperBrigadierCommandRegistrar(commandHandler::processCommand, commandHandler::getTabCompletions)
+            .registerCommands(plugin, commands);
     }
 
     @Override

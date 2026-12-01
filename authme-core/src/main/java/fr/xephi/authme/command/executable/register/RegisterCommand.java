@@ -79,10 +79,11 @@ public class RegisterCommand extends PlayerCommand {
         }
 
         RegistrationType registrationType = commonService.getProperty(RegistrationSettings.REGISTRATION_TYPE);
+        RegisterSecondaryArgument secondArgType = commonService.getProperty(REGISTER_SECOND_ARGUMENT);
         if (registrationType == RegistrationType.PASSWORD) {
-            handlePasswordRegistration(player, arguments);
+            handlePasswordRegistration(player, arguments, secondArgType);
         } else if (registrationType == RegistrationType.EMAIL) {
-            handleEmailRegistration(player, arguments);
+            handleEmailRegistration(player, arguments, secondArgType);
         } else {
             throw new IllegalStateException("Unknown registration type '" + registrationType + "'");
         }
@@ -108,8 +109,8 @@ public class RegisterCommand extends PlayerCommand {
         return true;
     }
 
-    private void handlePasswordRegistration(Player player, List<String> arguments) {
-        RegisterSecondaryArgument secondArgType = commonService.getProperty(REGISTER_SECOND_ARGUMENT);
+    private void handlePasswordRegistration(Player player, List<String> arguments,
+                                            RegisterSecondaryArgument secondArgType) {
         if (isSecondArgValid(player, arguments, false, secondArgType)) {
             String email = arguments.size() >= 2
                 && (secondArgType == EMAIL_MANDATORY || secondArgType == EMAIL_OPTIONAL)
@@ -125,7 +126,7 @@ public class RegisterCommand extends PlayerCommand {
     private boolean isSecondArgValid(Player player, List<String> arguments, boolean emailRegistration,
                                      RegisterSecondaryArgument secondArgType) {
         // No second argument needed if the type is disabled or optional and absent
-        if (secondArgType == NONE || secondArgType == EMAIL_OPTIONAL && arguments.size() < 2) {
+        if (secondArgType == NONE || (secondArgType == EMAIL_OPTIONAL && arguments.size() < 2)) {
             return true;
         }
         if (arguments.size() < 2) {
@@ -149,7 +150,8 @@ public class RegisterCommand extends PlayerCommand {
         throw new IllegalStateException("Unknown secondary argument type '" + secondArgType + "'");
     }
 
-    private void handleEmailRegistration(Player player, List<String> arguments) {
+    private void handleEmailRegistration(Player player, List<String> arguments,
+                                         RegisterSecondaryArgument secondArgType) {
         if (!emailService.hasAllInformation()) {
             commonService.send(player, MessageKey.INCOMPLETE_EMAIL_SETTINGS);
             logger.warning("Cannot register player '" + player.getName() + "': no email or password is set "
@@ -160,8 +162,7 @@ public class RegisterCommand extends PlayerCommand {
         final String email = arguments.get(0);
         if (!validationService.validateEmail(email)) {
             commonService.send(player, MessageKey.INVALID_EMAIL);
-        } else if (isSecondArgValid(player, arguments, true,
-            commonService.getProperty(REGISTER_SECOND_ARGUMENT))) {
+        } else if (isSecondArgValid(player, arguments, true, secondArgType)) {
             management.performRegister(RegistrationMethod.EMAIL_REGISTRATION,
                 EmailRegisterParams.of(player, email));
             if (commonService.getProperty(RegistrationSettings.UNREGISTER_ON_EMAIL_VERIFICATION_FAILURE)) {

@@ -39,6 +39,7 @@ import fr.xephi.authme.util.ExceptionUtils;
 import org.bukkit.Server;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.PluginManager;
@@ -297,6 +298,7 @@ public class AuthMe extends JavaPlugin {
 
         CommandInitializer commandInitializer = injector.getSingleton(CommandInitializer.class);
         platformAdapter.registerCommands(this, commandHandler, commandInitializer.getCommands());
+        registerTabCompleters();
 
         // Convert deprecated PLAINTEXT hash entries
         MigrationService.changePlainTextToSha256(settings, database, new Sha256());
@@ -311,6 +313,20 @@ public class AuthMe extends JavaPlugin {
 
         // Start Email recall task if needed
         recallEmailTaskHandle = injector.newInstance(OnStartupTasks.class).scheduleRecallEmailTask();
+    }
+
+    /**
+     * Wires tab completion for the commands declared in plugin.yml. Platforms with a native command tree
+     * (Paper Brigadier) use the same {@link CommandHandler} suggestion source, so no logic is duplicated.
+     */
+    private void registerTabCompleters() {
+        for (String name : getDescription().getCommands().keySet()) {
+            PluginCommand command = getCommand(name);
+            if (command != null) {
+                command.setTabCompleter((sender, cmd, alias, args) ->
+                    commandHandler.getTabCompletions(sender, cmd.getName(), args));
+            }
+        }
     }
 
     /**

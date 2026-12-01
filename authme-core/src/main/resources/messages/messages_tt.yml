@@ -57,6 +57,11 @@ unregister:
 misc:
   accounts_owned_self: 'Сездә %count аккаунт бар:'
   accounts_owned_other: '%name уенчыда %count аккаунт бар:'
+  accounts_more: '... and %count more'
+  converter_list: 'Available converters: %converters'
+  converter_finished: 'Converter %converter has finished.'
+  help_file_updated: 'Successfully updated the help file ''%file''.'
+  help_file_update_error: 'Could not update help file: %error'
   account_not_activated: '&cСезнең аккаунт активлаштырылмады әле, электрон почтасын тикшерегезче!'
   password_changed: '&2Серсүз үзгәртелде!'
   logout: '&2Чыкты!'
