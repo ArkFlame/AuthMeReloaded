@@ -1,6 +1,7 @@
 package fr.xephi.authme.listener;
 
 import fr.xephi.authme.data.auth.PlayerAuth;
+import fr.xephi.authme.data.limbo.EnderPearlRestoreData;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.permission.PlayerStatePermission;
 import fr.xephi.authme.settings.properties.HooksSettings;
@@ -10,9 +11,12 @@ import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.EnderPearl;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -47,6 +51,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
@@ -720,9 +725,16 @@ class PlayerListenerTest extends PlayerListenerMocks {
     @Test
     void shouldRunQuitProcessEvenIfSavingQuitStateFails() {
         Player player = mockInline(Player.class);
+        EnderPearl pearl = mockInline(EnderPearl.class);
+        ProjectileLaunchEvent launch = mock(ProjectileLaunchEvent.class);
         mockLeaveMessagesDisabled();
         given(listenerService.shouldCancelEvent(player)).willReturn(false);
-        given(player.getWorld()).willThrow(new UnsupportedOperationException("cross-region access"));
+        given(player.getUniqueId()).willReturn(TEST_PLAYER_UUID);
+        given(launch.getEntity()).willReturn(pearl);
+        given(pearl.getShooter()).willReturn(player);
+        given(bukkitService.isOwnedByCurrentThread(pearl))
+            .willThrow(new UnsupportedOperationException("cross-region access"));
+        listener.onEnderPearlLaunch(launch);
         PlayerQuitEvent event = new PlayerQuitEvent(player, "quit");
 
         assertThrows(UnsupportedOperationException.class, () -> listener.onPlayerQuit(event));
@@ -735,14 +747,16 @@ class PlayerListenerTest extends PlayerListenerMocks {
     @SuppressWarnings("unchecked")
     void shouldSaveOnlyEnderPearlsOwnedByCurrentRegion(boolean ownedByCurrentThread) {
         Player player = mockInline(Player.class);
-        World world = mockInline(World.class);
         EnderPearl pearl = mockInline(EnderPearl.class);
+        ProjectileLaunchEvent launch = mock(ProjectileLaunchEvent.class);
 
         mockLeaveMessagesDisabled();
         given(listenerService.shouldCancelEvent(player)).willReturn(false);
-        given(player.getWorld()).willReturn(world);
-        given(world.getEntitiesByClass(EnderPearl.class)).willReturn(Collections.singletonList(pearl));
+        given(player.getUniqueId()).willReturn(TEST_PLAYER_UUID);
+        given(launch.getEntity()).willReturn(pearl);
+        given(pearl.getShooter()).willReturn(player);
         given(bukkitService.isOwnedByCurrentThread(pearl)).willReturn(ownedByCurrentThread);
+        listener.onEnderPearlLaunch(launch);
 
         PlayerQuitEvent event = new PlayerQuitEvent(player, "quit");
 
@@ -750,46 +764,138 @@ class PlayerListenerTest extends PlayerListenerMocks {
             World pearlWorld = mockInline(World.class);
             Location pearlLocation = new Location(pearlWorld, 10.0, 65.0, -1.0);
             org.bukkit.util.Vector pearlVelocity = new org.bukkit.util.Vector(0.1, 0.2, 0.3);
-            given(pearl.getShooter()).willReturn(player);
             given(pearl.getUniqueId()).willReturn(UUID.nameUUIDFromBytes("quit-pearl".getBytes()));
             given(pearl.getLocation()).willReturn(pearlLocation);
             given(pearl.getVelocity()).willReturn(pearlVelocity);
 
-            org.mockito.ArgumentCaptor<Collection<fr.xephi.authme.data.limbo.EnderPearlRestoreData>> captor =
-                org.mockito.ArgumentCaptor.forClass(Collection.class);
+            ArgumentCaptor<Collection<EnderPearlRestoreData>> captor = ArgumentCaptor.forClass(Collection.class);
             listener.onPlayerQuit(event);
 
             verify(limboService).saveEnderPearlsForPlayer(eq(player), captor.capture());
-            Collection<fr.xephi.authme.data.limbo.EnderPearlRestoreData> pearls = captor.getValue();
+            Collection<EnderPearlRestoreData> pearls = captor.getValue();
             assertThat(pearls, hasSize(1));
-            fr.xephi.authme.data.limbo.EnderPearlRestoreData savedPearl = pearls.iterator().next();
+            EnderPearlRestoreData savedPearl = pearls.iterator().next();
             assertThat(savedPearl.getLocation(), equalTo(pearlLocation));
             assertThat(savedPearl.getVelocity(), equalTo(pearlVelocity));
         } else {
             listener.onPlayerQuit(event);
 
-            verify(pearl, never()).getShooter();
+            verify(pearl, never()).getLocation();
             verify(limboService, never()).saveEnderPearlsForPlayer(eq(player), any(Collection.class));
         }
         verify(management).performQuit(player);
     }
 
     @Test
-    void shouldUseOnlyThePlayersWorldForQuitEntities() {
+    void shouldNotScanWorldForPearlsOnQuit() {
         Player player = mockInline(Player.class);
-        World world = mockInline(World.class);
 
         mockLeaveMessagesDisabled();
         given(listenerService.shouldCancelEvent(player)).willReturn(false);
-        given(player.getWorld()).willReturn(world);
-        given(world.getEntitiesByClass(EnderPearl.class)).willReturn(Collections.emptyList());
 
         listener.onPlayerQuit(new PlayerQuitEvent(player, "quit"));
 
-        verify(player, never()).getServer();
-        verify(world, only()).getEntitiesByClass(EnderPearl.class);
+        verify(player, never()).getWorld();
         verify(limboService, never()).saveEnderPearlsForPlayer(eq(player), any(Collection.class));
         verify(management).performQuit(player);
+    }
+
+    @Test
+    void shouldSaveOnlyTheQuittingPlayersTrackedPearls() {
+        Player player = mockInline(Player.class);
+        Player other = mockInline(Player.class);
+        EnderPearl pearl = mockInline(EnderPearl.class);
+        EnderPearl otherPearl = mockInline(EnderPearl.class);
+        ProjectileLaunchEvent launch = mock(ProjectileLaunchEvent.class);
+        ProjectileLaunchEvent otherLaunch = mock(ProjectileLaunchEvent.class);
+
+        mockLeaveMessagesDisabled();
+        given(listenerService.shouldCancelEvent(player)).willReturn(false);
+        given(player.getUniqueId()).willReturn(TEST_PLAYER_UUID);
+        given(other.getUniqueId()).willReturn(UUID.randomUUID());
+        given(launch.getEntity()).willReturn(pearl);
+        given(otherLaunch.getEntity()).willReturn(otherPearl);
+        given(pearl.getShooter()).willReturn(player);
+        given(otherPearl.getShooter()).willReturn(other);
+        given(bukkitService.isOwnedByCurrentThread(any(Entity.class))).willReturn(true);
+        UUID pearlId = UUID.nameUUIDFromBytes("my-pearl".getBytes());
+        given(pearl.getUniqueId()).willReturn(pearlId);
+
+        listener.onEnderPearlLaunch(launch);
+        listener.onEnderPearlLaunch(otherLaunch);
+        listener.onPlayerQuit(new PlayerQuitEvent(player, "quit"));
+
+        ArgumentCaptor<Collection<EnderPearlRestoreData>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(limboService).saveEnderPearlsForPlayer(eq(player), captor.capture());
+        Collection<EnderPearlRestoreData> saved = captor.getValue();
+        assertThat(saved, hasSize(1));
+        assertThat(saved.iterator().next().getUuid(), equalTo(pearlId));
+        verify(otherPearl, never()).getLocation();
+        verify(management).performQuit(player);
+    }
+
+    @Test
+    void shouldRemoveTrackedPearlOnHitAndOnQuit() {
+        Player player = mockInline(Player.class);
+        EnderPearl pearl = mockInline(EnderPearl.class);
+        ProjectileLaunchEvent launch = mock(ProjectileLaunchEvent.class);
+        ProjectileHitEvent hit = mock(ProjectileHitEvent.class);
+
+        mockLeaveMessagesDisabled();
+        given(listenerService.shouldCancelEvent(player)).willReturn(false);
+        given(player.getUniqueId()).willReturn(TEST_PLAYER_UUID);
+        given(launch.getEntity()).willReturn(pearl);
+        given(hit.getEntity()).willReturn(pearl);
+        given(pearl.getShooter()).willReturn(player);
+
+        listener.onEnderPearlLaunch(launch);
+        listener.onEnderPearlHit(hit);
+        listener.onPlayerQuit(new PlayerQuitEvent(player, "quit"));
+
+        assertThat(listener.getTrackedShooterCount(), equalTo(0));
+        verify(limboService, never()).saveEnderPearlsForPlayer(eq(player), any(Collection.class));
+        verify(management).performQuit(player);
+    }
+
+    @Test
+    void shouldBoundTrackedPearls() throws ReflectiveOperationException {
+        Field shooterLimitField = PlayerListener.class.getDeclaredField("MAX_TRACKED_SHOOTERS");
+        shooterLimitField.setAccessible(true);
+        int shooterLimit = (int) shooterLimitField.get(null);
+        Field pearlLimitField = PlayerListener.class.getDeclaredField("MAX_PEARLS_PER_SHOOTER");
+        pearlLimitField.setAccessible(true);
+        int pearlLimit = (int) pearlLimitField.get(null);
+
+        for (int i = 0; i < shooterLimit + 10; i++) {
+            Player shooter = mockInline(Player.class);
+            given(shooter.getUniqueId()).willReturn(UUID.randomUUID());
+            EnderPearl pearl = mockInline(EnderPearl.class);
+            given(pearl.getShooter()).willReturn(shooter);
+            ProjectileLaunchEvent event = mock(ProjectileLaunchEvent.class);
+            given(event.getEntity()).willReturn(pearl);
+            listener.onEnderPearlLaunch(event);
+        }
+        assertThat(listener.getTrackedShooterCount(), equalTo(shooterLimit));
+
+        Player player = mockInline(Player.class);
+        mockLeaveMessagesDisabled();
+        given(listenerService.shouldCancelEvent(player)).willReturn(false);
+        given(player.getUniqueId()).willReturn(TEST_PLAYER_UUID);
+        given(bukkitService.isOwnedByCurrentThread(any(Entity.class))).willReturn(true);
+        for (int i = 0; i < pearlLimit + 5; i++) {
+            EnderPearl pearl = mockInline(EnderPearl.class);
+            given(pearl.getShooter()).willReturn(player);
+            // The eldest pearls are evicted by the bound and never read on quit.
+            org.mockito.Mockito.lenient().when(pearl.getUniqueId()).thenReturn(UUID.randomUUID());
+            ProjectileLaunchEvent event = mock(ProjectileLaunchEvent.class);
+            given(event.getEntity()).willReturn(pearl);
+            listener.onEnderPearlLaunch(event);
+        }
+        listener.onPlayerQuit(new PlayerQuitEvent(player, "quit"));
+
+        ArgumentCaptor<Collection<EnderPearlRestoreData>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(limboService).saveEnderPearlsForPlayer(eq(player), captor.capture());
+        assertThat(captor.getValue(), hasSize(pearlLimit));
     }
 
     @Test
