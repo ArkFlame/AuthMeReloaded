@@ -1,13 +1,15 @@
 # Workstream registry
 
-Snapshot: final code state `115639860` (WS-169 merge, 2026-12-01 11:42 -0300). Every hash below
+Snapshot: final code state `115639860` (WS-169 merge, 2026-12-01 11:42 -0300); current docs-only
+HEAD `f8209173e`, verified by `integration-final7.log` (2,639 tests, 0 failures/errors, 58 skipped).
+Every hash below
 was checked with `git cat-file -t <hash>`; merged rows use the merge/first-landing commit on `master`
 (fast-forwards use the tip itself), and the outcome names the branch tip where it differs. `n/a`
 means no own commit. WS-158 and WS-170 are docs-only, so the code evidence is unchanged.
 
 Statuses: `verified` = merged and covered by the earlier authoritative reactor
 (`integration-final3.log`, FINAL3_EXIT=0); `merged` = landed and covered by an authoritative reactor
-(`integration-final4.log` for rows through WS-157, `integration-final6.log` at `115639860` for
+(`integration-final4.log` for rows through WS-157, `integration-final7.log` at `f8209173e` for
 WS-159..169), including docs-only rows; `audit` = read-only report merged with the same coverage;
 `reported` = commit/report on a branch, never merged; `planned` = never opened; `n/a` = opened but
 produced no own commit.

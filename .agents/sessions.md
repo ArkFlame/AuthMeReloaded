@@ -7,9 +7,9 @@ worker finishes. The pool is now closed at 0 active and no unmerged `ws/*` branc
 Verified-hash rule: before merge, the orchestrator confirmed the reported hash
 with `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on
 the worker branch, and merged in dependency order. `verified` means the workstream is included in the
-authoritative final reactor (`integration-final6.log`, `FINAL6_EXIT=0`, exit 0); a worker's scoped
-test result alone is evidence for its scope only. Final code state: `115639860`, covered by
-`integration-final6.log` (`FINAL6_EXIT=0`); later commits are test-only or docs-only and inherit that
+authoritative final reactor (`integration-final7.log`, BUILD SUCCESS, exit 0); a worker's scoped
+test result alone is evidence for its scope only. Final code state: `115639860`, current docs-only
+HEAD `f8209173e`, covered by `integration-final7.log`; later commits are test-only or docs-only and inherit that
 evidence. Never run two Maven commands against the same `authme-core/target`.
 
 Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and
@@ -83,7 +83,7 @@ through `59e0ba4ee`.
 ## Final wave map (all merged and verified unless noted)
 
 Session IDs for these waves were not persisted. Hashes are the merge commits on `master`, verified
-with `git cat-file -t`; all are also covered by the final `integration-final6.log`.
+with `git cat-file -t`; all are also covered by the current `integration-final7.log`.
 
 | ID | Branch | Hash | ID | Branch | Hash |
 |---|---|---|---|---|---|
@@ -138,8 +138,8 @@ state `115639860`. Hashes are merge commits on `master` for merged rows.
 ## Wave 5: optimization and hardening (WS-120..138)
 
 Session IDs were not recorded. `Merge` is the first landing commit on `master` (a tip hash where the
-branch was fast-forwarded); every row is completed/merged. All are covered by the final reactor
-`integration-final6.log` at `115639860`.
+branch was fast-forwarded); every row is completed/merged. All are covered by the current reactor
+`integration-final7.log` at docs-only HEAD `f8209173e` (code snapshot `115639860`).
 
 | ID | Branch | Tip | Merge | Status |
 |---|---|---|---|---|
@@ -191,7 +191,7 @@ exclusion is BLOCKED because TOTP QR generation needs `URIBuilder`.
 | WS-157 | ws/157-cross-module-dedup | 0fc44d0b4 | fe5c39dfe | completed/merged |
 
 The pool is closed at 0 active. Every local `ws/*` branch through WS-169 is an ancestor of
-`115639860`; no unmerged workstream branch remains. WS-158 is the docs-only finalization on
+`f8209173e` (code snapshot `115639860`); no unmerged workstream branch remains. WS-158 is the docs-only finalization on
 `ws/158-final-docs`.
 
 ## Wave 7: post-remaster fixes, speed and audit (WS-159..169)
@@ -212,4 +212,5 @@ WS-164 was never opened.
 | WS-168 | ws/168-limbo-backpressure | cda574127 | a7cf59dac | completed/merged |
 | WS-169 | ws/169-static-config-polish | dfe9c4c28 | 115639860 | completed/merged |
 
-The pool is closed at 0 active and the final reactor `integration-final6.log` ran at `115639860`.
+The pool is closed at 0 active and the final reactor `integration-final7.log` ran at docs-only HEAD
+`f8209173e` (code snapshot `115639860`).

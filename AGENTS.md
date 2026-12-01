@@ -79,7 +79,7 @@ Key core packages under `authme-core/src/main/java/fr/xephi/authme/`:
 13. **Scoped JUnit 5 only.** No live server tests, no network, no long benchmarks. Never run two Maven
     commands against the same checkout's `target/`, including the main checkout.
 14. **Docs-only is not code verification.** A docs-only commit inherits the reactor evidence from
-    `115639860` (`integration-final6.log`); it must not claim a new test run.
+    `115639860` (`integration-final7.log`); it must not claim a new test run.
 
 ## Quality bar
 
@@ -100,12 +100,14 @@ as PASS. A worker's own test result is evidence for its scope, not for the whole
 ## Final verified state
 
 - Code snapshot `115639860` (WS-169 merge, 2026-12-01 11:42 -0300); earlier code baseline before the
-  remaster is `8c586db9f`. Test-only and docs-only commits after the snapshot inherit this evidence.
-- Authoritative reactor `integration-final6.log` in the repository parent
+  remaster is `8c586db9f`. Current docs-only HEAD is `f8209173e`; test-only and docs-only commits
+  after the snapshot inherit this evidence.
+- Authoritative reactor `integration-final7.log` in the repository parent
   (`/run/media/linsaftw/SDD/GitHub/ArkFlame/`) covers 8 reactor projects (root aggregator + 7
-  modules): 2,639 tests, 0 failures, 0 errors, 58 skipped, all projects SUCCESS, BUILD SUCCESS at
-  `FINAL6_EXIT=0` (01:53). Per module: API 59, Core 2,271 (58 skipped), Bungee 68, Velocity 84,
-  Spigot 157; root, Tools and Spigot-1.8 have no tests.
+  modules): 2,639 tests, 0 failures, 0 errors, 58 skipped, all projects SUCCESS, BUILD SUCCESS in
+  56.372 s. Per module: API 59, Core 2,271 (58 skipped), Bungee 68, Velocity 84, Spigot 157; root,
+  Tools and Spigot-1.8 have no tests. The earlier `integration-final6.log` ran on the same code
+  snapshot and reported identical counts.
 - A docs-only commit does not re-run tests and must say so; it inherits this evidence unchanged.
 - Verification checklist for these claims:
   [.agents/skills/remaster-verification/SKILL.md](.agents/skills/remaster-verification/SKILL.md).

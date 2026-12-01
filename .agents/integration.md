@@ -151,7 +151,18 @@ the full final reactor above. No test was deleted.
 - WS-155 is merged but partial: the geoip2 exclusions shipped, while the googleauth HTTP exclusion is
   BLOCKED because TOTP QR generation calls `URIBuilder`; the changes do not affect this reactor.
 
-## Final reactor: `integration-final6.log` (authoritative)
+## Fresh reactor: `integration-final7.log` (current)
+- HEAD `f8209173e` (docs-only after code snapshot `115639860`).
+- Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+- Result: BUILD SUCCESS, total time 56.372 s; all eight reactor projects SUCCESS; 0 failures and
+  0 errors.
+- Module test counts: API 59, core 2,271 (58 skipped), Bungee 68, Velocity 84, Spigot 157 —
+  2,639 tests total; the root, Tools and Spigot-1.8 modules have no tests.
+- Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/integration-final7.log`.
+- The stale `authme-core/target/surefire-reports/TEST-JUnit Jupiter.xml` from a prior concurrent
+  build was removed; fresh Surefire XML totals now match the log exactly (2,639 / 0 / 0 / 58).
+
+## Prior code-state reactor: `integration-final6.log`
 
 - Code state `115639860` (WS-169 merge, 2026-12-01 11:42 -0300). All WS-159..WS-169 merges landed
   before the run; WS-164 was never opened and later commits (WS-170) are docs-only.
