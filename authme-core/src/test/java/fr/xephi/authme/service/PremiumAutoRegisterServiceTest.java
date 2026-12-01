@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -106,6 +108,37 @@ class PremiumAutoRegisterServiceTest {
         verify(bungeeSender).sendPremiumSet("Bobby");
         verify(asynchronousLogin).forceLogin(player);
         verify(syncProcessManager).processSyncPasswordRegister(player);
+    }
+
+    @Test
+    void shouldWriteAuthThenPremiumUuidExactlyOnce() {
+        UUID premiumUuid = UUID.randomUUID();
+        given(player.getUniqueId()).willReturn(premiumUuid);
+
+        assertTrue(service.tryAutoRegister(player));
+
+        ArgumentCaptor<PlayerAuth> authCaptor = ArgumentCaptor.forClass(PlayerAuth.class);
+        InOrder writes = inOrder(dataSource);
+        writes.verify(dataSource, times(2)).isAuthAvailable("bobby");
+        writes.verify(dataSource).saveAuth(authCaptor.capture());
+        writes.verify(dataSource).updatePremiumUuid(authCaptor.getValue());
+        writes.verifyNoMoreInteractions();
+        PlayerAuth auth = authCaptor.getValue();
+        assertEquals("bobby", auth.getNickname());
+        assertEquals("Bobby", auth.getRealName());
+        assertEquals(premiumUuid, auth.getPremiumUuid());
+    }
+
+    @Test
+    void shouldNotWritePremiumUuidWhenInsertReturnsFalse() {
+        given(player.getUniqueId()).willReturn(UUID.randomUUID());
+        given(dataSource.saveAuth(any(PlayerAuth.class))).willReturn(false);
+
+        assertTrue(service.tryAutoRegister(player));
+
+        verify(dataSource).saveAuth(any(PlayerAuth.class));
+        verify(dataSource, never()).updatePremiumUuid(any(PlayerAuth.class));
+        verify(bungeeSender, never()).sendPremiumSet(anyString());
     }
 
     @Test

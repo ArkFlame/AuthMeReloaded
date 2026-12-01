@@ -152,6 +152,13 @@ public class PremiumAutoRegisterService {
                 return;
             }
 
+            // Two writes are required for a new account: the shared saveAuth INSERT does not
+            // include premium_uuid, so this dedicated UPDATE is the only way to persist the
+            // verified premium identity. Removing it would leave the row non-premium on the next
+            // restart (AsynchronousJoin reads PlayerAuth.isPremium() from the stored UUID).
+            // Collapsing the pair needs a datasource change (add PREMIUM_UUID to saveAuth's
+            // columns), which is outside this service; keep the INSERT first so a failed insert
+            // can never mark a non-existent account as premium.
             if (!dataSource.updatePremiumUuid(auth)) {
                 logger.warning("Failed to mark auto-registered player " + name + " as premium");
             }
