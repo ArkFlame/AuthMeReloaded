@@ -9,9 +9,14 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Collection;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 /**
@@ -20,6 +25,8 @@ import java.util.function.Function;
  * Each proxy module supplies its own logger and name-normalization function.
  */
 public class PremiumNames {
+
+    private static final long FLUSH_SHUTDOWN_TIMEOUT_SECONDS = 5;
 
     /** Minimal logging bridge so each proxy module keeps using its own logger API. */
     public interface LoggerAdapter {
@@ -30,23 +37,44 @@ public class PremiumNames {
 
     private final LoggerAdapter logger;
     private final Function<String, String> nameNormalizer;
-    private final ScheduledExecutorService executor;
+    private final ExecutorService flushExecutor;
     private final Path cacheFile;
     private volatile Set<String> names = ConcurrentHashMap.newKeySet();
     private Set<String> listBuffer = ConcurrentHashMap.newKeySet();
     private int expectedChunk = -1;
-    private final AtomicBoolean flushRequested = new AtomicBoolean();
-    private final AtomicBoolean flushScheduled = new AtomicBoolean();
+    private final Object flushLock = new Object();
+    private boolean dirty;
+    private boolean flushScheduled;
+    private boolean closed;
 
-    public PremiumNames(Path dataDirectory, LoggerAdapter logger, ScheduledExecutorService executor,
+    /**
+     * @param proxyScheduler retained for source compatibility; disk flushes no longer use the
+     *                       proxy's single-thread retry scheduler
+     */
+    public PremiumNames(Path dataDirectory, LoggerAdapter logger, ScheduledExecutorService proxyScheduler,
                         Function<String, String> nameNormalizer) {
+        this(dataDirectory, logger, nameNormalizer, newFlushExecutor());
+    }
+
+    PremiumNames(Path dataDirectory, LoggerAdapter logger, Function<String, String> nameNormalizer,
+                 ExecutorService flushExecutor) {
         this.logger = logger;
         this.nameNormalizer = nameNormalizer;
-        this.executor = executor;
+        this.flushExecutor = flushExecutor;
         this.cacheFile = dataDirectory != null ? dataDirectory.resolve("premium_names.cache") : null;
         if (cacheFile != null) {
             loadCache();
         }
+    }
+
+    private static ExecutorService newFlushExecutor() {
+        ThreadFactory factory = runnable -> {
+            Thread thread = new Thread(runnable, "authme-premium-names-flush");
+            thread.setDaemon(true);
+            return thread;
+        };
+        return new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(1), factory);
     }
 
     public boolean contains(String name) {
@@ -132,30 +160,48 @@ public class PremiumNames {
         } catch (NoSuchFileException ignored) {
             // No cache yet — first startup
         } catch (IOException e) {
-            logger.warning("Failed to load premium names cache: " + e.getMessage());
+            logger.warning("Failed to load premium names cache " + cacheFile + ": " + e.getMessage());
         }
     }
 
     /**
-     * Marks the cache dirty and schedules at most one flush at a time. Membership changes are O(1)
-     * on the concurrent set; the file rewrite is coalesced instead of one task per name.
+     * Marks the cache dirty and schedules at most one flush at a time on the dedicated executor.
+     * Membership changes are O(1) on the concurrent set; the file rewrite is coalesced instead
+     * of one task per name.
      */
     private void saveAsync() {
         if (cacheFile == null) {
             return;
         }
-        flushRequested.set(true);
-        if (flushScheduled.compareAndSet(false, true)) {
-            scheduleFlush();
+        boolean submit;
+        synchronized (flushLock) {
+            dirty = true;
+            submit = !closed && !flushScheduled;
+            if (submit) {
+                flushScheduled = true;
+            }
+        }
+        if (submit) {
+            submitFlush();
         }
     }
 
-    private void scheduleFlush() {
+    private void submitFlush() {
         try {
-            executor.execute(this::flushLoop);
-        } catch (RuntimeException e) {
-            flushScheduled.set(false);
-            logger.warning("Failed to schedule premium names cache save: " + e.getMessage());
+            flushExecutor.execute(this::flushLoop);
+        } catch (RejectedExecutionException e) {
+            // An already queued flush drains the dirty flag; shutdown also writes the final state.
+            logger.warning("Could not schedule premium names cache flush for " + cacheFile + ": " + e.getMessage());
+        }
+    }
+
+    private boolean takeDirty() {
+        synchronized (flushLock) {
+            if (!dirty) {
+                return false;
+            }
+            dirty = false;
+            return true;
         }
     }
 
@@ -164,15 +210,49 @@ public class PremiumNames {
             // A single task drains every change that arrived while it was running. Capture the
             // volatile set reference, not a copy: the concurrent set is safe to iterate while
             // add/remove mutate it, and replace() publishes a fresh set that the next pass sees.
-            while (flushRequested.getAndSet(false)) {
+            while (takeDirty()) {
                 writeSnapshot(names);
             }
         } finally {
-            // A mutation arriving between the last getAndSet and this reset must not be lost.
-            flushScheduled.set(false);
-            if (flushRequested.get() && flushScheduled.compareAndSet(false, true)) {
-                scheduleFlush();
+            boolean submit;
+            synchronized (flushLock) {
+                flushScheduled = false;
+                submit = dirty && !closed;
+                if (submit) {
+                    flushScheduled = true;
+                }
             }
+            // A mutation arriving between the last takeDirty and this reset must not be lost.
+            if (submit) {
+                submitFlush();
+            }
+        }
+    }
+
+    /** Flushes pending changes and closes the dedicated executor. Safe to call more than once. */
+    public void shutdown() {
+        synchronized (flushLock) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+        }
+        flushExecutor.shutdown();
+        try {
+            if (!flushExecutor.awaitTermination(FLUSH_SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                flushExecutor.shutdownNow();
+                logger.warning("Timed out after " + FLUSH_SHUTDOWN_TIMEOUT_SECONDS
+                    + "s waiting for premium names cache flushes to " + cacheFile + "; forcing shutdown");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            flushExecutor.shutdownNow();
+            logger.warning("Interrupted while waiting for premium names cache flushes to " + cacheFile
+                + "; forcing shutdown");
+        }
+        if (cacheFile != null) {
+            // No queued task may be discarded by shutdown: write the latest set on the caller.
+            writeSnapshot(names);
         }
     }
 
@@ -185,7 +265,7 @@ public class PremiumNames {
             }
             Files.move(tmp, cacheFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            logger.warning("Failed to save premium names cache: " + e.getMessage());
+            logger.warning("Failed to save premium names cache " + cacheFile + ": " + e.getMessage());
         }
     }
 }
