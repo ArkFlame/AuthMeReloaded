@@ -5,11 +5,11 @@ Base: `master` at the commit that added this file (all worktrees branch from it)
 
 | ID | Scope (owned paths) | Branch | Worktree | Status |
 |---|---|---|---|---|
-| WS-01 | `authme-api/src/{main,test}` | ws/01-api | ws-01 | running |
+| WS-01 | `authme-api/src/{main,test}` | ws/01-api | ws-01 | merged |
 | WS-02 | `authme-core/.../settings` | ws/02-settings | ws-02 | running |
 | WS-03 | `authme-core/.../datasource` | ws/03-datasource | ws-03 | running |
-| WS-04 | `authme-core/.../data` except `limbo` | ws/04-data | ws-04 | running |
-| WS-05 | `authme-core/.../data/limbo` | ws/05-limbo | ws-05 | running |
+| WS-04 | `authme-core/.../data` except `limbo` | ws/04-data | ws-04 | merged |
+| WS-05 | `authme-core/.../data/limbo` | ws/05-limbo | ws-05 | merged |
 | WS-06 | `authme-core/.../process` (join, login, quit) | ws/06-process-login | ws-06 | running |
 | WS-07 | `authme-core/.../process` (register, email, changepassword, logout, unregister) | ws/07-process-account | ws-07 | running |
 | WS-08 | `authme-core/.../security/crypts` | ws/08-crypts | ws-08 | running |
@@ -24,7 +24,7 @@ Base: `master` at the commit that added this file (all worktrees branch from it)
 | WS-17 | `authme-core/.../platform`, `.../proxy` | ws/17-platform | ws-17 | running |
 | WS-18 | `authme-core/.../util`, `.../task` | ws/18-util | ws-18 | running |
 | WS-19 | `.../initialization`, `AuthMe.java`, `ConsoleLogger.java`, `.../api` (core impl) | ws/19-kernel | ws-19 | running |
-| WS-20 | `authme-core/.../message` | ws/20-message | ws-20 | running |
+| WS-20 | `authme-core/.../message` | ws/20-message | ws-20 | merged |
 | WS-21 | `authme-core/.../permission`, `.../output`, `.../mail` | ws/21-permission | ws-21 | running |
 | WS-22 | `authme-spigot` module | ws/22-spigot | ws-22 | running |
 | WS-23 | `authme-bungee` module | ws/23-bungee | ws-23 | running |

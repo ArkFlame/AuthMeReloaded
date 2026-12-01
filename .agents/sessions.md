@@ -23,6 +23,9 @@
 | WS-22 | ws/22-spigot | ws-22 | ses_dd08ffe94ffezzRQPJ4598nap3 |
 | WS-23 | ws/23-bungee | ws-23 | ses_dd08ffe8effeRpzHJrBLcptft5 |
 
+| WS-11 | ws/11-command-admin | ws-11 | ses_dd088609affe8xjti6A0kVxEYq |
+| WS-24 | ws/24-velocity | ws-24 | ses_dd0886060ffe1j32uT7s7w5NLX |
+
 Pool ceiling: 20 concurrent. A finished worker's slot is refilled from the backlog:
 WS-11 (admin commands), WS-12 (account commands), WS-15 (extra services), WS-24 (velocity),
 WS-25 (tools), WS-26 (build), WS-27 (test hygiene), WS-28 (docs), then second passes.
