@@ -6,6 +6,7 @@ import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
 import org.junit.jupiter.api.Test;
 
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.BDDMockito.given;
@@ -19,8 +20,7 @@ class PostgreSqlMaxLifetimeTest {
     @Test
     void shouldSetMaxLifetimeWithoutIntegerOverflow() {
         TestHelper.setupLogger();
-        Settings settings = mock(Settings.class);
-        TestHelper.returnDefaultsForAllProperties(settings);
+        Settings settings = mockSettings();
         given(settings.getProperty(DatabaseSettings.MYSQL_CONNECTION_MAX_LIFETIME)).willReturn(3_000_000);
 
         PostgreSqlDataSource dataSource =

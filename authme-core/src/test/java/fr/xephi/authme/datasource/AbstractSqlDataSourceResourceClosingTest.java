@@ -1,7 +1,6 @@
 package fr.xephi.authme.datasource;
 
 import com.google.common.collect.ImmutableSet;
-import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.settings.Settings;
 import org.junit.jupiter.api.BeforeAll;
 
@@ -13,7 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import static org.mockito.Mockito.mock;
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 
 /**
  * Resource-closing test for SQL data sources.
@@ -27,8 +26,7 @@ public abstract class AbstractSqlDataSourceResourceClosingTest extends AbstractR
 
     @BeforeAll
     static void initializeSettings() {
-        settings = mock(Settings.class);
-        TestHelper.returnDefaultsForAllProperties(settings);
+        settings = mockSettings();
     }
 
     protected DataSource getObjectUnderTest() {
