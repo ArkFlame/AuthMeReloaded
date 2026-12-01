@@ -4,7 +4,6 @@ import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.output.LogLevel;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.EmailSettings;
-import fr.xephi.authme.settings.properties.PluginSettings;
 import org.apache.commons.mail.EmailException;
 import org.apache.commons.mail.HtmlEmail;
 import org.junit.jupiter.api.BeforeAll;
@@ -20,12 +19,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Properties;
 import java.util.stream.Stream;
 
+import static fr.xephi.authme.mail.MailTestFixtures.assertEmailObject;
+import static fr.xephi.authme.mail.MailTestFixtures.assertSmtpTimeouts;
+import static fr.xephi.authme.mail.MailTestFixtures.stubEmailSettings;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doReturn;
 
 /**
  * Test for {@link SendMailSsl}.
@@ -55,16 +55,11 @@ class SendMailSslTest {
     @ParameterizedTest
     @MethodSource("emailObjectCases")
     void shouldCreateEmailObject(String mailAddress, String expectedFrom, LogLevel logLevel) throws EmailException {
-        stubEmailSettings(465, mailAddress, "Server administration", "Recover password", logLevel);
+        stubEmailSettings(settings, 465, mailAddress, "Server administration", "Recover password", logLevel);
 
         HtmlEmail email = sendMailSsl.initializeMail("recipient@example.com");
 
-        assertThat(email, not(nullValue()));
-        assertThat(email.getToAddresses(), hasSize(1));
-        assertThat(email.getToAddresses().get(0).getAddress(), equalTo("recipient@example.com"));
-        assertThat(email.getFromAddress().getAddress(), equalTo(expectedFrom));
-        assertThat(email.getFromAddress().getPersonal(), equalTo("Server administration"));
-        assertThat(email.getHostName(), equalTo("mail.example.com"));
+        assertEmailObject(email, expectedFrom, "Server administration");
         assertThat(email.getSmtpPort(), equalTo("465"));
     }
 
@@ -75,31 +70,14 @@ class SendMailSslTest {
         );
     }
 
-    private void stubEmailSettings(int smtpPort, String mailAddress, String senderName,
-                                   String subject, LogLevel logLevel) {
-        given(settings.getProperty(EmailSettings.SMTP_PORT)).willReturn(smtpPort);
-        given(settings.getProperty(EmailSettings.SMTP_HOST)).willReturn("mail.example.com");
-        given(settings.getProperty(EmailSettings.MAIL_ACCOUNT)).willReturn("sender@example.org");
-        given(settings.getProperty(EmailSettings.MAIL_ADDRESS)).willReturn(mailAddress);
-        given(settings.getProperty(EmailSettings.MAIL_PASSWORD)).willReturn("pass1234");
-        given(settings.getProperty(EmailSettings.MAIL_SENDER_NAME)).willReturn(senderName);
-        given(settings.getProperty(EmailSettings.RECOVERY_MAIL_SUBJECT)).willReturn(subject);
-        given(settings.getProperty(EmailSettings.SSL_CHECK_SERVER_IDENTITY)).willReturn(true);
-        given(settings.getProperty(PluginSettings.LOG_LEVEL)).willReturn(logLevel);
-    }
-
     @Test
     void shouldCreateEmailObjectWithOAuth2() throws EmailException {
-        stubEmailSettings(587, "", "Admin", "Ricóber chur pasword ése", LogLevel.INFO);
-        given(settings.getProperty(EmailSettings.OAUTH2_TOKEN)).willReturn("oAuth2 token");
+        stubEmailSettings(settings, 587, "", "Admin", "Ricóber chur pasword ése", LogLevel.INFO);
+        doReturn("oAuth2 token").when(settings).getProperty(EmailSettings.OAUTH2_TOKEN);
 
         HtmlEmail email = sendMailSsl.initializeMail("recipient@example.com");
 
-        assertThat(email, not(nullValue()));
-        assertThat(email.getToAddresses(), hasSize(1));
-        assertThat(email.getToAddresses().get(0).getAddress(), equalTo("recipient@example.com"));
-        assertThat(email.getFromAddress().getAddress(), equalTo("sender@example.org"));
-        assertThat(email.getHostName(), equalTo("mail.example.com"));
+        assertEmailObject(email, "sender@example.org", "Admin");
         assertThat(email.getSmtpPort(), equalTo("587"));
 
         Properties mailProperties = email.getMailSession().getProperties();
@@ -108,19 +86,15 @@ class SendMailSslTest {
         assertThat(mailProperties.getProperty("mail.smtp.auth.mechanisms"), equalTo("XOAUTH2"));
         assertThat(mailProperties.getProperty("mail.smtp.auth.plain.disable"), equalTo("true"));
         assertThat(mailProperties.getProperty(OAuth2SaslClientFactory.OAUTH_TOKEN_PROP), equalTo("oAuth2 token"));
-        assertThat(mailProperties.getProperty("mail.smtp.timeout"),
-            equalTo(String.valueOf(SendMailSsl.MAIL_SOCKET_TIMEOUT_MS)));
-        assertThat(mailProperties.getProperty("mail.smtp.connectiontimeout"),
-            equalTo(String.valueOf(SendMailSsl.MAIL_CONNECTION_TIMEOUT_MS)));
+        assertSmtpTimeouts(email);
     }
 
     @Test
     void shouldConfigureSmtpTimeouts() throws EmailException {
-        stubEmailSettings(465, "", "Admin", "Recover password", LogLevel.INFO);
+        stubEmailSettings(settings, 465, "", "Admin", "Recover password", LogLevel.INFO);
 
         HtmlEmail email = sendMailSsl.initializeMail("recipient@example.com");
 
-        assertThat(email.getSocketTimeout(), equalTo(SendMailSsl.MAIL_SOCKET_TIMEOUT_MS));
-        assertThat(email.getSocketConnectionTimeout(), equalTo(SendMailSsl.MAIL_CONNECTION_TIMEOUT_MS));
+        assertSmtpTimeouts(email);
     }
 }
