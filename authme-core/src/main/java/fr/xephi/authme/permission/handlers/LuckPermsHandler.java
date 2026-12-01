@@ -5,6 +5,7 @@ import fr.xephi.authme.data.limbo.UserGroup;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.permission.PermissionNode;
 import fr.xephi.authme.permission.PermissionsSystemType;
+import fr.xephi.authme.util.StringUtils;
 import net.luckperms.api.LuckPerms;
 import net.luckperms.api.LuckPermsProvider;
 import net.luckperms.api.cacheddata.CachedPermissionData;
@@ -150,6 +151,14 @@ public class LuckPermsHandler implements PermissionHandler {
             .sorted((o1, o2) -> sortGroups(primaryGroup, o1, o2))
             .map(g -> new UserGroup(g.getGroup().getName(), g.getContexts().toFlattenedMap()))
             .collect(Collectors.toList());
+    }
+
+    @Override
+    public UserGroup getPrimaryGroup(OfflinePlayer player) {
+        // Read the primary group directly: the interface default would load and sort all groups.
+        User user = getLoadedUser(player, "get primary group", true);
+        String primaryGroup = user == null ? null : user.getPrimaryGroup();
+        return StringUtils.isBlank(primaryGroup) ? null : new UserGroup(primaryGroup);
     }
 
     @Override

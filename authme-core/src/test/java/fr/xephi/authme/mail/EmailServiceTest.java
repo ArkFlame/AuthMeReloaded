@@ -14,6 +14,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -185,5 +187,41 @@ class EmailServiceTest {
 
         assertThat(capturedMessage(sendMailSsl, email),
             equalTo("Hi &lt;script&gt; on A &amp; B &lt;Server&gt;: p&amp;&lt;w&gt;&quot;&#39;"));
+    }
+
+    @Test
+    void shouldHandleNullNameAndNullValues() throws EmailException {
+        HtmlEmail email = stubPasswordMail(settings, sendMailSsl,
+            "Hi <playername /> from <servername />: <generatedpass />", false, null);
+        given(sendMailSsl.sendEmail(anyString(), eq(email))).willReturn(true);
+
+        assertThat(emailService.sendPasswordMail(null, "user@example.com", null), equalTo(true));
+        assertThat(capturedMessage(sendMailSsl, email), equalTo("Hi  from : "));
+    }
+
+    @Test
+    void shouldUseSafeImageFileNameForNullName() throws EmailException {
+        HtmlEmail email = stubPasswordMail(settings, sendMailSsl,
+            "Your password is <generatedpass /> <image />", true, "server");
+        given(sendMailSsl.sendEmail(anyString(), eq(email))).willReturn(true);
+
+        emailService.sendPasswordMail(null, "user@example.com", "new_password");
+
+        ArgumentCaptor<DataSource> source = ArgumentCaptor.forClass(DataSource.class);
+        verify(email).embed(source.capture(), anyString());
+        File image = ((FileDataSource) source.getValue()).getFile();
+        assertThat(image.getName(), equalTo("player_new_pass.jpg"));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "  " })
+    void shouldNotSendMailToBlankAddress(String address) throws EmailException {
+        given(sendMailSsl.hasAllInformation()).willReturn(true);
+
+        assertThat(emailService.sendPasswordMail("Player", address, "new_password"), equalTo(false));
+
+        verify(sendMailSsl, never()).initializeMail(any());
+        verify(sendMailSsl, never()).sendEmail(anyString(), any(HtmlEmail.class));
     }
 }

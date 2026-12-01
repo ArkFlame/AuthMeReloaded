@@ -12,6 +12,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -25,7 +27,10 @@ import static fr.xephi.authme.mail.MailTestFixtures.stubEmailSettings;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * Test for {@link SendMailSsl}.
@@ -96,5 +101,46 @@ class SendMailSslTest {
         HtmlEmail email = sendMailSsl.initializeMail("recipient@example.com");
 
         assertSmtpTimeouts(email);
+    }
+
+    @Test
+    void shouldRestoreContextClassLoaderAfterSendFailure() throws EmailException {
+        HtmlEmail email = mock(HtmlEmail.class);
+        willThrow(new EmailException("mail server refused")).given(email).send();
+        ClassLoader original = Thread.currentThread().getContextClassLoader();
+
+        assertThat(sendMailSsl.sendEmail("body", email), equalTo(false));
+        assertThat(Thread.currentThread().getContextClassLoader(), equalTo(original));
+
+        verify(email).setHtmlMsg("body");
+        verify(email).setTextMsg("body");
+    }
+
+    @Test
+    void shouldRestoreContextClassLoaderAfterSuccessfulSend() throws EmailException {
+        HtmlEmail email = mock(HtmlEmail.class);
+        ClassLoader original = Thread.currentThread().getContextClassLoader();
+
+        assertThat(sendMailSsl.sendEmail("body", email), equalTo(true));
+        assertThat(Thread.currentThread().getContextClassLoader(), equalTo(original));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "  " })
+    void shouldRejectBlankAccount(String account) {
+        given(settings.getProperty(EmailSettings.MAIL_ACCOUNT)).willReturn(account);
+
+        assertThat(sendMailSsl.hasAllInformation(), equalTo(false));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "  " })
+    void shouldRejectBlankPassword(String password) {
+        given(settings.getProperty(EmailSettings.MAIL_ACCOUNT)).willReturn("account@example.org");
+        given(settings.getProperty(EmailSettings.MAIL_PASSWORD)).willReturn(password);
+
+        assertThat(sendMailSsl.hasAllInformation(), equalTo(false));
     }
 }

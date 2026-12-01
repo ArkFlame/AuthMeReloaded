@@ -8,6 +8,7 @@ import fr.xephi.authme.settings.properties.EmailSettings;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.settings.properties.SecuritySettings;
 import fr.xephi.authme.util.FileUtils;
+import fr.xephi.authme.util.StringUtils;
 import org.apache.commons.mail.EmailException;
 import org.apache.commons.mail.HtmlEmail;
 
@@ -61,7 +62,8 @@ public class EmailService {
         if (settings.getProperty(EmailSettings.PASSWORD_AS_IMAGE)) {
             try {
                 // The name only seeds a temporary file name; never let it leave the data folder
-                File generated = new File(dataFolder, name.replaceAll("[^A-Za-z0-9_]", "_") + "_new_pass.jpg");
+                String safeName = StringUtils.isBlank(name) ? "player" : name.replaceAll("[^A-Za-z0-9_]", "_");
+                File generated = new File(dataFolder, safeName + "_new_pass.jpg");
                 ImageIO.write(ImageGenerator.generateImage(newPass), "jpg", generated);
                 file = generated;
                 String tag = email.embed(new FileDataSource(file), file.getName());
@@ -148,6 +150,10 @@ public class EmailService {
      * Creates a mail object, logging the given message and returning null if the settings are invalid.
      */
     private HtmlEmail initializeMail(String mailAddress, String errorMessage) {
+        if (StringUtils.isBlank(mailAddress)) {
+            logger.warning("Cannot send email: the recipient address is empty");
+            return null;
+        }
         try {
             return sendMailSsl.initializeMail(mailAddress);
         } catch (EmailException e) {
@@ -174,7 +180,7 @@ public class EmailService {
     /** Escapes the characters that could introduce an HTML tag or entity. */
     private static String escapeHtml(String value) {
         if (value == null) {
-            return null;
+            return "";
         }
         StringBuilder escaped = new StringBuilder(value.length());
         for (int i = 0; i < value.length(); ++i) {
