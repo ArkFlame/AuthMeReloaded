@@ -52,24 +52,15 @@ public class TempbanManager implements SettingsDependent, HasCleanup {
      */
     public void increaseCount(String address, String name) {
         if (isEnabled) {
-            // Avoid computeIfAbsent's capturing lambda: it would be allocated on every failed login,
-            // even when a counter for the address already exists.
-            TimedCounter<String> countsByName = ipLoginFailureCounts.get(address);
-            if (countsByName == null) {
-                TimedCounter<String> created = new TimedCounter<>(resetThreshold, TimeUnit.MINUTES);
-                TimedCounter<String> existing = ipLoginFailureCounts.putIfAbsent(address, created);
-                countsByName = existing == null ? created : existing;
-            }
             String key = name.toLowerCase(Locale.ROOT);
-            countsByName.increment(key);
-            // performCleanup() runs asynchronously and drops counters that are momentarily empty.
-            // If it removed the mapping between the lookup above and the increment, restore the
-            // updated counter so the failed login is not lost. If a different counter took its
-            // place, record the failure there as well.
-            TimedCounter<String> current = ipLoginFailureCounts.putIfAbsent(address, countsByName);
-            if (current != null && current != countsByName) {
-                current.increment(key);
-            }
+            // compute() is atomic on the ConcurrentHashMap: a concurrent cleanup cannot drop the counter
+            // between the lookup and the increment, and no failure is counted twice.
+            ipLoginFailureCounts.compute(address, (ip, counter) -> {
+                TimedCounter<String> countsByName = counter == null
+                    ? new TimedCounter<>(resetThreshold, TimeUnit.MINUTES) : counter;
+                countsByName.increment(key);
+                return countsByName;
+            });
         }
     }
 
@@ -80,7 +71,9 @@ public class TempbanManager implements SettingsDependent, HasCleanup {
      * @param name The username
      */
     public void resetCount(String address, String name) {
-        TimedCounter<String> counter = isEnabled ? ipLoginFailureCounts.get(address) : null;
+        // Always clear, even if tempban was disabled at login time: otherwise a later re-enable would
+        // immediately ban the player for failures predating a successful login.
+        TimedCounter<String> counter = ipLoginFailureCounts.get(address);
         if (counter != null) {
             counter.remove(name.toLowerCase(Locale.ROOT));
         }

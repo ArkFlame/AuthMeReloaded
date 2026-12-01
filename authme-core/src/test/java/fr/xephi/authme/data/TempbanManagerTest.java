@@ -18,10 +18,16 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -225,6 +231,63 @@ class TempbanManagerTest {
         assertHasNoEntries(manager, ip);
     }
 
+    @Test
+    void shouldNotLoseOrDoubleCountFailuresDuringConcurrentCleanup() throws Exception {
+        // given
+        String address = "10.20.30.40";
+        TempbanManager manager = newManager(1000, 60, "");
+        int threadCount = 4;
+        int incrementsPerThread = 50;
+        // Four increment workers, one cleanup worker and the test thread itself.
+        int workerCount = threadCount + 1;
+        CyclicBarrier ready = new CyclicBarrier(workerCount + 1);
+        ExecutorService executor = Executors.newFixedThreadPool(workerCount);
+        List<Future<?>> workers = new ArrayList<>(workerCount);
+        try {
+            for (int i = 0; i < threadCount; ++i) {
+                workers.add(executor.submit(() -> {
+                    ready.await();
+                    for (int n = 0; n < incrementsPerThread; ++n) {
+                        manager.increaseCount(address, "Bobby");
+                    }
+                    return null;
+                }));
+            }
+            workers.add(executor.submit(() -> {
+                ready.await();
+                for (int n = 0; n < incrementsPerThread; ++n) {
+                    manager.performCleanup();
+                }
+                return null;
+            }));
+            // when
+            ready.await();
+            for (Future<?> worker : workers) {
+                worker.get(10, TimeUnit.SECONDS);
+            }
+            // then
+            assertHasCount(manager, address, "bobby", threadCount * incrementsPerThread);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+    @Test
+    void shouldResetCountEvenIfTempbanIsDisabled() {
+        // given
+        String address = "55.66.77.88";
+        Settings settings = mockSettings(1, 60, "");
+        TempbanManager manager = new TempbanManager(bukkitService, messages, settings);
+        manager.increaseCount(address, "bobby");
+        given(settings.getProperty(SecuritySettings.TEMPBAN_ON_MAX_LOGINS)).willReturn(false);
+        manager.reload(settings);
+        // when
+        manager.resetCount(address, "BOBBY");
+        given(settings.getProperty(SecuritySettings.TEMPBAN_ON_MAX_LOGINS)).willReturn(true);
+        manager.reload(settings);
+        // then
+        assertThat(manager.shouldTempban(address), equalTo(false));
+        assertHasNoEntries(manager, address);
+    }
     @Test
     void shouldPerformCleanup() {
         // given

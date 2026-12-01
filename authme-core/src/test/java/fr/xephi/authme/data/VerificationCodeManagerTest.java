@@ -20,6 +20,8 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Locale;
+
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -193,6 +195,27 @@ class VerificationCodeManagerTest {
         assertThat(codeManager.checkCode(PLAYER, realCode), equalTo(false));
     }
 
+    @Test
+    void shouldDiscardAllTransientStateOnUnverify() {
+        // given
+        given(emailService.hasAllInformation()).willReturn(true);
+        given(dataSource.getEmail(PLAYER)).willReturn(DataSourceValueImpl.of(EMAIL));
+        given(emailService.sendVerificationMail(eq(PLAYER), eq(EMAIL), anyString())).willReturn(true);
+        Player player = mockPlayerWithName(PLAYER);
+        given(permissionsManager.hasPermission(player, PlayerPermission.VERIFICATION_CODE)).willReturn(true);
+        setBukkitServiceToRunTaskAsynchronously(bukkitService);
+        VerificationCodeManager codeManager = createCodeManager();
+        codeManager.codeExistOrGenerateNew(PLAYER);
+        codeManager.verify(PLAYER);
+        assertThat(codeManager.hasCode(PLAYER), equalTo(true));
+        assertThat(codeManager.isVerificationRequired(player), equalTo(false));
+        // when
+        codeManager.unverify(PLAYER.toUpperCase(Locale.ROOT));
+        // then
+        assertThat(codeManager.hasCode(PLAYER), equalTo(false));
+        assertThat(codeManager.isCodeRequired(PLAYER), equalTo(false));
+        assertThat(codeManager.isVerificationRequired(player), equalTo(true));
+    }
     @Test
     void shouldNotThrowForNullCode() {
         // given
