@@ -1,5 +1,6 @@
 package fr.xephi.authme.datasource.mysqlextensions;
 
+import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.datasource.Columns;
 import fr.xephi.authme.security.crypts.HashedPassword;
 import fr.xephi.authme.settings.Settings;
@@ -11,12 +12,15 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.OptionalInt;
 
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -46,6 +50,54 @@ class XfBcryptExtensionQueryTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(con).prepareStatement(sql.capture());
         assertThat(sql.getValue(), containsString("user_authenticate WHERE user_id=?"));
+    }
+
+    @Test
+    void shouldLoadAllAuthenticationsInOneQuery() throws Exception {
+        // given
+        Settings settings = mockSettings();
+        XfBcryptExtension extension = new XfBcryptExtension(settings, new Columns(settings));
+        Connection con = mock(Connection.class);
+        PreparedStatement pst = mock(PreparedStatement.class);
+        ResultSet rs = mock(ResultSet.class);
+        when(con.prepareStatement(anyString())).thenReturn(pst);
+        when(pst.executeQuery()).thenReturn(rs);
+        when(rs.next()).thenReturn(false);
+        Map<Integer, PlayerAuth> authsById = new LinkedHashMap<>();
+        authsById.put(5, PlayerAuth.builder().name("five").build());
+        authsById.put(7, PlayerAuth.builder().name("seven").build());
+        authsById.put(9, PlayerAuth.builder().name("nine").build());
+
+        // when
+        extension.extendAuths(authsById, con);
+
+        // then: one SELECT for all three ids instead of one query per account
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(con, times(1)).prepareStatement(sql.capture());
+        assertThat(sql.getValue(), containsString("user_authenticate WHERE user_id IN (?,?,?)"));
+        verify(pst, times(3)).setInt(anyInt(), anyInt());
+    }
+
+    @Test
+    void shouldSplitVeryLargeBatchesIntoBoundedQueries() throws Exception {
+        // given
+        Settings settings = mockSettings();
+        XfBcryptExtension extension = new XfBcryptExtension(settings, new Columns(settings));
+        Connection con = mock(Connection.class);
+        PreparedStatement pst = mock(PreparedStatement.class);
+        when(con.prepareStatement(anyString())).thenReturn(pst);
+        when(pst.executeQuery()).thenReturn(mock(ResultSet.class));
+        Map<Integer, PlayerAuth> authsById = new LinkedHashMap<>();
+        for (int i = 0; i < 501; i++) {
+            authsById.put(i, PlayerAuth.builder().name("player" + i).build());
+        }
+
+        // when
+        extension.extendAuths(authsById, con);
+
+        // then
+        verify(con, times(2)).prepareStatement(anyString());
+        verify(pst, times(501)).setInt(anyInt(), anyInt());
     }
 
     @Test

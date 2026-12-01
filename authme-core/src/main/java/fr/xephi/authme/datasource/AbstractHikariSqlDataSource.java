@@ -17,10 +17,14 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import static fr.xephi.authme.datasource.SqlDataSourceUtils.logSqlException;
 
@@ -59,7 +63,7 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
         this.sqlExtension = extensionsFactory.buildExtension(col);
         this.poolSize = settings.getProperty(DatabaseSettings.MYSQL_POOL_SIZE);
         this.maxLifetime = settings.getProperty(DatabaseSettings.MYSQL_CONNECTION_MAX_LIFETIME);
-        initSqlStrings(col.NAME + "=?", "GREATEST");
+        initSqlStrings(col.NAME + "=?");
     }
 
     protected String getHost() {
@@ -91,8 +95,8 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
     }
 
     @Override
-    protected void initSqlStrings(String authNameCondition, String purgeFunction) {
-        super.initSqlStrings(authNameCondition, purgeFunction);
+    protected void initSqlStrings(String authNameCondition) {
+        super.initSqlStrings(authNameCondition);
         updateOtherUsernamesSql = columnOthers.isEmpty() ? null
             : "UPDATE " + tableName + " SET " + String.join("=?, ", columnOthers) + "=? WHERE "
             + col.NAME + "=?;";
@@ -242,19 +246,23 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
     @Override
     public List<PlayerAuth> getAllAuths() {
         List<PlayerAuth> auths = new ArrayList<>();
-        try (Connection con = getConnection(); PreparedStatement pst = con.prepareStatement(findAllSql)) {
-            try (ResultSet rs = pst.executeQuery()) {
-                while (rs.next()) {
-                    PlayerAuth auth = SqlDataSourceUtils.buildAuthFromResultSet(rs, col, true);
-                    try {
-                        sqlExtension.extendAuth(auth, rs.getInt(col.ID), con);
-                    } catch (SQLException e) {
-                        LOGGER.logException("Could not load forum extension data for '"
-                            + auth.getNickname() + "', skipping the account to avoid using stale credentials:", e);
-                        continue;
-                    }
-                    auths.add(auth);
-                }
+        Map<Integer, PlayerAuth> authsById = new LinkedHashMap<>();
+        try (Connection con = getConnection(); PreparedStatement pst = con.prepareStatement(findAllSql);
+             ResultSet rs = pst.executeQuery()) {
+            while (rs.next()) {
+                PlayerAuth auth = SqlDataSourceUtils.buildAuthFromResultSet(rs, col, true);
+                auths.add(auth);
+                authsById.put(rs.getInt(col.ID), auth);
+            }
+            // One batched lookup for the forum table instead of one query per account.
+            try {
+                sqlExtension.extendAuths(authsById, con);
+            } catch (SQLException e) {
+                String names = authsById.values().stream().map(PlayerAuth::getNickname)
+                    .collect(Collectors.joining(", "));
+                LOGGER.logException("Could not load forum extension data for '" + names
+                    + "', skipping all accounts to avoid using stale credentials:", e);
+                return Collections.emptyList();
             }
         } catch (SQLException ex) {
             logSqlException(ex);

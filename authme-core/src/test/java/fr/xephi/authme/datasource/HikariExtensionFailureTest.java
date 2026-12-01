@@ -23,6 +23,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
@@ -80,6 +81,8 @@ class HikariExtensionFailureTest {
             MySqlExtension extension = mock(MySqlExtension.class);
             doThrow(new SQLException("extension table unavailable"))
                 .when(extension).extendAuth(any(PlayerAuth.class), anyInt(), any(Connection.class));
+            doThrow(new SQLException("extension table unavailable"))
+                .when(extension).extendAuths(anyMap(), any(Connection.class));
 
             dataSource = new AbstractHikariSqlDataSource() {
                 @Override
@@ -111,7 +114,7 @@ class HikariExtensionFailureTest {
             dataSource.col = new Columns(settings);
             dataSource.columnOthers = Collections.emptyList();
             dataSource.sqlExtension = extension;
-            dataSource.initSqlStrings("name=?", "GREATEST");
+            dataSource.initSqlStrings("name=?");
         }
     }
 }
