@@ -1,7 +1,10 @@
 # Worker sessions
 
-Pool ceiling: 20 concurrent. A finished worker's slot is refilled from the backlog.
-Every result is verified with `git cat-file -t <hash>` and `git status --short` before merge.
+Pool ceiling: 20 concurrent CODER workers; a finished worker's slot is refilled from the backlog.
+Verified-hash rule: before merge, the orchestrator confirms the reported hash with
+`git cat-file -t <hash>` (or `git rev-parse <hash>`), checks `git status --short` is clean on the
+worker branch, merges, then requires a green full reactor (`integration-full1.log`) for `verified`.
+A worker's scoped test result is evidence for its scope only. Snapshot: `master` `4d54d8a08`.
 
 ## Wave 1 and 2
 
@@ -64,8 +67,46 @@ Every result is verified with `git cat-file -t <hash>` and `git status --short` 
 | WS-52 | ws/52-changepw-cache | ws-52 | ses_dd059debcffeMEf8EO0fBDBi4u |
 | WS-53 | ws/53-api-compat | ws-53 | ses_dd059deb9ffecNbVHIYtPvnQ2c |
 
+## Wave 4: final behavior and test passes (all merged)
+
+| ID | Branch | Worktree | Session |
+|---|---|---|---|
+| WS-54 | ws/54-command-dispatch | ws-54 | not recorded |
+| WS-55 | ws/55-crypts-charset | ws-55 | not recorded |
+| WS-56 | ws/56-service-caches | ws-56 | not recorded |
+| WS-57 | ws/57-message-output | ws-57 | not recorded |
+| WS-58 | ws/58-listeners-deep | ws-58 | not recorded |
+| WS-59 | ws/59-docs-remaster | ws-59 | not recorded |
+| WS-60 | ws/60-test-flake | ws-60 | not recorded |
+| WS-61 | ws/61-permission-mail | ws-61 | not recorded |
+
+## Remaining active wave (WS-62..WS-78)
+
+Planned slots use no session yet. Active and reported rows are the only ones with commits.
+
+| ID | Branch | Worktree | Session | State |
+|---|---|---|---|---|
+| WS-62 | ws/62-data-auth-cache | ws-62 | not recorded | merged (`5f9fc0b3a`) |
+| WS-63 | ws/63-task-scheduler | ws-63 | not recorded | running (`b360cccb3`) |
+| WS-64 | ws/64-spigot-platform | ws-64 | not recorded | merged (`d141aa5b5`) |
+| WS-66 | ws/66-authme-reload | ws-66 | not recorded | merged (`45ac44e4f`) |
+| WS-67 | ws/67-proxy-deep | ws-67 | — | planned |
+| WS-68 | ws/68-tools-hardening | ws-68 | — | planned |
+| WS-69 | ws/69-db-schema | ws-69 | — | planned |
+| WS-70 | ws/70-command-hotpath | ws-70 | — | planned |
+| WS-71 | ws/71-test-dedup-2 | ws-71 | — | planned |
+| WS-72 | ws/72-startup-tests | ws-72 | — | planned |
+| WS-73 | ws/73-api-deep | ws-73 | not recorded | merged (`4d54d8a08`) |
+| WS-74 | ws/74-command-tests | ws-74 | — | planned |
+| WS-75 | ws/75-verification-semantics | ws-75 | not recorded | merged (`f58dbb765`) |
+| WS-76 | ws/76-proxy-hmac | ws-76 | not recorded | merged (`2aa21c750`) |
+| WS-77 | ws/77-spigot18 | ws-77 | not recorded | running (`3967319d8`) |
+| WS-78 | ws/78-docs-final | ws-78 | ses_dd02f6037ffeXR04KKT182cIqn | reported |
+
 ## Notes
 
 - WS-32 and WS-37 were rebased after master advanced; their reported hashes are branch heads verified before merge.
 - WS-43's first report was invalid; the redo produced verified commit `9099b1527`, merged through `59e0ba4ee`.
+- WS-62, 64, 66, 73, 75 and 76 merged after the last full-reactor run, so they are `merged`, not `verified`.
+- WS-79..WS-82 were opened after this snapshot; their sessions are tracked by the orchestrator.
 - Never run two Maven commands against the main `authme-core/target` at the same time.

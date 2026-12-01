@@ -10,9 +10,9 @@ architecture and the lean-change history.
 ```
 .agents/
   README.md              this file
-  registry.md            live workstream table: scope, branch, status, evidence
-  integration.md         merge order, verification log, known cross-cutting decisions
-  sessions.md            worktree/session assignments and pool ceiling
+  registry.md            live workstream table: scope, branch, worktree, status, merge hash
+  integration.md         merge order, batch evidence, verification logs, known decisions
+  sessions.md            worktree/session assignments, pool ceiling, active wave
   prompts/coder.md       the brief template the orchestrator fills for every worker
   prompts/reviewer.md    read-only review brief
   skills/java-lean/SKILL.md      Java cleanup and performance rules
@@ -36,8 +36,9 @@ architecture and the lean-change history.
    with a focused message; it never pushes.
 3. It writes `.agents/reports/<WS-ID>.md` (max 40 lines) and replies with status plus
    `git rev-parse HEAD` and `git status --short`.
-4. The orchestrator verifies the hash, merges in dependency order, then runs module tests and the
-   full `mvn -o test` with JDK 25. Only a green reactor is PASS.
+4. The orchestrator checks the reported hash exists (`git cat-file -t <hash>`) and that
+   `git status --short` is clean, merges in dependency order, then runs module tests and the full
+   `mvn -o test` with JDK 25. Only a green reactor is PASS; see `integration.md` for the logs.
 
 ## Commands
 
