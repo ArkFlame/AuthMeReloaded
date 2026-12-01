@@ -1,22 +1,32 @@
 package fr.xephi.authme.data.auth;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
- * Used to manage player's Authenticated status with a concurrent map and a shared read-only view.
+ * Used to manage player's Authenticated status with a bounded concurrent cache and a shared read-only view.
  */
 public class PlayerCache {
 
-    private final ConcurrentMap<String, PlayerAuth> cache = new ConcurrentHashMap<>();
+    /** Upper bound for authenticated players; a normal server never approaches this. */
+    static final int MAX_CACHED_PLAYERS = 10_000;
+
+    private final Cache<String, PlayerAuth> cache;
     // One wrapper for the lifetime of the cache rather than a new one (or a full copy) per getCache() call.
-    private final Map<String, PlayerAuth> readOnlyCache = Collections.unmodifiableMap(cache);
+    private final Map<String, PlayerAuth> readOnlyCache;
 
     PlayerCache() {
+        this(MAX_CACHED_PLAYERS);
+    }
+
+    /** Package-private to allow deterministic eviction tests with a small bound. */
+    PlayerCache(int maxSize) {
+        cache = CacheBuilder.newBuilder().maximumSize(maxSize).build();
+        readOnlyCache = Collections.unmodifiableMap(cache.asMap());
     }
 
     /**
@@ -35,7 +45,7 @@ public class PlayerCache {
      */
     public void updatePlayerIfPresent(PlayerAuth auth) {
         // replace(K, V) only replaces an existing entry and avoids a capturing lambda.
-        cache.replace(key(auth.getNickname()), auth);
+        cache.asMap().replace(key(auth.getNickname()), auth);
     }
 
     /**
@@ -44,7 +54,7 @@ public class PlayerCache {
      * @param user name of the player to remove
      */
     public void removePlayer(String user) {
-        cache.remove(key(user));
+        cache.invalidate(key(user));
     }
 
     /**
@@ -55,7 +65,7 @@ public class PlayerCache {
      * @return true if player is logged in, false otherwise.
      */
     public boolean isAuthenticated(String user) {
-        return cache.containsKey(key(user));
+        return cache.getIfPresent(key(user)) != null;
     }
 
     /**
@@ -66,7 +76,7 @@ public class PlayerCache {
      * @return the associated auth object, or null if not available
      */
     public PlayerAuth getAuth(String user) {
-        return cache.get(key(user));
+        return cache.getIfPresent(key(user));
     }
 
     private static String key(String name) {
@@ -77,7 +87,7 @@ public class PlayerCache {
      * @return number of logged in players
      */
     public int getLogged() {
-        return cache.size();
+        return (int) cache.size();
     }
 
     /**

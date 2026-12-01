@@ -1,7 +1,8 @@
 package fr.xephi.authme.data;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import fr.xephi.authme.initialization.HasCleanup;
-import fr.xephi.authme.util.expiring.ExpiringMap;
 
 import javax.inject.Inject;
 import java.util.Locale;
@@ -11,11 +12,23 @@ import java.util.concurrent.TimeUnit;
 
 public class ProxySessionManager implements HasCleanup {
 
-    private final ExpiringMap<String, ProxyLoginRequest> activeProxySessions;
+    static final long SESSION_EXPIRY_SECONDS = 15;
+    /** Proxy login requests are transient; the bound prevents a flood from growing without limit. */
+    static final int MAX_ACTIVE_SESSIONS = 1024;
+
+    private final Cache<String, ProxyLoginRequest> activeProxySessions;
 
     @Inject
     public ProxySessionManager() {
-        activeProxySessions = new ExpiringMap<>(15, TimeUnit.SECONDS);
+        this(CacheBuilder.newBuilder()
+            .expireAfterWrite(SESSION_EXPIRY_SECONDS, TimeUnit.SECONDS)
+            .maximumSize(MAX_ACTIVE_SESSIONS)
+            .build());
+    }
+
+    /** Package-private so tests can supply a bounded cache with a controllable ticker. */
+    ProxySessionManager(Cache<String, ProxyLoginRequest> activeProxySessions) {
+        this.activeProxySessions = activeProxySessions;
     }
 
     /**
@@ -53,7 +66,7 @@ public class ProxySessionManager implements HasCleanup {
      * @return the queued proxy login request, or null
      */
     public ProxyLoginRequest getLoginRequest(String name) {
-        return activeProxySessions.get(name.toLowerCase(Locale.ROOT));
+        return activeProxySessions.getIfPresent(name.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -63,7 +76,7 @@ public class ProxySessionManager implements HasCleanup {
      * @return the queued proxy login request, or null
      */
     public ProxyLoginRequest consumeLoginRequest(String name) {
-        return activeProxySessions.remove(name.toLowerCase(Locale.ROOT));
+        return activeProxySessions.asMap().remove(name.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -74,7 +87,10 @@ public class ProxySessionManager implements HasCleanup {
     public void removeLoginRequest(String name) { consumeLoginRequest(name); }
 
     @Override
-    public void performCleanup() { activeProxySessions.removeExpiredEntries(); }
+    public void performCleanup() { activeProxySessions.cleanUp(); }
+
+    /** Package-private so tests can verify that cleanup actually drops expired entries. */
+    int activeSessionCount() { return (int) activeProxySessions.size(); }
 
     public static final class ProxyLoginRequest {
         private final String playerName;
