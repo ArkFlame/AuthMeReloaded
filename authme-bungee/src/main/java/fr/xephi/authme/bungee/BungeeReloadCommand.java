@@ -4,8 +4,11 @@ import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.chat.ComponentBuilder;
 import net.md_5.bungee.api.plugin.Command;
+import net.md_5.bungee.api.plugin.TabExecutor;
 
-final class BungeeReloadCommand extends Command {
+import java.util.Collections;
+
+final class BungeeReloadCommand extends Command implements TabExecutor {
 
     private final BungeeConfigManager configManager;
     private final BungeeProxyBridge proxyBridge;
@@ -28,5 +31,13 @@ final class BungeeReloadCommand extends Command {
                     .color(ChatColor.RED).create()
             );
         }
+    }
+
+    @Override
+    public Iterable<String> onTabComplete(CommandSender commandSender, String[] strings) {
+        // This proxy command accepts no arguments, so there is nothing to suggest to any sender. Backend
+        // /authme completions stay backend-owned: Bungee forwards tab completion for commands it has not
+        // registered on the proxy (such as /authme) to the player's backend server.
+        return Collections.emptyList();
     }
 }

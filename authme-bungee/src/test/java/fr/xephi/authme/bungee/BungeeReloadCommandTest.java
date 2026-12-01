@@ -2,6 +2,7 @@ package fr.xephi.authme.bungee;
 
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.chat.BaseComponent;
+import net.md_5.bungee.api.plugin.TabExecutor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -51,6 +52,28 @@ class BungeeReloadCommandTest {
         String message = text(command);
         assertFalse(message.contains("configuration reloaded!"), "a shut-down bridge must not report success");
         assertTrue(message.contains("not reloaded"));
+    }
+
+    @Test
+    void shouldSuggestNothingBecauseCommandTakesNoArguments() {
+        BungeeReloadCommand command = new BungeeReloadCommand(configManager, proxyBridge);
+        assertTrue(command instanceof TabExecutor, "Bungee only calls onTabComplete for TabExecutor commands");
+
+        assertFalse(command.onTabComplete(commandSender, new String[0]).iterator().hasNext(),
+            "the reload command accepts no arguments");
+        assertFalse(command.onTabComplete(commandSender, new String[]{"re"}).iterator().hasNext(),
+            "no partial argument may suggest a subcommand the proxy command does not accept");
+    }
+
+    @Test
+    void shouldSuggestNothingToSenderWithoutReloadPermission() {
+        given(commandSender.hasPermission("authmebungee.reload")).willReturn(false);
+
+        BungeeReloadCommand command = new BungeeReloadCommand(configManager, proxyBridge);
+
+        assertFalse(command.hasPermission(commandSender), "the proxy command stays gated by its permission");
+        assertFalse(command.onTabComplete(commandSender, new String[]{"reload"}).iterator().hasNext(),
+            "an unpermitted sender must not learn about reload arguments");
     }
 
     private String text(BungeeReloadCommand command) {
