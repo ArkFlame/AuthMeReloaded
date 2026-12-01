@@ -13,10 +13,10 @@ permissions, plugin id/name and package names are part of that contract.
 
 Recorded final delta from baseline `8c586db9f` (orchestrator snapshot at WS-112): 191 commits,
 564 files changed, +18,058/−3,353 lines. Main sources: 547 files / 51,378 LOC; tests: 482 files /
-53,281 LOC. The remaster ran 119 workstreams; 112 produced commits merged to `master`, three were
-never opened (WS-34, WS-35, WS-65), WS-77 and the WS-111 audit remain unmerged branch commits, and
-WS-119 is this docs-only branch. See [.agents/registry.md](../.agents/registry.md) for the
-per-workstream record.
+53,281 LOC. The remaster ran 119 workstreams; 114 produced commits merged to `master`, three were
+never opened (WS-34, WS-35, WS-65), WS-110 produced no commit, and only the WS-111 audit remains an
+unmerged branch commit. See [.agents/registry.md](../.agents/registry.md) for the per-workstream
+record.
 
 ## Architecture
 
@@ -156,7 +156,9 @@ A worker writes only its own report under `.agents/reports/`.
 
 ## Final verification
 
-The authoritative full reactor ran at `master` `5d4ddf8cd` after WS-118:
+The authoritative full reactor ran at code state `5d4ddf8cd` (after WS-118). Current `master` is
+`8e08421e6`; the two later merges (`5b6ce72a1` WS-119 docs, `8e08421e6` WS-77 audit report) changed
+only documentation, so the code evidence below still applies:
 
 ```
 JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true
@@ -173,4 +175,5 @@ history of the earlier runs, including the failed run and its four WS-112 fixes,
 Live workstream statuses, owners and evidence are recorded in
 [.agents/registry.md](../.agents/registry.md); merge and verification results are in
 [.agents/integration.md](../.agents/integration.md). Final reactor totals are recorded above and are
-not repeated per workstream.
+not repeated per workstream. The WS-77 Spigot 1.8 audit found no source defects; its report and the
+final docs refresh are the only merges after the reactor and are docs-only.
