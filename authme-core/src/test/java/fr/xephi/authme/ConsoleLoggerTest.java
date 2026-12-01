@@ -23,6 +23,7 @@ import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.List;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -200,8 +201,9 @@ class ConsoleLoggerTest {
     void shouldCloseFileWriterEvenIfFlushOrCloseFails(String throwingMethod) throws IOException {
         // given
         FileWriter fileWriter = mock(FileWriter.class);
+        IOException flushFailure = new IOException("Error during flush");
         if ("flush".equals(throwingMethod)) {
-            doThrow(new IOException("Error during flush")).when(fileWriter).flush();
+            doThrow(flushFailure).when(fileWriter).flush();
         } else {
             doThrow(new IOException("Cannot close")).when(fileWriter).close();
         }
@@ -213,6 +215,9 @@ class ConsoleLoggerTest {
         // then
         verify(fileWriter).flush();
         verify(fileWriter).close();
+        if ("flush".equals(throwingMethod)) {
+            verify(logger).log(Level.WARNING, "Failed to flush AuthMe log file before closing", flushFailure);
+        }
         assertThat(ReflectionTestUtils.getFieldValue(ConsoleLogger.class, null, "fileWriter"), nullValue());
     }
 

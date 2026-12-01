@@ -226,8 +226,12 @@ public final class ConsoleLogger {
         synchronized (writer) {
             try {
                 writer.flush();
-            } catch (IOException ignored) {
+            } catch (IOException e) {
                 // Closing below is still the best effort we can make
+                Logger currentLogger = logger;
+                if (currentLogger != null) {
+                    currentLogger.log(Level.WARNING, "Failed to flush AuthMe log file before closing", e);
+                }
             } finally {
                 try {
                     writer.close();
