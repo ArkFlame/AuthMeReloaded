@@ -25,7 +25,7 @@ public abstract class AbstractTotpAdminCommand extends AbstractPlayerAuthCommand
         String playerName = arguments.get(0);
         // The lookup and any update hit the database: keep them off the server thread
         bukkitService.runTaskOptionallyAsync(() -> {
-            PlayerAuth auth = getDataSource().getAuth(playerName);
+            PlayerAuth auth = getDataSource().getAuth(normalizeName(playerName));
             if (auth == null) {
                 messages.send(sender, MessageKey.UNKNOWN_USER);
                 return;

@@ -24,7 +24,7 @@ public class TotpDisableAdminCommand extends AbstractTotpAdminCommand {
     protected void handlePlayer(CommandSender sender, String playerName, PlayerAuth auth) {
         if (auth.getTotpKey() == null) {
             sender.sendMessage(ChatColor.RED + "Player '" + playerName + "' does not have two-factor auth enabled");
-        } else if (getDataSource().removeTotpKey(playerName)) {
+        } else if (getDataSource().removeTotpKey(normalizeName(playerName))) {
             sender.sendMessage("Disabled two-factor authentication successfully for '" + playerName + "'");
             logger.info(sender.getName() + " disable two-factor authentication for '" + playerName + "'");
             Player onlinePlayer = bukkitService.getPlayerExact(playerName);

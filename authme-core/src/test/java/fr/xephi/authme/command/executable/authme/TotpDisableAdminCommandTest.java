@@ -37,19 +37,19 @@ class TotpDisableAdminCommandTest extends AbstractTotpAdminCommandTest {
 
     @Test
     void shouldHandleUserWithNoTotpEnabled() {
-        given(dataSource.getAuth("Billy")).willReturn(auth("Billy", null));
+        given(dataSource.getAuth("billy")).willReturn(auth("Billy", null));
 
         CommandSender sender = executeFor("Billy");
 
         verify(sender).sendMessage(argThat(containsString("'Billy' does not have two-factor auth enabled")));
-        verify(dataSource, only()).getAuth("Billy");
+        verify(dataSource, only()).getAuth("billy");
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldHandleRemovalResult(boolean removed) {
-        given(dataSource.getAuth("Bobby")).willReturn(auth("Bobby", "56484998"));
-        given(dataSource.removeTotpKey("Bobby")).willReturn(removed);
+        given(dataSource.getAuth("bobby")).willReturn(auth("Bobby", "56484998"));
+        given(dataSource.removeTotpKey("bobby")).willReturn(removed);
         Player player = null;
         if (removed) {
             player = mock(Player.class);

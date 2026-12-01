@@ -47,7 +47,7 @@ class PurgePlayerCommandTest {
     void shouldNotExecutePurgeForRegisteredPlayer() {
         // given
         String name = "Bobby";
-        given(dataSource.isAuthAvailable(name)).willReturn(true);
+        given(dataSource.isAuthAvailable(name.toLowerCase(Locale.ROOT))).willReturn(true);
 
         // when
         CommandSender sender = executeCommand(name);
@@ -64,7 +64,7 @@ class PurgePlayerCommandTest {
         OfflinePlayer player = mock(OfflinePlayer.class);
         given(bukkitService.getOfflinePlayer(name)).willReturn(player);
         if (!force) {
-            given(dataSource.isAuthAvailable(name)).willReturn(false);
+            given(dataSource.isAuthAvailable(name.toLowerCase(Locale.ROOT))).willReturn(false);
         }
 
         // when
@@ -72,7 +72,7 @@ class PurgePlayerCommandTest {
 
         // then
         if (!force) {
-            verify(dataSource).isAuthAvailable(name);
+            verify(dataSource).isAuthAvailable(name.toLowerCase(Locale.ROOT));
         }
         verify(purgeExecutor).executePurge(singletonList(player), singletonList(name.toLowerCase(Locale.ROOT)));
     }
