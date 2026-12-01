@@ -70,6 +70,39 @@ class RegistrationCaptchaManagerTest {
         assertThat(captchaManager.checkCode(player, captcha1), equalTo(true));
     }
 
+    @Test
+    void shouldClearAllStateForPlayer() {
+        // given
+        RegistrationCaptchaManager captchaManager = new RegistrationCaptchaManager(mockSettings(true, 8));
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("TeSt");
+        String captcha = captchaManager.getCaptchaCodeOrGenerateNew("TeSt");
+        assertThat(captchaManager.checkCode(player, captcha), equalTo(true));
+        assertThat(captchaManager.isCaptchaRequired("test"), equalTo(false));
+
+        // when
+        captchaManager.clearCaptcha("TeSt");
+
+        // then: the verification and the code are both gone
+        assertThat(captchaManager.isCaptchaRequired("test"), equalTo(true));
+        assertThat(captchaManager.checkCode(player, captcha), equalTo(false));
+    }
+
+    @Test
+    void shouldNotValidateCodeWhileDisabled() {
+        // given
+        Settings settings = mockSettings(true, 8);
+        RegistrationCaptchaManager captchaManager = new RegistrationCaptchaManager(settings);
+        String captcha = captchaManager.getCaptchaCodeOrGenerateNew("TeSt");
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("TeSt");
+        given(settings.getProperty(SecuritySettings.ENABLE_CAPTCHA_FOR_REGISTRATION)).willReturn(false);
+        captchaManager.reload(settings);
+
+        // when / then
+        assertThat(captchaManager.checkCode(player, captcha), equalTo(false));
+    }
+
     @SuppressWarnings("unchecked")
     private static ExpiringMap<String, String> getCodeMap(RegistrationCaptchaManager captchaManager) {
         CaptchaCodeStorage captchaStorage = ReflectionTestUtils.getFieldValue(
