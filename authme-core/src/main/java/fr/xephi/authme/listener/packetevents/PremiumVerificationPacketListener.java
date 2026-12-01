@@ -58,6 +58,10 @@ public class PremiumVerificationPacketListener extends PacketListenerAbstract {
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
+        // A cancelled login packet is already handled elsewhere: never cancel or re-inject it twice.
+        if (event.isCancelled()) {
+            return;
+        }
         PacketTypeCommon packetType = event.getPacketType();
         if (packetType == PacketType.Login.Client.LOGIN_START) {
             handleLoginStart(event);

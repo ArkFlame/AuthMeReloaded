@@ -18,7 +18,6 @@ import java.util.regex.Pattern;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -98,18 +97,21 @@ class CommandInitializerTest {
     }
 
     @Test
-    void shouldRejectAmbiguousLabelsWithinSameParent() {
+    void shouldKeepFirstCommandForAmbiguousLabelsWithinSameParent() {
         CommandDescription parent = CommandDescription.builder()
             .labels("parent").description("Parent").detailedDescription("Parent command.")
             .executableCommand(ExecutableCommand.class).register();
-        CommandDescription.builder().parent(parent).labels("help", "hlp")
+        CommandDescription help = CommandDescription.builder().parent(parent).labels("help", "hlp")
             .description("Help").detailedDescription("Help command.")
             .executableCommand(ExecutableCommand.class).register();
-
-        assertThrows(IllegalStateException.class, () -> CommandDescription.builder().parent(parent).labels("HLP")
+        CommandDescription duplicate = CommandDescription.builder().parent(parent).labels("HLP")
             .description("Other").detailedDescription("Other command.")
-            .executableCommand(ExecutableCommand.class).register());
+            .executableCommand(ExecutableCommand.class).register();
+
         assertThat(parent.getChildren(), hasSize(1));
+        assertThat(parent.getChildren().get(0), equalTo(help));
+        assertThat(help.hasLabel("hlp"), equalTo(true));
+        assertThat(duplicate.hasLabel("HLP"), equalTo(true));
     }
 
     /**

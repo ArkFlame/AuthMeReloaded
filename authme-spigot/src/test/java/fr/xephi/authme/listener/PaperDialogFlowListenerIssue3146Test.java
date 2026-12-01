@@ -26,14 +26,13 @@ import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.pendingRespons
 import static fr.xephi.authme.listener.PaperDialogFlowTestSupport.setField;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.withSettings;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.verify;
 
 /** Regression tests for dialogs left open when the configuration-phase future times out. */
 public class PaperDialogFlowListenerIssue3146Test {
@@ -77,7 +76,7 @@ public class PaperDialogFlowListenerIssue3146Test {
             }
             // The timeout completes the future on a different thread while the configuration
             // thread is still inside showDialog(); the dialog must be closed by the timeout.
-            verify(audience, timeout(1500)).closeDialog();
+            assertTrue(dialogClosed.await(2, TimeUnit.SECONDS), "dialog should be closed on timeout");
         } finally {
             releaseShowDialog.countDown();
             blockingThread.join(3000);
@@ -114,7 +113,7 @@ public class PaperDialogFlowListenerIssue3146Test {
         blockingThread.start();
         try {
             assertThat("dialog should have been shown", dialogShown.await(2, TimeUnit.SECONDS), is(true));
-            verify(audience, timeout(1500)).closeDialog();
+            assertTrue(dialogClosed.await(2, TimeUnit.SECONDS), "dialog should be closed on timeout");
         } finally {
             releaseShowDialog.countDown();
             blockingThread.join(3000);
@@ -123,12 +122,18 @@ public class PaperDialogFlowListenerIssue3146Test {
     }
 
     private CountDownLatch dialogShown;
+    private CountDownLatch dialogClosed;
     private CountDownLatch releaseShowDialog;
 
     private void dialogTimesOutWhileBlockingThreadIsBusy(PaperDialogFlowListener listener, Audience audience,
                                                          String responseField) throws Exception {
         dialogShown = new CountDownLatch(1);
+        dialogClosed = new CountDownLatch(1);
         releaseShowDialog = new CountDownLatch(1);
+        willAnswer(invocation -> {
+            dialogClosed.countDown();
+            return null;
+        }).given(audience).closeDialog();
         willAnswer(invocation -> {
             CompletableFuture<String> future = pendingResponses(listener, responseField).get(SESSION_ID);
             future.completeOnTimeout("Timed out!", 50, TimeUnit.MILLISECONDS);

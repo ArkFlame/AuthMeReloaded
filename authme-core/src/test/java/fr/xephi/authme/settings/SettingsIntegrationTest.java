@@ -35,7 +35,7 @@ class SettingsIntegrationTest {
     /** File name of the sample config missing certain {@link TestConfiguration} values. */
     private static final String INCOMPLETE_FILE = TestHelper.PROJECT_ROOT + "settings/config-incomplete-sample.yml";
 
-    private static ConfigurationData CONFIG_DATA =
+    private final ConfigurationData configurationData =
         ConfigurationDataBuilder.createConfiguration(TestConfiguration.class);
 
     @TempDir
@@ -104,7 +104,7 @@ class SettingsIntegrationTest {
         // given
         File configFile = TestHelper.createFile(testPluginFolder, "settings");
         PropertyResource resource = new YamlFileResource(configFile);
-        Settings settings = new Settings(testPluginFolder, resource, null, CONFIG_DATA);
+        Settings settings = new Settings(testPluginFolder, resource, null, configurationData);
 
         // when
         assertThat(settings.getProperty(TestConfiguration.RATIO_ORDER), equalTo(TestEnum.SECOND)); // default value
@@ -116,7 +116,7 @@ class SettingsIntegrationTest {
     }
 
     private Settings createSettings(PropertyResource resource) {
-        return new Settings(testPluginFolder, resource, new PlainMigrationService(), CONFIG_DATA);
+        return new Settings(testPluginFolder, resource, new PlainMigrationService(), configurationData);
     }
 
     private static void assertAllProperties(Settings settings, Map<Property<?>, Object> expectedValues) {

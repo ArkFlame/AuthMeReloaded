@@ -820,15 +820,11 @@ class VelocityProxyBridgeTest {
         VelocityProxyBridge bridge = new VelocityProxyBridge(proxyServer, logger, ProxyTestFixtures.configuration(true, false, COMMANDS), new VelocityAuthenticationStore(), tempDir);
         bridge.onPluginMessage(pluginMessageEvent);
 
+        ProxyTestFixtures.awaitFile(tempDir, "premium_names.cache", 5);
         Path cacheFile = tempDir.resolve("premium_names.cache");
-        long deadline = System.currentTimeMillis() + 5000;
-        while (System.currentTimeMillis() < deadline) {
-            if (Files.exists(cacheFile) && Files.readString(cacheFile).contains("alice")) {
-                break;
-            }
-            Thread.sleep(50);
-        }
         assertTrue(Files.exists(cacheFile), "premium cache file should be written");
+        assertTrue(Files.readString(cacheFile).contains("alice"),
+            "premium cache file should contain the normalized name");
         bridge.shutdown();
 
         VelocityProxyBridge restarted = new VelocityProxyBridge(proxyServer, logger, ProxyTestFixtures.configuration(true, false, COMMANDS), new VelocityAuthenticationStore(), tempDir);

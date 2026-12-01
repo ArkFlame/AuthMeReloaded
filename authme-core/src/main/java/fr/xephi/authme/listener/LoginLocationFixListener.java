@@ -39,26 +39,32 @@ public class LoginLocationFixListener implements Listener {
         Player player = event.getPlayer();
         Location joinLocation = player.getLocation();
 
-        if (commonService.getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_PORTAL)) {
-            fixPortalStuck(player, joinLocation);
+        boolean fixPortal = commonService.getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_PORTAL);
+        boolean fixUnderground = commonService.getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_UNDERGROUND);
+        // A portal escape already teleported the player; the underground fix would act on the stale join location.
+        if (fixPortal && fixPortalStuck(player, joinLocation)) {
+            return;
         }
-        if (commonService.getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_UNDERGROUND)) {
+        if (fixUnderground) {
             fixUndergroundStuck(player, joinLocation);
         }
     }
 
-    private void fixPortalStuck(Player player, Location joinLocation) {
+    private boolean fixPortalStuck(Player player, Location joinLocation) {
+        if (PORTAL_MATERIAL == null) {
+            return false;
+        }
         Block joinBlock = joinLocation.getBlock();
         Block above = joinBlock.getRelative(BlockFace.UP);
         if (joinBlock.getType() != PORTAL_MATERIAL && above.getType() != PORTAL_MATERIAL) {
-            return;
+            return false;
         }
 
         for (BlockFace face : NEIGHBOR_FACES) {
             Block adjacent = joinBlock.getRelative(face);
             if (isFreeSpot(adjacent)) {
                 teleportAndNotify(player, adjacent, 0.1, MessageKey.LOCATION_FIX_PORTAL);
-                return;
+                return true;
             }
         }
 
@@ -66,6 +72,7 @@ public class LoginLocationFixListener implements Listener {
         above.breakNaturally();
         joinBlock.breakNaturally();
         commonService.send(player, MessageKey.LOCATION_FIX_PORTAL);
+        return false;
     }
 
     private void fixUndergroundStuck(Player player, Location joinLocation) {

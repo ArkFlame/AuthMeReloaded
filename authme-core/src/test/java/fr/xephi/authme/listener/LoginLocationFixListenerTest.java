@@ -25,6 +25,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.withSettings;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockInline;
 
@@ -126,6 +127,36 @@ class LoginLocationFixListenerTest {
 
             teleportUtils.verify(() -> TeleportUtils.teleport(eq(player), any(Location.class)));
             verify(commonService).send(player, MessageKey.LOCATION_FIX_UNDERGROUND);
+        }
+    }
+
+    @Test
+    void shouldNotRunUndergroundFixAfterPortalTeleport() {
+        given(commonService.getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_PORTAL)).willReturn(true);
+        given(commonService.getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_UNDERGROUND)).willReturn(true);
+
+        Player player = mockInline(Player.class);
+        Location joinLocation = mockInline(Location.class);
+        Block joinBlock = mockInline(Block.class);
+        Block above = mockInline(Block.class);
+        Block neighbor = mockInline(Block.class);
+        Block neighborAbove = mockInline(Block.class);
+        given(joinLocation.getBlock()).willReturn(joinBlock);
+        given(player.getLocation()).willReturn(joinLocation);
+        given(joinBlock.getType()).willReturn(portalMaterial());
+        given(joinBlock.getRelative(BlockFace.UP)).willReturn(above);
+        given(joinBlock.getRelative(BlockFace.WEST)).willReturn(neighbor);
+        given(neighbor.getType()).willReturn(Material.AIR);
+        given(neighbor.getRelative(BlockFace.UP)).willReturn(neighborAbove);
+        given(neighborAbove.getType()).willReturn(Material.AIR);
+        given(neighbor.getLocation()).willReturn(new Location(mockInline(World.class), 10, 64, 10));
+
+        try (MockedStatic<TeleportUtils> teleportUtils = mockStatic(TeleportUtils.class, withSettings().mockMaker(MockMakers.INLINE))) {
+            listener.onLoginLocationFix(eventFor(player));
+
+            teleportUtils.verify(() -> TeleportUtils.teleport(eq(player), any(Location.class)), times(1));
+            verify(commonService).send(player, MessageKey.LOCATION_FIX_PORTAL);
+            verify(commonService, never()).send(player, MessageKey.LOCATION_FIX_UNDERGROUND);
         }
     }
 

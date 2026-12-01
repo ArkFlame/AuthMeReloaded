@@ -41,7 +41,7 @@ import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPluginLoader;
 import org.bukkit.scheduler.BukkitScheduler;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -82,19 +82,18 @@ class AuthMeInitializationTest {
 
     private AuthMe authMe;
 
-    @TempDir
-    static File dataFolder;
+    private Object previousServer;
 
-    @BeforeAll
-    static void copyConfigurationFile() throws IOException {
-        Files.copy(TestHelper.getJarFile(TestHelper.PROJECT_ROOT + "config.test.yml"),
-            new File(dataFolder, "config.yml"));
-    }
+    @TempDir
+    File dataFolder;
 
     @BeforeEach
-    void initAuthMe() {
+    void initAuthMe() throws IOException {
+        Files.copy(TestHelper.getJarFile(TestHelper.PROJECT_ROOT + "config.test.yml"),
+            new File(dataFolder, "config.yml"));
         lenient().when(server.getLogger()).thenReturn(Logger.getAnonymousLogger());
         JavaPluginLoader pluginLoader = new JavaPluginLoader(server);
+        previousServer = ReflectionTestUtils.getFieldValue(Bukkit.class, null, "server");
         ReflectionTestUtils.setField(Bukkit.class, null, "server", server);
 
         // PluginDescriptionFile is final: need to create a sample one
@@ -102,6 +101,13 @@ class AuthMeInitializationTest {
             "AuthMe", "N/A", AuthMe.class.getCanonicalName());
 
         authMe = new AuthMe(pluginLoader, descriptionFile, dataFolder, null);
+    }
+
+    @AfterEach
+    void resetStaticState() {
+        ReflectionTestUtils.setField(Bukkit.class, null, "server", previousServer);
+        ReflectionTestUtils.setField(ConsoleLogger.class, null, "logger", null);
+        ReflectionTestUtils.setField(AuthMeApi.class, null, "singleton", null);
     }
 
     @Test

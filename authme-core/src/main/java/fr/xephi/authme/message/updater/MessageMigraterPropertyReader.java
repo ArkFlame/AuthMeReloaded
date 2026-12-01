@@ -14,12 +14,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Implementation of {@link PropertyReader} which can read a file or a stream with
  * a specified charset.
  */
 final class MessageMigraterPropertyReader implements PropertyReader {
+
+    private static final Pattern PATH_SEPARATOR = Pattern.compile("\\.");
 
     private final Map<String, Object> root;
 
@@ -70,7 +73,7 @@ final class MessageMigraterPropertyReader implements PropertyReader {
     @Override
     public Object getObject(String path) {
         Object node = root;
-        for (String key : path.split("\\.")) {
+        for (String key : PATH_SEPARATOR.split(path)) {
             if (!(node instanceof Map<?, ?>)) {
                 return null;
             }

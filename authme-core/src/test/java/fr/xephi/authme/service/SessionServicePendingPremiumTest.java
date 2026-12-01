@@ -51,6 +51,7 @@ class SessionServicePendingPremiumTest {
     @BeforeEach
     void createSessionService() throws Exception {
         given(commonService.getProperty(PluginSettings.SESSIONS_ENABLED)).willReturn(true);
+        given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(30);
         sessionService = new SessionService(commonService, bukkitService, dataSource, permissionsManager, pendingPremiumCache);
     }
 
@@ -77,7 +78,6 @@ class SessionServicePendingPremiumTest {
         String name = "Bobby";
         String ip = "127.3.12.15";
         Player player = TestPlayerFactory.mockPlayerWithNameAndIp(name, ip);
-        given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(8);
         given(dataSource.hasSession(name)).willReturn(true);
         given(dataSource.getAuth(name)).willReturn(PlayerAuth.builder()
             .name(name)

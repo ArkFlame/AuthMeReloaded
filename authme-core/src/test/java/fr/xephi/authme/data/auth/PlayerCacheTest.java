@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.lessThanOrEqualTo;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 
 /**
@@ -36,5 +39,28 @@ class PlayerCacheTest {
 
         // then
         assertThat(playerCache.getAuth("Bobby"), sameInstance(refreshedAuth));
+    }
+
+    @Test
+    void shouldBoundCacheSizeAndKeepRecentEntries() {
+        PlayerCache playerCache = new PlayerCache(2);
+        for (int i = 0; i < 6; ++i) {
+            playerCache.updatePlayer(PlayerAuth.builder().name("player" + i).build());
+        }
+
+        assertThat(playerCache.getLogged(), lessThanOrEqualTo(2));
+        assertThat(playerCache.getCache().size(), lessThanOrEqualTo(2));
+        assertThat(playerCache.getAuth("PLAYER5"), notNullValue());
+    }
+
+    @Test
+    void shouldRemovePlayerIgnoringCase() {
+        PlayerCache playerCache = new PlayerCache();
+        playerCache.updatePlayer(PlayerAuth.builder().name("bobby").build());
+
+        playerCache.removePlayer("BOBBY");
+
+        assertThat(playerCache.isAuthenticated("bobby"), equalTo(false));
+        assertThat(playerCache.getAuth("Bobby"), nullValue());
     }
 }

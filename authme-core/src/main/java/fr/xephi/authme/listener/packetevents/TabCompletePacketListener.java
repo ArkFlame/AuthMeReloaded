@@ -16,6 +16,9 @@ public class TabCompletePacketListener extends PacketListenerAbstract {
 
     @Override
     public void onPacketReceive(PacketReceiveEvent event) {
+        if (event.isCancelled()) {
+            return;
+        }
         if (event.getPacketType() == PacketType.Play.Client.TAB_COMPLETE) {
             Player player = event.getPlayer();
             if (player != null && !playerCache.isAuthenticated(player.getName())) {

@@ -11,6 +11,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 
 import javax.inject.Inject;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -33,9 +34,17 @@ public class DoubleLoginFixListener implements Listener {
             return;
         }
 
-        Set<String> seenNames = new HashSet<>();
-        for (Player player : Bukkit.getServer().getOnlinePlayers()) {
-            if (!seenNames.add(player.getName().toLowerCase(Locale.ROOT))) {
+        Collection<? extends Player> onlinePlayers = Bukkit.getServer().getOnlinePlayers();
+        if (onlinePlayers == null || onlinePlayers.isEmpty()) {
+            return;
+        }
+        Set<String> seenNames = new HashSet<>(onlinePlayers.size());
+        for (Player player : onlinePlayers) {
+            String name = player.getName();
+            if (name == null || name.isEmpty()) {
+                continue;
+            }
+            if (!seenNames.add(name.toLowerCase(Locale.ROOT))) {
                 // The duplicate belongs to another thread on Folia: kick it on its own scheduler.
                 final Player duplicate = player;
                 final String kickMessage = commonService.retrieveSingleMessage(duplicate, MessageKey.DOUBLE_LOGIN_FIX);

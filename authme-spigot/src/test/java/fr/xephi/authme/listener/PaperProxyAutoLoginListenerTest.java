@@ -1,0 +1,76 @@
+package fr.xephi.authme.listener;
+
+import fr.xephi.authme.AuthMe;
+import fr.xephi.authme.service.PreJoinDialogService;
+import fr.xephi.authme.service.bungeecord.BungeeReceiver;
+import fr.xephi.authme.settings.Settings;
+import fr.xephi.authme.settings.properties.HooksSettings;
+import org.bukkit.Server;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.plugin.messaging.Messenger;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockMakers;
+
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.withSettings;
+
+class PaperProxyAutoLoginListenerTest {
+
+    private static final String CHANNEL = "authme:main";
+
+    @Test
+    void shutdownUnregistersChannelOnceAndBlocksReload() {
+        Fixture fixture = newFixture();
+
+        fixture.listener.shutdown();
+        fixture.listener.shutdown();
+        fixture.listener.reload(fixture.settings);
+
+        verify(fixture.messenger, times(1)).unregisterIncomingPluginChannel(fixture.plugin, CHANNEL, fixture.listener);
+        verify(fixture.messenger, times(1)).registerIncomingPluginChannel(fixture.plugin, CHANNEL, fixture.listener);
+    }
+
+    @Test
+    void pluginDisableEventTriggersSingleUnregister() {
+        Fixture fixture = newFixture();
+        PluginDisableEvent event = mock(PluginDisableEvent.class);
+        given(event.getPlugin()).willReturn(fixture.plugin);
+
+        fixture.listener.onPluginDisable(event);
+        fixture.listener.onPluginDisable(event);
+
+        verify(fixture.messenger, times(1)).unregisterIncomingPluginChannel(fixture.plugin, CHANNEL, fixture.listener);
+    }
+
+    private static Fixture newFixture() {
+        AuthMe plugin = mock(AuthMe.class, withSettings().mockMaker(MockMakers.INLINE));
+        Server server = mock(Server.class);
+        Messenger messenger = mock(Messenger.class);
+        given(plugin.getServer()).willReturn(server);
+        given(server.getMessenger()).willReturn(messenger);
+        Settings settings = mock(Settings.class);
+        given(settings.getProperty(eq(HooksSettings.BUNGEECORD))).willReturn(true);
+        PaperProxyAutoLoginListener listener = new PaperProxyAutoLoginListener(
+            plugin, mock(BungeeReceiver.class), mock(PreJoinDialogService.class), settings);
+        verify(messenger, times(1)).registerIncomingPluginChannel(plugin, CHANNEL, listener);
+        return new Fixture(plugin, messenger, settings, listener);
+    }
+
+    private static final class Fixture {
+        private final AuthMe plugin;
+        private final Messenger messenger;
+        private final Settings settings;
+        private final PaperProxyAutoLoginListener listener;
+
+        Fixture(AuthMe plugin, Messenger messenger, Settings settings, PaperProxyAutoLoginListener listener) {
+            this.plugin = plugin;
+            this.messenger = messenger;
+            this.settings = settings;
+            this.listener = listener;
+        }
+    }
+}
