@@ -141,6 +141,24 @@ class MessagesIntegrationTest {
     }
 
     @Test
+    void shouldKeepTagReplacementValuesLiteral() {
+        CommandSender sender = mockSender();
+        String replacement = "$1\\&c%nl%";
+
+        messages.send(sender, MessageKey.CAPTCHA_WRONG_ERROR, replacement);
+
+        verify(sender).sendMessage("Use /captcha $1\\&c%nl% to solve the captcha");
+    }
+
+    @Test
+    void shouldKeepGlobalPlaceholderValuesLiteral() {
+        Player player = mockPlayer("$1\\special", "Tester");
+
+        assertThat(messages.retrieveSingle(player, MessageKey.REGISTER_MESSAGE),
+            equalTo("§3Please $1\\special, register to the Tester§3."));
+    }
+
+    @Test
     void shouldLogErrorForInvalidReplacementCount() {
         Logger logger = mock(Logger.class);
         ConsoleLogger.initialize(logger, null);

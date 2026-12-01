@@ -58,6 +58,9 @@ public final class MessagePathHelper {
      * @return the language code the file name is a messages file for, or null if not applicable
      */
     public static String getLanguageIfIsMessagesFile(String filename) {
+        if (filename == null) {
+            return null;
+        }
         Matcher matcher = MESSAGE_FILE_PATTERN.matcher(filename);
         return matcher.matches() ? matcher.group(1) : null;
     }
@@ -69,6 +72,6 @@ public final class MessagePathHelper {
      * @return true if it is a help messages file, false otherwise
      */
     public static boolean isHelpFile(String filename) {
-        return HELP_MESSAGES_FILE.matcher(filename).matches();
+        return filename != null && HELP_MESSAGES_FILE.matcher(filename).matches();
     }
 }

@@ -15,6 +15,7 @@ import javax.annotation.PostConstruct;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
@@ -25,8 +26,9 @@ import static fr.xephi.authme.message.MessagePathHelper.DEFAULT_LANGUAGE;
  */
 public abstract class AbstractMessageFileHandler implements Reloadable {
 
-    private static final FileConfiguration UNAVAILABLE = new YamlConfiguration();
-    /** Cap for cached "no such language" results, so client-supplied junk locales cannot grow the cache. */
+    /** Cap for cached language files, so client-supplied locales cannot grow the cache without bound. */
+    private static final int MAX_CACHED_LANGUAGES = 64;
+    /** Cap for cached "no such language" results. */
     private static final int MAX_CACHED_UNAVAILABLE = 64;
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(AbstractMessageFileHandler.class);
@@ -35,14 +37,18 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
     private final Settings settings;
 
     private volatile String filename;
-    private volatile FileConfiguration configuration;
+    /** Initialized so lookups before the first reload take the normal missing-key path instead of failing. */
+    private volatile FileConfiguration configuration = new YamlConfiguration();
     /** Server language, refreshed on reload so lookups don't hit the settings on every message. */
     private volatile String currentLanguage;
     private final String defaultFile;
     private final ConcurrentHashMap<String, FileConfiguration> languageCache = new ConcurrentHashMap<>();
+    private final Set<String> unavailableLanguages = ConcurrentHashMap.newKeySet();
+    /** Only taken on a cache miss, so cached lookups never contend on I/O. */
+    private final Object cacheLock = new Object();
     private final Function<String, FileConfiguration> languageLoader = language -> {
         File file = getMessageFile(createFilePath(language));
-        return file.exists() ? YamlConfiguration.loadConfiguration(file) : UNAVAILABLE;
+        return file.exists() ? YamlConfiguration.loadConfiguration(file) : null;
     };
 
     protected AbstractMessageFileHandler(@DataFolder File dataFolder, Settings settings) {
@@ -54,12 +60,17 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
     @Override
     @PostConstruct
     public void reload() {
-        currentLanguage = getLanguage();
+        String language = getLanguage();
+        // A blank or missing configured language means "use the default file".
+        currentLanguage = language == null || language.trim().isEmpty() ? DEFAULT_LANGUAGE : language;
         filename = createFilePath(currentLanguage);
         File messagesFile = initializeFile(filename);
         // An empty configuration keeps lookups on the normal missing-key path if no file could be resolved.
         configuration = messagesFile == null ? new YamlConfiguration() : YamlConfiguration.loadConfiguration(messagesFile);
-        languageCache.clear();
+        synchronized (cacheLock) {
+            languageCache.clear();
+            unavailableLanguages.clear();
+        }
     }
 
     protected String getLanguage() {
@@ -142,17 +153,45 @@ public abstract class AbstractMessageFileHandler implements Reloadable {
      * @return the message in the requested language, or null if not available
      */
     private String getLocalizedMessage(String key, String language) {
-        if (language == null || language.equals(currentLanguage)) {
+        if (language == null || language.trim().isEmpty() || language.equals(currentLanguage)) {
             return null;
         }
         FileConfiguration config = languageCache.get(language);
         if (config == null) {
-            config = languageLoader.apply(language);
-            if (config != UNAVAILABLE || languageCache.size() < MAX_CACHED_UNAVAILABLE) {
-                languageCache.putIfAbsent(language, config);
-            }
+            config = loadLanguageConfiguration(language);
         }
-        return config == UNAVAILABLE ? null : config.getString(key);
+        return config == null ? null : config.getString(key);
+    }
+
+    /**
+     * Loads a language file once and caches the result. The lock is only taken for cache misses,
+     * so concurrent first lookups of the same locale cannot read the same file more than once.
+     *
+     * @param language the requested language code
+     * @return the configuration, or null if the language is unavailable
+     */
+    private FileConfiguration loadLanguageConfiguration(String language) {
+        synchronized (cacheLock) {
+            FileConfiguration config = languageCache.get(language);
+            if (config != null) {
+                return config;
+            }
+            if (unavailableLanguages.contains(language)) {
+                return null;
+            }
+            config = languageLoader.apply(language);
+            if (config == null) {
+                if (unavailableLanguages.size() < MAX_CACHED_UNAVAILABLE) {
+                    unavailableLanguages.add(language);
+                }
+                return null;
+            }
+            if (languageCache.size() >= MAX_CACHED_LANGUAGES) {
+                return config;
+            }
+            FileConfiguration existing = languageCache.putIfAbsent(language, config);
+            return existing == null ? config : existing;
+        }
     }
 
     /**

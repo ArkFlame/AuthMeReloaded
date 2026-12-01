@@ -15,6 +15,7 @@ import java.nio.file.Files;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
@@ -70,6 +71,35 @@ class AbstractMessageFileHandlerTest {
             handler.getMessage(MessageKey.WRONG_PASSWORD.getKey(), "zz");
         }
         verify(settings, never()).getProperty(PluginSettings.MESSAGES_LANGUAGE);
+    }
+
+    @Test
+    void shouldFallBackForNullAndBlankLanguages() {
+        String key = MessageKey.UNKNOWN_USER.getKey();
+        assertThat(handler.getMessage(key, null), equalTo("Server text"));
+        assertThat(handler.getMessage(key, ""), equalTo("Server text"));
+        assertThat(handler.getMessage(key, "   "), equalTo("Server text"));
+        assertThat(new File(dataFolder, "messages/messages_   .yml").exists(), equalTo(false));
+    }
+
+    @Test
+    void shouldRefreshCachedLocalizedFileOnlyOnReload() throws IOException {
+        String key = MessageKey.UNKNOWN_USER.getKey();
+        assertThat(handler.getMessage(key, "other"), equalTo("Localized text"));
+        writeFile("other", "error:\n  unregistered_user: 'Changed text'\n");
+        assertThat(handler.getMessage(key, "other"), equalTo("Localized text"));
+        handler.reload();
+        assertThat(handler.getMessage(key, "other"), equalTo("Changed text"));
+    }
+
+    @Test
+    void shouldHandleMissingKeyAndLookupBeforeReload() {
+        MessagesFileHandler fresh = new MessagesFileHandler(dataFolder, settings, mock(MessageUpdater.class));
+        assertThat(fresh.getMessageIfExists(MessageKey.UNKNOWN_USER.getKey()), nullValue());
+        assertThat(fresh.getMessage("does.not.exist"), equalTo("Error retrieving message 'does.not.exist'"));
+        assertThat(handler.getMessageIfExists("does.not.exist"), nullValue());
+        assertThat(handler.getMessage("does.not.exist", "other"),
+            equalTo("Error retrieving message 'does.not.exist'"));
     }
 
     @Test
