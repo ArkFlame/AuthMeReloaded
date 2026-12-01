@@ -248,6 +248,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
         if (manageTransaction) {
             con.setAutoCommit(false);
         }
+        boolean restoreAutoCommit = false;
         try (PreparedStatement pst = con.prepareStatement(sql)) {
             for (String name : names) {
                 pst.setString(1, name.toLowerCase(Locale.ROOT));
@@ -257,17 +258,26 @@ public abstract class AbstractSqlDataSource implements DataSource {
             if (manageTransaction) {
                 con.commit();
             }
+            restoreAutoCommit = manageTransaction;
         } catch (SQLException e) {
             if (manageTransaction) {
                 try {
                     con.rollback();
+                    restoreAutoCommit = true;
                 } catch (SQLException rollbackFailure) {
                     e.addSuppressed(rollbackFailure);
+                    // The transaction state is unknown: discarding the connection prevents a later
+                    // setAutoCommit(true) from committing a partially applied batch.
+                    try {
+                        con.close();
+                    } catch (SQLException closeFailure) {
+                        e.addSuppressed(closeFailure);
+                    }
                 }
             }
             throw e;
         } finally {
-            if (manageTransaction) {
+            if (restoreAutoCommit) {
                 con.setAutoCommit(true);
             }
         }

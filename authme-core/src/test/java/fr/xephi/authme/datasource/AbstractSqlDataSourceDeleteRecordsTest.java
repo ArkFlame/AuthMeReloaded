@@ -10,8 +10,12 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.is;
+import static org.mockito.BDDMockito.doThrow;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -63,6 +67,27 @@ class AbstractSqlDataSourceDeleteRecordsTest {
         verify(connection).setAutoCommit(false);
         verify(connection).rollback();
         verify(connection).setAutoCommit(true);
+    }
+
+    @Test
+    void shouldDiscardConnectionWhenRollbackFails() throws SQLException {
+        PreparedStatement statement = mock(PreparedStatement.class);
+        given(connection.getAutoCommit()).willReturn(true);
+        given(connection.prepareStatement(SQL)).willReturn(statement);
+        given(statement.executeBatch()).willThrow(new SQLException("batch failed"));
+        doThrow(new SQLException("rollback failed")).when(connection).rollback();
+
+        try {
+            dataSource.deleteRecords(connection, SQL, Arrays.asList("Alice", "BOB"));
+            throw new AssertionError("Expected the batch failure to propagate");
+        } catch (SQLException expected) {
+            assertThat(expected.getSuppressed().length, is(1));
+        }
+
+        verify(connection).setAutoCommit(false);
+        verify(connection).rollback();
+        verify(connection, never()).setAutoCommit(true);
+        verify(connection).close();
     }
 
     private PreparedStatement delete(List<String> names) throws SQLException {

@@ -91,18 +91,12 @@ class XfBcryptExtension extends MySqlExtension {
         OptionalInt authId = retrieveIdFromTable(user, con);
         if (authId.isPresent()) {
             final int id = authId.getAsInt();
-            // Insert password in the correct table
-            String sql = "UPDATE " + xfPrefix + "user_authenticate SET data=? WHERE user_id=?;";
+            // Update both columns of the same row in one statement instead of one query per column
+            String sql = "UPDATE " + xfPrefix + "user_authenticate SET data=?, scheme_class=? WHERE user_id=?;";
             try (PreparedStatement pst = con.prepareStatement(sql)) {
                 pst.setBlob(1, createHashBlob(password.getHash(), con));
-                pst.setInt(2, id);
-                pst.executeUpdate();
-            }
-
-            sql = "UPDATE " + xfPrefix + "user_authenticate SET scheme_class=? WHERE user_id=?;";
-            try (PreparedStatement pst = con.prepareStatement(sql)) {
-                pst.setString(1, XfBCrypt.SCHEME_CLASS);
-                pst.setInt(2, id);
+                pst.setString(2, XfBCrypt.SCHEME_CLASS);
+                pst.setInt(3, id);
                 pst.executeUpdate();
             }
         }
