@@ -1,12 +1,18 @@
 # Worker sessions
 
-Pool ceiling: 20 concurrent CODER workers; a finished worker's slot is refilled from the backlog.
-Verified-hash rule: before merge, the orchestrator confirms the reported hash with
-`git cat-file -t <hash>` (or `git rev-parse <hash>`), checks `git status --short` is clean on the
-worker branch, merges, then requires a green full reactor (`integration-full1.log`) for `verified`.
-A worker's scoped test result is evidence for its scope only. Snapshot: `master` `4d54d8a08`.
+Pool ceiling: 20 concurrent CODER workers; a finished worker's slot was refilled from the backlog.
+Verified-hash rule: before merge, the orchestrator confirmed the reported hash with
+`git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on the
+worker branch, and merged in dependency order. `verified` now means the workstream is included in the
+authoritative final reactor (`integration-final2.log`, exit 0); a worker's scoped test result alone is
+evidence for its scope only. Snapshot: `master` `f9a7e72fe` (WS-112). Never run two Maven commands
+against the same `authme-core/target`.
 
-## Wave 1 and 2
+Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and
+are marked `not recorded`. "Done" rows are merged and covered by the final reactor; they are not
+pending work.
+
+## Waves 1 and 2 (all done and verified)
 
 | ID | Branch | Worktree | Session |
 |---|---|---|---|
@@ -52,7 +58,11 @@ A worker's scoped test result is evidence for its scope only. Snapshot: `master`
 | WS-42 | ws/42-test-mail | ws-42 | ses_dd0788e6effeqQkK9tOZ25cqdV |
 | WS-43 | ws/43-util-deep | ws-43 | ses_dd074d087ffemv5Gk9nW4rdw0A |
 
-## Wave 3: reliability and performance fixes
+WS-32 and WS-37 were rebased after master advanced; their verified branch heads were merged in
+`ec787ae50` and `03069417f`. WS-43's first report was invalid; the redo produced `9099b1527`, merged
+through `59e0ba4ee`.
+
+## Wave 3: reliability and performance fixes (all done and verified)
 
 | ID | Branch | Worktree | Session |
 |---|---|---|---|
@@ -67,46 +77,52 @@ A worker's scoped test result is evidence for its scope only. Snapshot: `master`
 | WS-52 | ws/52-changepw-cache | ws-52 | ses_dd059debcffeMEf8EO0fBDBi4u |
 | WS-53 | ws/53-api-compat | ws-53 | ses_dd059deb9ffecNbVHIYtPvnQ2c |
 
-## Wave 4: final behavior and test passes (all merged)
+## Final wave map (all merged and verified unless noted)
 
-| ID | Branch | Worktree | Session |
-|---|---|---|---|
-| WS-54 | ws/54-command-dispatch | ws-54 | not recorded |
-| WS-55 | ws/55-crypts-charset | ws-55 | not recorded |
-| WS-56 | ws/56-service-caches | ws-56 | not recorded |
-| WS-57 | ws/57-message-output | ws-57 | not recorded |
-| WS-58 | ws/58-listeners-deep | ws-58 | not recorded |
-| WS-59 | ws/59-docs-remaster | ws-59 | not recorded |
-| WS-60 | ws/60-test-flake | ws-60 | not recorded |
-| WS-61 | ws/61-permission-mail | ws-61 | not recorded |
+Session IDs for these waves were not persisted. Hashes are the merge commits on `master`, verified
+with `git cat-file -t`; all are covered by `integration-final2.log`.
 
-## Remaining active wave (WS-62..WS-78)
+| ID | Branch | Hash | ID | Branch | Hash |
+|---|---|---|---|---|---|
+| WS-54 | ws/54-command-dispatch | c71ef3d89 | WS-83 | ws/83-mail-deep | da9521eb7 |
+| WS-55 | ws/55-crypts-charset | a813f3f46 | WS-84 | ws/84-process-register | aee533e4d |
+| WS-56 | ws/56-service-caches | a2a038779 | WS-85 | ws/85-util-core | 655c15c96 |
+| WS-57 | ws/57-message-output | 5373373eb | WS-86 | ws/86-service-residual | 1edacfe0c |
+| WS-58 | ws/58-listeners-deep | c95e5d5e3 | WS-87 | ws/87-process-login | b0b361f5b |
+| WS-59 | ws/59-docs-remaster | 09dceb46f | WS-88 | ws/88-process-join | f909dfc48 |
+| WS-60 | ws/60-test-flake | a6f5e4962 | WS-89 | ws/89-test-determinism | f7c090174 |
+| WS-61 | ws/61-permission-mail | 6ff67c20b | WS-90 | ws/90-spigot-test-fixtures | b244a4493 |
+| WS-62 | ws/62-data-auth-cache | 5f9fc0b3a | WS-91 | ws/91-captcha | cbcb44904 |
+| WS-63 | ws/63-task-scheduler | 1a0eac270 | WS-92 | ws/92-process-root | 5344dabf1 |
+| WS-64 | ws/64-spigot-platform | d141aa5b5 | WS-93 | ws/93-session-lock | 924500d15 |
+| WS-66 | ws/66-authme-reload | 45ac44e4f | WS-94 | ws/94-quit-batch | 9ce7b1e42 |
+| WS-67 | ws/67-proxy-deep | b880d18f3 | WS-95 | ws/95-db-rowmap | 3778735ab |
+| WS-68 | ws/68-tools-hardening | c258b3a57 | WS-96 | ws/96-shutdown-lifecycle | 646ff72ab |
+| WS-69 | ws/69-db-schema | 2cd23a6d8 | WS-97 | ws/97-packet-pearls | d9211b22b |
+| WS-70 | ws/70-command-hotpath | 99dccd58f | WS-98 | ws/98-cache-locks | 30a0a91dc |
+| WS-71 | ws/71-test-dedup-2 | b5d98f1e9 | WS-99 | ws/99-message-hotpath | 04e190804 |
+| WS-72 | ws/72-startup-tests | 8fad4da5d | WS-100 | ws/100-geoip-cache | b03543354 |
+| WS-73 | ws/73-api-deep | 4d54d8a08 | WS-101 | ws/101-ds-query-batch | fbf45117c |
+| WS-74 | ws/74-command-tests | 94d28b740 | WS-102 | ws/102-proxy-retry-cap | 562e9b4ce |
+| WS-75 | ws/75-verification-semantics | f58dbb765 | WS-103 | ws/103-reflection-logs | 8adb9e500 |
+| WS-76 | ws/76-proxy-hmac | 2aa21c750 | WS-104 | ws/104-limbo-io-check | e11d7a0a3 |
+| WS-78 | ws/78-docs-final | 07f7e78fd | WS-105 | ws/105-debt-sweep | a848f09ef |
+| WS-79 | ws/79-debt-audit | 5b310d59f | WS-106 | ws/106-hygiene | 0fa43181b |
+| WS-80 | ws/80-concurrency-audit | 21b31a9cd | WS-107 | ws/107-dialog-sweep | ea34c13d8 |
+| WS-81 | ws/81-perf-audit | 6715621b1 | WS-108 | ws/108-command-purge | 857ff9092 |
+| WS-82 | ws/82-test-audit | 99aa49fc9 | WS-109 | ws/109-premium-cleanup | 8fedfb0cc |
+| — | — | — | WS-112 | ws/112-final-fixes (direct commit) | f9a7e72fe |
 
-Planned slots use no session yet. Active and reported rows are the only ones with commits.
+WS-110 (`ws/110-final-review`) produced no own commit; WS-111 (`ws/111-config-docs-audit`) has an
+unmerged audit commit `b78680570`. WS-34, WS-35 and WS-65 were never opened.
 
-| ID | Branch | Worktree | Session | State |
+## Outstanding work (only genuinely pending rows)
+
+| ID | Branch | Hash | State | What remains |
 |---|---|---|---|---|
-| WS-62 | ws/62-data-auth-cache | ws-62 | not recorded | merged (`5f9fc0b3a`) |
-| WS-63 | ws/63-task-scheduler | ws-63 | not recorded | running (`b360cccb3`) |
-| WS-64 | ws/64-spigot-platform | ws-64 | not recorded | merged (`d141aa5b5`) |
-| WS-66 | ws/66-authme-reload | ws-66 | not recorded | merged (`45ac44e4f`) |
-| WS-67 | ws/67-proxy-deep | ws-67 | — | planned |
-| WS-68 | ws/68-tools-hardening | ws-68 | — | planned |
-| WS-69 | ws/69-db-schema | ws-69 | — | planned |
-| WS-70 | ws/70-command-hotpath | ws-70 | — | planned |
-| WS-71 | ws/71-test-dedup-2 | ws-71 | — | planned |
-| WS-72 | ws/72-startup-tests | ws-72 | — | planned |
-| WS-73 | ws/73-api-deep | ws-73 | not recorded | merged (`4d54d8a08`) |
-| WS-74 | ws/74-command-tests | ws-74 | — | planned |
-| WS-75 | ws/75-verification-semantics | ws-75 | not recorded | merged (`f58dbb765`) |
-| WS-76 | ws/76-proxy-hmac | ws-76 | not recorded | merged (`2aa21c750`) |
-| WS-77 | ws/77-spigot18 | ws-77 | not recorded | running (`3967319d8`) |
-| WS-78 | ws/78-docs-final | ws-78 | ses_dd02f6037ffeXR04KKT182cIqn | reported |
+| WS-77 | ws/77-spigot18 | 3967319d8 | running | Legacy adapter audit commit on branch; no report, never merged. |
+| WS-111 | ws/111-config-docs-audit | b78680570 | reported | Read-only config/docs audit on branch; never merged. |
+| WS-113 | ws/113-docs-refresh | see registry | reported | Final docs refresh; committed on this branch. |
 
-## Notes
-
-- WS-32 and WS-37 were rebased after master advanced; their reported hashes are branch heads verified before merge.
-- WS-43's first report was invalid; the redo produced verified commit `9099b1527`, merged through `59e0ba4ee`.
-- WS-62, 64, 66, 73, 75 and 76 merged after the last full-reactor run, so they are `merged`, not `verified`.
-- WS-79..WS-82 were opened after this snapshot; their sessions are tracked by the orchestrator.
-- Never run two Maven commands against the main `authme-core/target` at the same time.
+WS-110 was closed with no commit; nothing is pending there. No other workstream has an open branch
+commit.

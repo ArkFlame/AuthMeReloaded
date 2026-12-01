@@ -92,3 +92,25 @@ These landed between 01:22 and 01:27 -0300, after `integration-full1.log` (01:19
 - WS-63 and WS-77 still have unmerged branch commits with no reports; they are not in this log.
 
 Log files live under `/run/media/linsaftw/SDD/GitHub/ArkFlame/` (outside the worktrees).
+
+## Final reactor: `integration-final2.log` (authoritative)
+
+- `master` = `f9a7e72fe` (WS-112, 2026-12-01 02:41 -0300); the WS-112 fixes landed before this run.
+- Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+- Result: exit 0, BUILD SUCCESS, 56.792 s; all eight reactor modules SUCCESS; 0 failures and 0 errors.
+- Module test counts: API 59, core 2147 (58 skipped), Bungee 63, Velocity 81, Spigot 138; other
+  modules have no tests. Total 2488 tests.
+- Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/integration-final2.log`.
+- This run supersedes `integration-full1.log` and earns `verified` for every merged workstream,
+  including the six merges that followed the earlier green reactor.
+
+History of the first final run (not authoritative): `integration-final.log` at `master` `646ff72ab`
+was BUILD FAILURE in 35.541 s: core 2146 tests, 2 failures and 8 errors in
+`AuthMeInitializationTest`, `ClassesConsistencyTest` and `WalkFlySpeedRestoreTypeTest`. WS-112
+(`f9a7e72fe`) fixed the four causes:
+1. duplicate `PlayerCache` registration in `AuthMeInitializationTest` removed;
+2. stale initialization exception expectation replaced with normal completion;
+3. `AuthMe.shutdownDrainWaitMillis` made `private final` (reported by `ClassesConsistencyTest`);
+4. null `LOG_LEVEL` guarded to `LogLevel.INFO` in `ConsoleLogger` (null log-level NPE).
+Focused WS-112 core tests were green (30 + 7 tests, 0 failures/errors); the authoritative evidence is
+the full final reactor above. No test was deleted.

@@ -9,6 +9,14 @@ permissions, plugin id/name and package names are part of that contract.
 - Build and tooling commands: [build.md](build.md) (the canonical command reference).
 - User-facing configuration: [config.md](config.md) (generated from `authme-core`).
 
+## Final metrics
+
+Recorded final delta from baseline `8c586db9f` (orchestrator snapshot at WS-112): 191 commits,
+564 files changed, +18,058/−3,353 lines. Main sources: 547 files / 51,378 LOC; tests: 482 files /
+53,281 LOC. The remaster ran 113 workstreams; 106 produced commits merged to `master`, three were
+never opened (WS-34, WS-35, WS-65) and WS-77 plus the WS-111 audit remain unmerged branch commits. See
+[.agents/registry.md](../.agents/registry.md) for the per-workstream record.
+
 ## Architecture
 
 `authme-core` holds the platform-independent authentication logic and compiles to Java 8 bytecode,
@@ -126,10 +134,35 @@ A worker writes only its own report under `.agents/reports/`.
   scans, duplicate labels are non-fatal, and lookups reuse a cached result (ws-10, ws-54).
 - **API compatibility**: 13 event constructors accept null again instead of throwing, restoring
   pre-validation behavior without changing any signature (ws-01, ws-53).
+- **Session and quit paths**: the session-claim monitor no longer spans JDBC or third-party callbacks;
+  quit writes are batched into one statement and row mapping resolves column indices once per result
+  set (ws-93, ws-94, ws-95).
+- **Shutdown and event registration**: disable drains workers on a daemon thread with a bounded join,
+  packet setup no longer holds a monitor across database reads, and ender pearls are tracked by shooter
+  instead of scanned per world (ws-96, ws-97).
+- **Bounded caches and retries**: limbo locks are striped by segment, GeoIP lookups use a bounded
+  positive cache with the reader built outside the lock, premium-name flushes are coalesced, and proxy
+  handshakes retry at most ten times (ws-98, ws-100, ws-109, ws-102).
+- **Query and message hot paths**: auth lookups are batched, message settings are cached on reload,
+  reflection failures are logged once, command-label warnings are one per rejected command, and purge
+  counts only what can be proven (ws-101, ws-99, ws-103, ws-108).
+
+## Final verification
+
+The authoritative full reactor ran at `master` `f9a7e72fe` after WS-112:
+
+```
+JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true
+```
+
+Exit 0, BUILD SUCCESS in 56.792 s; API 59 tests, core 2147 (58 skipped), Bungee 63, Velocity 81,
+Spigot 138 — 2488 tests total, 0 failures and 0 errors. Evidence:
+`integration-final2.log` in `/run/media/linsaftw/SDD/GitHub/ArkFlame/`; the history of the earlier
+failed run and its four fixes is in [.agents/integration.md](../.agents/integration.md).
 
 ## Current status
 
 Live workstream statuses, owners and evidence are recorded in
 [.agents/registry.md](../.agents/registry.md); merge and verification results are in
-[.agents/integration.md](../.agents/integration.md). This page does not duplicate those volatile
-numbers.
+[.agents/integration.md](../.agents/integration.md). Final reactor totals are recorded above and are
+not repeated per workstream.
