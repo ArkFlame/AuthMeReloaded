@@ -1,5 +1,10 @@
 # Worker sessions
 
+Pool ceiling: 20 concurrent. A finished worker's slot is refilled from the backlog.
+Every result is verified with `git cat-file -t <hash>` and `git status --short` before merge.
+
+## Wave 1 and 2
+
 | ID | Branch | Worktree | Session |
 |---|---|---|---|
 | WS-01 | ws/01-api | ws-01 | ses_dd091e2f5ffegZZdvlDJcqTEY3 |
@@ -12,8 +17,11 @@
 | WS-08 | ws/08-crypts | ws-08 | ses_dd091e2d2ffeKYU02qSUt4hxKs |
 | WS-09 | ws/09-security | ws-09 | ses_dd09000f7ffeUCwi3JAhagEi2o |
 | WS-10 | ws/10-command-core | ws-10 | ses_dd09172a2ffeMXgatOJ2SyMox5 |
+| WS-11 | ws/11-command-admin | ws-11 | ses_dd088609affe8xjti6A0kVxEYq |
+| WS-12 | ws/12-command-account | ws-12 | ses_dd085ca34ffeAWnEgdl8fGhwTs |
 | WS-13 | ws/13-command-extra | ws-13 | ses_dd09000f2ffekLNxtzIlpaHuZH |
 | WS-14 | ws/14-service-core | ws-14 | ses_dd08fffe8ffe4DBRhiYgcwBPCZ |
+| WS-15 | ws/15-service-extra | ws-15 | ses_dd085ca1fffewOS3jgRPbCVkw1 |
 | WS-16 | ws/16-listener | ws-16 | ses_dd091e2c9ffehG0ATEGQvjravR |
 | WS-17 | ws/17-platform | ws-17 | ses_dd08fff75ffeB9leZPL7uGA9qd |
 | WS-18 | ws/18-util | ws-18 | ses_dd092d61cffeTuBul9u1m4oYWM |
@@ -22,26 +30,42 @@
 | WS-21 | ws/21-permission | ws-21 | ses_dd08ffe9affe79CjmejClycFj6 |
 | WS-22 | ws/22-spigot | ws-22 | ses_dd08ffe94ffezzRQPJ4598nap3 |
 | WS-23 | ws/23-bungee | ws-23 | ses_dd08ffe8effeRpzHJrBLcptft5 |
-
-| WS-11 | ws/11-command-admin | ws-11 | ses_dd088609affe8xjti6A0kVxEYq |
 | WS-24 | ws/24-velocity | ws-24 | ses_dd0886060ffe1j32uT7s7w5NLX |
-
-| WS-12 | ws/12-command-account | ws-12 | ses_dd085ca34ffeAWnEgdl8fGhwTs |
-| WS-15 | ws/15-service-extra | ws-15 | ses_dd085ca1fffewOS3jgRPbCVkw1 |
-
-
-Pool ceiling: 20 concurrent. A finished worker's slot is refilled from the backlog:
-WS-11 (admin commands), WS-12 (account commands), WS-15 (extra services), WS-24 (velocity),
-WS-25 (tools), WS-26 (build), WS-27 (test hygiene), WS-28 (docs), then second passes.
+| WS-25 | ws/25-tools | ws-25 | ses_dd0818ed9ffeZnqRoNYD9PZ2Ek |
+| WS-26 | ws/26-build | ws-26 | ses_dd0818e3cffevpa3OUd4Q2804m |
+| WS-27 | ws/27-test-infra | ws-27 | ses_dd0818e34ffeNXCtvFOeWWkOob |
+| WS-28 | ws/28-docs | ws-28 | ses_dd0818e22ffeOlHsW7vchlsG65 |
+| WS-29 | ws/29-audit | ws-29 | ses_dd0818ddfffetKrslEHHZWEEVu |
 | WS-30 | ws/30-review | ws-30 | ses_dd07ed806ffeF0Vmff3bOGJeBT |
+| WS-31 | ws/31-test-audit | ws-31 | ses_dd0818dd1ffeyNRPNya5p39gLx |
 | WS-32 | ws/32-data-deep | ws-32 | ses_dd07ed7ffffePVcakqyFeh3drV |
 | WS-33 | ws/33-purge-deep | ws-33 | ses_dd07ed7f8ffeMRDZGXdQVdrIEZ |
 | WS-36 | ws/36-test-data | ws-36 | ses_dd07ed71dffetwLqrpJe765v7X |
-| WS-37 | ws/37-test-process | ws-37 | ses_dd07ed713ffed3gDw0vXh1VN3C |
+| WS-37 | ws/37-test-process | ws-37 | ses_dd0599536ffeL7NZaCIegX0KOy |
 | WS-38 | ws/38-test-ds-util | ws-38 | ses_dd07ed70affeSbavVfJffmnJ6d |
-| WS-29 | ws/29-audit | ws-29 | ses_dd0818ddfffetKrslEHHZWEEVu |
-| WS-31 | ws/31-test-audit | ws-31 | ses_dd0818dd1ffeyNRPNya5p39gLx |
 | WS-39 | ws/39-test-listener | ws-39 | ses_dd0796a0bffe2jQbkDdAdW3aQ2 |
 | WS-40 | ws/40-test-platform | ws-40 | ses_dd0796a00ffeHi639KbIR5DBey |
 | WS-41 | ws/41-test-proxy | ws-41 | ses_dd0790f05ffeWY8Yj9zjEzunrx |
 | WS-42 | ws/42-test-mail | ws-42 | ses_dd0788e6effeqQkK9tOZ25cqdV |
+| WS-43 | ws/43-util-deep | ws-43 | ses_dd074d087ffemv5Gk9nW4rdw0A |
+
+## Wave 3: reliability and performance fixes
+
+| ID | Branch | Worktree | Session |
+|---|---|---|---|
+| WS-44 | ws/44-backup-console | ws-44 | ses_dd059deddffeTaYqLPDFrWSaoP |
+| WS-45 | ws/45-quit-session | ws-45 | ses_dd059dedbffesW0mShE24KyR54 |
+| WS-46 | ws/46-limbo-io | ws-46 | ses_dd059dedaffemVQzwF3kqU7zmg |
+| WS-47 | ws/47-totp-lock | ws-47 | ses_dd059ded0ffeoZOBQ1IrHJPXdV |
+| WS-48 | ws/48-dialog-proc | ws-48 | ses_dd059dec6ffeUFTHqp6ed1k6yF |
+| WS-49 | ws/49-ds-reliability | ws-49 | ses_dd059dec3ffexh04pR8qhuWwau |
+| WS-50 | ws/50-config-layout | ws-50 | ses_dd059dec1ffeGBXlYVkh4tT8RE |
+| WS-51 | ws/51-init-lifecycle | ws-51 | ses_dd059debeffenugLQTZLbWUQYR |
+| WS-52 | ws/52-changepw-cache | ws-52 | ses_dd059debcffeMEf8EO0fBDBi4u |
+| WS-53 | ws/53-api-compat | ws-53 | ses_dd059deb9ffecNbVHIYtPvnQ2c |
+
+## Notes
+
+- WS-32 and WS-37 were rebased after master advanced; their reported hashes are branch heads verified before merge.
+- WS-43's first report was invalid; the redo produced verified commit `9099b1527`, merged through `59e0ba4ee`.
+- Never run two Maven commands against the main `authme-core/target` at the same time.

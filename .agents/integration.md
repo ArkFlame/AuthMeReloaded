@@ -39,3 +39,16 @@ Verification:
 - Read-only test audit merged at `.agents/audits/ws-31-tests.md` (414 test classes, 30 actions).
 
 Authoritative serial core run: 1827 tests, 0 failures, 0 errors, 58 skipped, BUILD SUCCESS (`integration-core3.log`, CORE3_EXIT=0).
+
+## Batch 3: second passes and wave 3
+
+Merged: 11, 06, 24, 26, 27, 36, 40, 42, 29 (audit), 33, 15, 25, 38, 39, 30 (review), 43, 32, 41, 37.
+
+- Full core after wave-2 merges: 1861 tests, 1 error (`AuthMeInitializationTest`), because WS-15 replaced injectable constructors in `DialogStateService` and `PreJoinDialogService` without `@Inject`. Fixed in `11d83ed75`; `AuthMeInitializationTest` 7/7 pass.
+- WS-43 redo commit `9099b1527`; `ExpiringSetTest` overlap with WS-38 dedup resolved in `59e0ba4ee` plus `f51a9e8e3`; expiring suite 27/27 pass.
+- WS-32 rebased to `8fbc5b00e`, data suite 143/143 pass. WS-37 rebased to `1b9f29425`, process/security 289 pass, 58 skipped.
+- WS-25 tools: JDK 25 module test exit 0; default JDK 21 cannot read the pre-existing Java 25 Velocity class.
+- WS-30 review found two P2 defects: Hikari extension SQLException swallowed, and stale `cachedAuth` in async password change. Both assigned to WS-49 and WS-52.
+- WS-53 restores nullable public event constructors in `authme-api`; API 55 tests pass.
+- Pending: full core re-run after this batch (`integration-core5.log`), proxy module tests, and wave-3 worker results.
+
