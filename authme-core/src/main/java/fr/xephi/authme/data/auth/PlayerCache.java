@@ -3,6 +3,7 @@ package fr.xephi.authme.data.auth;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 
+import javax.inject.Inject;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
@@ -19,6 +20,7 @@ public class PlayerCache {
     // One wrapper for the lifetime of the cache rather than a new one (or a full copy) per getCache() call.
     private final Map<String, PlayerAuth> readOnlyCache;
 
+    @Inject
     PlayerCache() {
         this(MAX_CACHED_PLAYERS);
     }
