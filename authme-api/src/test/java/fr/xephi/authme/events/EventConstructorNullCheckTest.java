@@ -66,4 +66,18 @@ class EventConstructorNullCheckTest {
             () -> new PlayerPreAuthEvent(player, true, null, false));
         assertThat(exception.getMessage(), equalTo("source"));
     }
+
+    @Test
+    void rejectsNullPreJoinPlayerName() {
+        NullPointerException exception = assertThrows(NullPointerException.class,
+            () -> new PreJoinDialogEvent(null, null, null, PreJoinDialogEvent.DialogType.LOGIN, true, true));
+        assertThat(exception.getMessage(), equalTo("playerName"));
+    }
+
+    @Test
+    void rejectsNullPreJoinDialogType() {
+        NullPointerException exception = assertThrows(NullPointerException.class,
+            () -> new PreJoinDialogEvent("Bobby", null, null, null, true, true));
+        assertThat(exception.getMessage(), equalTo("dialogType"));
+    }
 }

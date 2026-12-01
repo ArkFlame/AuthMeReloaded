@@ -15,6 +15,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
 
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
@@ -60,8 +61,7 @@ class HikariExtensionFailureTest {
         private final AbstractHikariSqlDataSource dataSource;
 
         Fixture() throws SQLException {
-            Settings settings = mock(Settings.class);
-            TestHelper.returnDefaultsForAllProperties(settings);
+            Settings settings = mockSettings();
 
             Connection connection = mock(Connection.class);
             PreparedStatement statement = mock(PreparedStatement.class);

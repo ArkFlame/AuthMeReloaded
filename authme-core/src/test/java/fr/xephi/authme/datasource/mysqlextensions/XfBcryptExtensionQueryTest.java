@@ -1,6 +1,5 @@
 package fr.xephi.authme.datasource.mysqlextensions;
 
-import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.datasource.Columns;
 import fr.xephi.authme.settings.Settings;
 import org.junit.jupiter.api.Test;
@@ -10,6 +9,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -25,8 +25,7 @@ class XfBcryptExtensionQueryTest {
     @Test
     void shouldFilterTheAuthenticateTableByUserId() throws Exception {
         // given
-        Settings settings = mock(Settings.class);
-        TestHelper.returnDefaultsForAllProperties(settings);
+        Settings settings = mockSettings();
         XfBcryptExtension extension = new XfBcryptExtension(settings, new Columns(settings));
         Connection con = mock(Connection.class);
         PreparedStatement pst = mock(PreparedStatement.class);

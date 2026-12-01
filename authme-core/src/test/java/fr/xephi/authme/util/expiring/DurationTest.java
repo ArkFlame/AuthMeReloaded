@@ -5,8 +5,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.concurrent.TimeUnit;
 
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.equalTo;
+import static fr.xephi.authme.util.expiring.DurationAssertions.assertDuration;
 
 /**
  * Test for {@link Duration}.
@@ -25,11 +24,6 @@ class DurationTest {
     })
     void shouldConvertToAppropriateTimeUnit(long sourceDuration, TimeUnit sourceUnit,
                                             long expectedDuration, TimeUnit expectedUnit) {
-        check(Duration.createWithSuitableUnit(sourceDuration, sourceUnit), expectedDuration, expectedUnit);
-    }
-
-    private static void check(Duration duration, long expectedDuration, TimeUnit expectedUnit) {
-        assertThat(duration.getTimeUnit(), equalTo(expectedUnit));
-        assertThat(duration.getDuration(), equalTo(expectedDuration));
+        assertDuration(Duration.createWithSuitableUnit(sourceDuration, sourceUnit), expectedDuration, expectedUnit);
     }
 }

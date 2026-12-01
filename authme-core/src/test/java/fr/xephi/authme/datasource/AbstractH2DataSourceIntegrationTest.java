@@ -10,14 +10,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.loadSqlInitialize;
+import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.silentClose;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
@@ -40,14 +39,12 @@ abstract class AbstractH2DataSourceIntegrationTest extends AbstractDataSourceInt
         // Check that we have an H2 driver
         Class.forName("org.h2.jdbcx.JdbcDataSource");
 
-        settings = mock(Settings.class);
-        TestHelper.returnDefaultsForAllProperties(settings);
+        settings = mockSettings();
         setProperty(settings, DatabaseSettings.MYSQL_DATABASE, "h2_test");
         setProperty(settings, DatabaseSettings.MYSQL_TABLE, "authme");
         TestHelper.setRealLogger();
 
-        Path sqlInitFile = TestHelper.getJarPath(TestHelper.PROJECT_ROOT + "datasource/sql-initialize.sql");
-        sqlInitialize = new String(Files.readAllBytes(sqlInitFile));
+        sqlInitialize = loadSqlInitialize();
     }
 
     @BeforeEach
