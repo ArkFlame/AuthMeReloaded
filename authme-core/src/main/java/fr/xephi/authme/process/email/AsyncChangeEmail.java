@@ -84,9 +84,9 @@ public class AsyncChangeEmail implements AsynchronousProcess {
             if (emailService.hasAllInformation()) {
                 EmailProcessHelper.sendConfirmationCode(service, emailService, pendingEmailVerificationCache,
                     logger, player, newEmail);
-            } else if (!EmailProcessHelper.persistEmail(service, dataSource, playerCache, auth, player, newEmail,
-                MessageKey.EMAIL_CHANGED_SUCCESS)) {
-                logger.warning("Could not change email for player '" + playerName + "'");
+            } else {
+                EmailProcessHelper.persistEmail(service, dataSource, playerCache, logger, auth, player, newEmail,
+                    MessageKey.EMAIL_CHANGED_SUCCESS);
             }
         }
     }

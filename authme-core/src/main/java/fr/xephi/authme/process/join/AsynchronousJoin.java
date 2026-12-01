@@ -57,8 +57,10 @@ import org.bukkit.entity.Player;
 import javax.inject.Inject;
 import java.net.InetSocketAddress;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -74,6 +76,9 @@ public class AsynchronousJoin implements AsynchronousProcess {
 
     /** Upper bound for waiting on {@link PlayerPreAuthEvent} listeners before continuing the regular join. */
     private long preAuthEventTimeoutMillis = 10_000L;
+
+    /** Lowercase names whose join is in progress; a second JOIN event for the same player is ignored. */
+    private final Set<String> joining = ConcurrentHashMap.newKeySet();
 
     /** Overrides the pre-auth event wait bound (for tests). */
     void setPreAuthEventTimeoutMillis(long millis) {
@@ -183,6 +188,20 @@ public class AsynchronousJoin implements AsynchronousProcess {
             return;
         }
         String name = player.getName().toLowerCase(Locale.ROOT);
+        // A duplicate JOIN event must not create a second limbo player or run conflicting tasks.
+        if (!joining.add(name)) {
+            fine(() -> "Ignoring duplicate join event for " + player.getName());
+            return;
+        }
+        try {
+            processJoinInternal(player, name);
+        } finally {
+            joining.remove(name);
+        }
+    }
+
+    /** Runs one join after the duplicate-event guard has claimed the player. */
+    private void processJoinInternal(Player player, String name) {
         // A quit already in progress owns this player; skip the database lookup and all join work.
         if (ProcessSharedActions.isQuitting(name)) {
             return;
@@ -225,6 +244,10 @@ public class AsynchronousJoin implements AsynchronousProcess {
 
         // Earliest hook for integrations: before session lookups, premium bypass, limbo and prompts.
         if (handlePreAuthEvent(player, auth, name)) {
+            return;
+        }
+        // The pre-auth event waits on the player's owning thread; a quit may have begun meanwhile.
+        if (!player.isOnline() || ProcessSharedActions.isQuitting(name)) {
             return;
         }
 
@@ -391,6 +414,9 @@ public class AsynchronousJoin implements AsynchronousProcess {
         }
         if (event.isCancelled()) {
             fine(() -> "PlayerPreAuthEvent cancelled for " + player.getName() + ", skipping authentication");
+            // AuthMe leaves this player alone, so the OP flag revoked on join must be given back.
+            bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player,
+                () -> limboService.restorePendingOperator(player));
             return true;
         }
         return false;
@@ -402,8 +428,8 @@ public class AsynchronousJoin implements AsynchronousProcess {
      * Online and authenticated guards keep the operation idempotent and safe if the player quit.
      */
     private void performForcedLogin(Player player, PlayerAuth auth, String name) {
-        if (auth == null || !player.isOnline()) {
-            fine(() -> "PlayerPreAuthEvent: forced login skipped for offline or unregistered player "
+        if (auth == null || !player.isOnline() || ProcessSharedActions.isQuitting(name)) {
+            fine(() -> "PlayerPreAuthEvent: forced login skipped for quitting, offline or unregistered player "
                 + player.getName());
             return;
         }
@@ -481,8 +507,10 @@ public class AsynchronousJoin implements AsynchronousProcess {
         final boolean shouldSkipPostJoinDialog = dialogState.skipPostJoinDialog();
 
         bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player, () -> {
-            // Guard: proxy login may have completed between when this task was scheduled and now
-            if (!player.isOnline() || playerCache.isAuthenticated(player.getName())) {
+            // Guard: a proxy login, quit or duplicate join may have claimed the player since scheduling.
+            // Reuse the lowercase snapshot instead of re-reading the player name on the server thread.
+            if (!player.isOnline() || ProcessSharedActions.isQuitting(name)
+                || playerCache.isAuthenticated(name) || limboService.hasLimboPlayer(player)) {
                 return;
             }
             limboService.createLimboPlayer(player, isAuthAvailable);
@@ -504,20 +532,21 @@ public class AsynchronousJoin implements AsynchronousProcess {
                 return;
             }
 
-            if (!shouldSkipPostJoinDialog && hasPostJoinDialogPrerequisites(player)) {
-                bukkitService.runTaskLater(player, () -> showPostJoinDialogIfNecessary(player, isAuthAvailable), 1L);
+            if (!shouldSkipPostJoinDialog && hasPostJoinDialogPrerequisites(player, name)) {
+                bukkitService.runTaskLater(player, () -> showPostJoinDialogIfNecessary(player, name, isAuthAvailable), 1L);
             }
         });
     }
 
     /** Shared dialog prerequisites, evaluated identically at scheduling and execution time. */
-    private boolean hasPostJoinDialogPrerequisites(Player player) {
-        return !playerCache.isAuthenticated(player.getName()) && service.getProperty(RegistrationSettings.USE_DIALOG_UI)
+    private boolean hasPostJoinDialogPrerequisites(Player player, String name) {
+        return !playerCache.isAuthenticated(name) && !ProcessSharedActions.isQuitting(name)
+            && service.getProperty(RegistrationSettings.USE_DIALOG_UI)
             && dialogAdapter.isDialogSupported();
     }
 
-    private void showPostJoinDialogIfNecessary(Player player, boolean isAuthAvailable) {
-        if (!player.isOnline() || !hasPostJoinDialogPrerequisites(player)) {
+    private void showPostJoinDialogIfNecessary(Player player, String name, boolean isAuthAvailable) {
+        if (!player.isOnline() || !hasPostJoinDialogPrerequisites(player, name)) {
             return;
         }
 

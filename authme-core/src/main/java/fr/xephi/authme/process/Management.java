@@ -76,13 +76,13 @@ public class Management {
     }
 
     public void forceLoginFromProxy(String playerName) {
-        String normalizedName = playerName.toLowerCase(Locale.ROOT);
         proxySessionManager.processProxySessionMessage(playerName);
         Player player = bukkitService.getPlayerExact(playerName);
         if (player != null && player.isOnline()) {
             forceLoginFromProxy(player);
-        } else {
-            preJoinDialogService.approvePreJoinForceLogin(normalizedName);
+        } else if (!preJoinDialogService.approvePreJoinForceLogin(playerName.toLowerCase(Locale.ROOT))) {
+            // No online player and no blocked session: report the no-op instead of failing silently.
+            logger.warning("Could not force login of '" + playerName + "': player is offline and has no pre-join session");
         }
     }
 

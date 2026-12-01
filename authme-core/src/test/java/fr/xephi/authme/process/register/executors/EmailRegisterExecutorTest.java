@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -127,5 +128,40 @@ class EmailRegisterExecutorTest {
             verify(commonService).send(player, MessageKey.EMAIL_SEND_FAILURE);
             verifyNoInteractions(syncProcessManager);
         }
+    }
+
+    @Test
+    void shouldRollBackWhenMailSenderThrows() {
+        given(emailService.sendPasswordMail(anyString(), anyString(), anyString()))
+            .willThrow(new IllegalStateException("smtp down"));
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("Laleh");
+        EmailRegisterParams params = EmailRegisterParams.of(player, "test@example.com");
+        String password = "A892C#@";
+        params.setPassword(password);
+
+        executor.executePostPersistAction(params);
+
+        verify(emailService).sendPasswordMail("Laleh", "test@example.com", password);
+        verify(dataSource).removeAuth("Laleh");
+        verify(commonService).send(player, MessageKey.EMAIL_SEND_FAILURE);
+        verifyNoInteractions(syncProcessManager);
+    }
+
+    @Test
+    void shouldResolvePlayerNameOnlyOnce() {
+        given(commonService.getProperty(EmailSettings.RECOVERY_PASSWORD_LENGTH)).willReturn(12);
+        given(passwordSecurity.computeHash(anyString(), anyString())).willAnswer(
+            invocation -> new HashedPassword(invocation.getArgument(0)));
+        given(emailService.sendPasswordMail(anyString(), anyString(), anyString())).willReturn(true);
+        Player player = mockPlayer("Veronica", "123.45.67.89");
+        EmailRegisterParams params = EmailRegisterParams.of(player, "test@example.com");
+
+        executor.buildPlayerAuth(params);
+        params.setPassword("generated");
+        executor.executePostPersistAction(params);
+
+        verify(player, times(1)).getName();
+        verify(syncProcessManager).processSyncEmailRegister(player);
     }
 }

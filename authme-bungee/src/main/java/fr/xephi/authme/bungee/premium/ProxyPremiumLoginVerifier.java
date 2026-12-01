@@ -18,7 +18,9 @@ import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -42,6 +44,8 @@ final class ProxyPremiumLoginVerifier {
     private static final long VERIFIED_TTL_MS = 60_000L;
     private static final long PENDING_TTL_MS = 30_000L;
     private static final long SWEEP_INTERVAL_MS = 1_000L;
+    private static final int MAX_PENDING_VERIFICATIONS = 256;
+    private static final int MAX_VERIFIED_SESSIONS = 256;
 
     private final KeyPair rsaKeyPair;
     private final SecureRandom secureRandom;
@@ -100,6 +104,13 @@ final class ProxyPremiumLoginVerifier {
     byte[] startVerification(String connectionKey, String username, UUID playerUuid, boolean pendingPremiumEnrollment) {
         long now = clock.getAsLong();
         sweepIfDue(now);
+        if (pending.size() >= MAX_PENDING_VERIFICATIONS) {
+            pending.entrySet().stream()
+                .min(Comparator.comparingLong(entry -> entry.getValue().startedAt()))
+                .map(Map.Entry::getKey)
+                .ifPresent(pending::remove);
+            warningLogger.accept("Too many pending proxy premium verifications; evicting the oldest handshake");
+        }
         verified.remove(normalize(username));
         byte[] verifyToken = new byte[4];
         secureRandom.nextBytes(verifyToken);
@@ -185,6 +196,13 @@ final class ProxyPremiumLoginVerifier {
         long now = clock.getAsLong();
         // A verified player who disconnects before perform.login is sent is never looked up again: sweep them here.
         sweepIfDue(now);
+        if (verified.size() >= MAX_VERIFIED_SESSIONS) {
+            verified.entrySet().stream()
+                .min(Comparator.comparingLong(entry -> entry.getValue().verifiedAt()))
+                .map(Map.Entry::getKey)
+                .ifPresent(verified::remove);
+            warningLogger.accept("Too many verified proxy premium sessions; evicting the oldest session");
+        }
         verified.put(normalize(username), new VerifiedSession(mojangUuid, now));
     }
 

@@ -63,6 +63,9 @@ public final class MiniMessageConverter {
         }
         try {
             return AdventureConverter.convert(message);
+        } catch (VirtualMachineError e) {
+            // A broken JVM must not be hidden by the optional-library fallback.
+            throw e;
         } catch (Throwable t) {
             // Never let an optional library or a malformed tag break message delivery.
             return message;

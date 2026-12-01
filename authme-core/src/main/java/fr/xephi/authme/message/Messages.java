@@ -1,6 +1,7 @@
 package fr.xephi.authme.message;
 
 import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.BukkitCompatibilityAdapter;
 import fr.xephi.authme.service.BukkitService;
@@ -18,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Class for retrieving and sending translatable messages to players.
  */
-public class Messages {
+public class Messages implements SettingsDependent {
 
     // Custom Authme tag replaced to new line
     private static final String NEWLINE_TAG = "%nl%";
@@ -31,8 +32,10 @@ public class Messages {
 
     private final BukkitService bukkitService;
     private final MessagesFileHandler messagesFileHandler;
-    private final Settings settings;
     private final BukkitCompatibilityAdapter compatibilityAdapter;
+    /** Settings used on every message path, refreshed by {@link #reload(Settings)} instead of re-read per message. */
+    private volatile boolean miniMessageEnabled;
+    private volatile boolean perPlayerLocaleEnabled;
 
     /*
      * Constructor.
@@ -42,12 +45,20 @@ public class Messages {
              BukkitCompatibilityAdapter compatibilityAdapter) {
         this.messagesFileHandler = messagesFileHandler;
         this.bukkitService = bukkitService;
-        this.settings = settings;
         this.compatibilityAdapter = compatibilityAdapter;
+        reload(settings);
     }
 
     Messages(MessagesFileHandler messagesFileHandler) {
         this(messagesFileHandler, null, null, null);
+    }
+
+    @Override
+    public void reload(Settings settings) {
+        miniMessageEnabled = settings != null
+            && Boolean.TRUE.equals(settings.getProperty(PluginSettings.MINIMESSAGE_ENABLED));
+        perPlayerLocaleEnabled = settings != null
+            && Boolean.TRUE.equals(settings.getProperty(PluginSettings.PER_PLAYER_LOCALE));
     }
 
     /**
@@ -86,6 +97,10 @@ public class Messages {
             // Return empty array instead of array with 1 empty string as entry
             return new String[0];
         }
+        if (message.indexOf('\n') < 0) {
+            // Single-line messages are the common case: skip the split machinery entirely.
+            return new String[]{message};
+        }
         return message.split("\n");
     }
 
@@ -120,7 +135,7 @@ public class Messages {
      * @return The message from the file
      */
     private String retrieveMessage(MessageKey key, CommandSender sender) {
-        String language = PlayerLocaleResolver.resolveLanguage(settings, sender, compatibilityAdapter);
+        String language = PlayerLocaleResolver.resolveLanguage(perPlayerLocaleEnabled, sender, compatibilityAdapter);
         String displayName = sender instanceof Player ? ((Player) sender).getDisplayName() : sender.getName();
         return retrieveMessage(key, sender.getName(), displayName, language);
     }
@@ -138,7 +153,7 @@ public class Messages {
 
     private String retrieveMessage(MessageKey key, String name, String displayName, String language) {
         String message = MiniMessageConverter.convert(
-            messagesFileHandler.getMessage(key.getKey(), language), isMiniMessageEnabled());
+            messagesFileHandler.getMessage(key.getKey(), language), miniMessageEnabled);
         return formatMessage(message, name, displayName);
     }
 
@@ -146,11 +161,12 @@ public class Messages {
         String formatted = message.indexOf('&') >= 0
             ? ChatColor.translateAlternateColorCodes('&', message)
             : message;
-        // String.replace already returns the original instance when the tag is absent, so no
-        // extra contains() pass is needed here.
-        formatted = formatted.replace(NEWLINE_TAG, "\n");
-        formatted = formatted.replace(USERNAME_TAG, name);
-        formatted = formatted.replace(DISPLAYNAME_TAG, displayName);
+        // All global tags start with '%': one guard avoids three replace passes for plain messages.
+        if (message.indexOf('%') >= 0) {
+            formatted = formatted.replace(NEWLINE_TAG, "\n");
+            formatted = formatted.replace(USERNAME_TAG, name);
+            formatted = formatted.replace(DISPLAYNAME_TAG, displayName);
+        }
         return formatted;
     }
 
@@ -184,18 +200,16 @@ public class Messages {
 
     private String applyReplacements(String message, MessageKey key, String[] replacements) {
         String[] tags = key.getTags();
-        if (replacements.length == tags.length) {
+        if (replacements.length != tags.length) {
+            logger.warning("Invalid number of replacements for message key '" + key + "'");
+            return message;
+        }
+        if (message.indexOf('%') >= 0) {
             for (int i = 0; i < tags.length; ++i) {
                 message = message.replace(tags[i], replacements[i]);
             }
-        } else {
-            logger.warning("Invalid number of replacements for message key '" + key + "'");
         }
         return message;
-    }
-
-    private boolean isMiniMessageEnabled() {
-        return settings != null && Boolean.TRUE.equals(settings.getProperty(PluginSettings.MINIMESSAGE_ENABLED));
     }
 
     private void runOnSenderThread(CommandSender sender, Runnable action) {

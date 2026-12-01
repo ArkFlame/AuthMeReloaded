@@ -1,20 +1,17 @@
 package fr.xephi.authme.initialization;
 
-import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.datasource.DataSourceType;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CancellableTask;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.lang.reflect.Field;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,7 +23,7 @@ import static org.mockito.Mockito.verify;
 /**
  * Test for {@link DataSourceProvider}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class DataSourceProviderTest {
 
     @Mock
@@ -38,19 +35,14 @@ class DataSourceProviderTest {
     private DataSource dataSource;
     private CancellableTask warningTask;
 
-    @BeforeAll
-    static void initLogger() {
-        TestHelper.setupLogger();
-    }
-
     @BeforeEach
-    void setup() throws Exception {
+    void setup() {
         provider = new TestProvider();
         dataSource = mock(DataSource.class);
         warningTask = mock(CancellableTask.class);
         provider.dataSourceStub = dataSource;
-        setField("settings", settings);
-        setField("bukkitService", bukkitService);
+        ReflectionTestUtils.setField(DataSourceProvider.class, provider, "settings", settings);
+        ReflectionTestUtils.setField(DataSourceProvider.class, provider, "bukkitService", bukkitService);
         given(settings.getProperty(DatabaseSettings.BACKEND)).willReturn(DataSourceType.SQLITE);
         given(settings.getProperty(DatabaseSettings.USE_CACHING)).willReturn(false);
         given(bukkitService.runTaskAsynchronously(any(Runnable.class))).willReturn(warningTask);
@@ -72,12 +64,6 @@ class DataSourceProviderTest {
         provider.cancelPendingTasks();
 
         verify(warningTask).cancel();
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        Field field = DataSourceProvider.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(provider, value);
     }
 
     private static class TestProvider extends DataSourceProvider {

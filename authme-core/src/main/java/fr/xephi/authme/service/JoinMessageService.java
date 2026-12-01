@@ -28,11 +28,17 @@ public class JoinMessageService {
      * @param string     the join message
      */
     public void putMessage(String playerName, String string) {
+        if (StringUtils.isBlank(playerName) || string == null) {
+            return;
+        }
         joinMessages.put(key(playerName), string);
     }
 
     /** Drops a stored join message of a player who left without logging in. */
     public void removeMessage(String playerName) {
+        if (StringUtils.isBlank(playerName)) {
+            return;
+        }
         joinMessages.remove(key(playerName));
     }
 
@@ -42,6 +48,9 @@ public class JoinMessageService {
      * @param playerName the player name
      */
     public void sendMessage(String playerName) {
+        if (StringUtils.isBlank(playerName)) {
+            return;
+        }
         String joinMessage = joinMessages.remove(key(playerName));
         if (!StringUtils.isBlank(joinMessage)) {
             bukkitService.broadcastMessage(joinMessage);

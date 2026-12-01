@@ -1,6 +1,5 @@
 package fr.xephi.authme.initialization;
 
-import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.data.limbo.LimboService;
@@ -14,7 +13,6 @@ import fr.xephi.authme.settings.properties.RestrictionSettings;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,7 +41,7 @@ import static org.mockito.Mockito.verify;
 /**
  * Test for {@link OnShutdownPlayerSaver}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class OnShutdownPlayerSaverTest {
 
     @InjectMocks
@@ -63,11 +61,6 @@ class OnShutdownPlayerSaverTest {
     private PlayerCache playerCache;
     @Mock
     private LimboService limboService;
-
-    @BeforeAll
-    static void initLogger() {
-        TestHelper.setupLogger();
-    }
 
     @BeforeEach
     void runScheduledWritesInline() {

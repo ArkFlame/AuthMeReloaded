@@ -1,11 +1,16 @@
 package fr.xephi.authme.process.email;
 
+import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.message.MessageKey;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.service.CommonService;
 import org.bukkit.entity.Player;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -24,6 +29,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 @ExtendWith(MockitoExtension.class)
 class EmailProcessHelperTest {
 
+    private final ConsoleLogger logger = ConsoleLoggerFactory.get(EmailProcessHelperTest.class);
+
     @Mock
     private CommonService service;
     @Mock
@@ -33,13 +40,18 @@ class EmailProcessHelperTest {
     @Mock
     private Player player;
 
+    @BeforeAll
+    static void setUpLogger() {
+        TestHelper.setupLogger();
+    }
+
     @ParameterizedTest(name = "save successful={0}")
     @CsvSource({"true, new@example.org, EMAIL_CHANGED_SUCCESS", "false, old@example.org, ERROR"})
     void shouldPersistEmail(boolean saveSuccessful, String expectedEmail, MessageKey expectedMessage) {
         PlayerAuth auth = PlayerAuth.builder().name("bobby").email("old@example.org").build();
         given(dataSource.updateEmail(auth)).willReturn(saveSuccessful);
 
-        boolean result = EmailProcessHelper.persistEmail(service, dataSource, playerCache, auth, player,
+        boolean result = EmailProcessHelper.persistEmail(service, dataSource, playerCache, logger, auth, player,
             "new@example.org", MessageKey.EMAIL_CHANGED_SUCCESS);
 
         assertThat(result, equalTo(saveSuccessful));
@@ -50,5 +62,19 @@ class EmailProcessHelperTest {
             verifyNoInteractions(playerCache);
         }
         verify(service).send(player, expectedMessage);
+    }
+
+    @Test
+    void shouldRestoreEmailAndReportErrorWhenSaveThrows() {
+        PlayerAuth auth = PlayerAuth.builder().name("bobby").email("old@example.org").build();
+        given(dataSource.updateEmail(auth)).willThrow(new IllegalStateException("db down"));
+
+        boolean result = EmailProcessHelper.persistEmail(service, dataSource, playerCache, logger, auth, player,
+            "new@example.org", MessageKey.EMAIL_CHANGED_SUCCESS);
+
+        assertThat(result, equalTo(false));
+        assertThat(auth.getEmail(), equalTo("old@example.org"));
+        verifyNoInteractions(playerCache);
+        verify(service).send(player, MessageKey.ERROR);
     }
 }

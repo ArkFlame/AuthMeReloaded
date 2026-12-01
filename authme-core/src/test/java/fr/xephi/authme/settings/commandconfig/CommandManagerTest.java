@@ -1,10 +1,10 @@
 package fr.xephi.authme.settings.commandconfig;
 
-import com.google.common.io.Files;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.GeoIpService;
 import fr.xephi.authme.settings.SettingsMigrationService;
+import fr.xephi.authme.settings.TestConfigFiles;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +18,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -245,12 +244,12 @@ class CommandManagerTest {
     }
 
     private void initManagerWithCompleteConfig() {
-        copyJarFileAsCommandsYml(TEST_FILES_FOLDER + "commands.complete.yml");
+        TestConfigFiles.copyFromJar(TEST_FILES_FOLDER + "commands.complete.yml", temporaryFolder, "commands.yml");
         initManager();
     }
 
     private void initManagerWithIncompleteConfig() {
-        copyJarFileAsCommandsYml(TEST_FILES_FOLDER + "commands.incomplete.yml");
+        TestConfigFiles.copyFromJar(TEST_FILES_FOLDER + "commands.incomplete.yml", temporaryFolder, "commands.yml");
         initManager();
     }
 
@@ -262,15 +261,5 @@ class CommandManagerTest {
 
     private void initManager() {
         manager = new CommandManager(temporaryFolder, bukkitService, geoIpService, commandMigrationService);
-    }
-
-    private void copyJarFileAsCommandsYml(String path) {
-        File source = TestHelper.getJarFile(path);
-        File destination = new File(temporaryFolder, "commands.yml");
-        try {
-            Files.copy(source, destination);
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

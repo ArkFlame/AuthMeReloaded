@@ -7,6 +7,7 @@ import ch.jalu.injector.InjectorBuilder;
 import com.google.common.io.Files;
 import fr.xephi.authme.api.v3.AuthMeApi;
 import fr.xephi.authme.command.CommandHandler;
+import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.initialization.DataFolder;
 import fr.xephi.authme.initialization.OnShutdownPlayerSaver;
@@ -133,6 +134,8 @@ class AuthMeInitializationTest {
         injector.register(Settings.class, settings);
         injector.register(DataSource.class, mock(DataSource.class));
         injector.register(BukkitService.class, mock(BukkitService.class));
+        // PlayerCache has a package-private constructor, so the injector cannot instantiate it here.
+        injector.register(PlayerCache.class, mock(PlayerCache.class));
         PlatformAdapter platformAdapter = mock(PlatformAdapter.class);
         given(platformAdapter.getListeners()).willReturn(EventRegistrationAdapter.getCommonListeners());
         injector.register(PlatformAdapter.class, platformAdapter);

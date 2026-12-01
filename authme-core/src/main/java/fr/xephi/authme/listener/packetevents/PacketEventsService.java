@@ -18,7 +18,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @NoFieldScan
@@ -57,7 +59,7 @@ public class PacketEventsService implements SettingsDependent {
     /**
      * Sets up the PacketEvents packet listeners.
      */
-    public synchronized void setup() {
+    public void setup() {
         boolean isProxyMode = bungeecordEnabled || packetInterceptionAdapter.isProxyForwardingEnabled();
         boolean needsPremiumPacketVerification = enablePremium
             && !Bukkit.getServer().getOnlineMode()
@@ -78,36 +80,51 @@ public class PacketEventsService implements SettingsDependent {
             return;
         }
 
-        if (protectInvBeforeLogin) {
-            if (registerOnce(inventoryProtectionRegistered,
-                () -> packetInterceptionAdapter.registerInventoryProtection(playerCache, dataSource))) {
-                // Send blank packets to online unauthenticated players (reload scenario)
-                Collection<Player> onlinePlayers = bukkitService.getOnlinePlayers();
-                if (onlinePlayers != null) {
-                    for (Player player : onlinePlayers) {
-                        String name = player.getName();
-                        if (!playerCache.isAuthenticated(name) && dataSource.isAuthAvailable(name)) {
-                            packetInterceptionAdapter.sendBlankInventoryPacket(player);
-                        }
+        // Snapshot players and hit the database before locking: a DB stall must not block
+        // concurrent reload/setup/disable calls that only touch registration flags.
+        List<Player> unauthenticatedPlayers = new ArrayList<>();
+        if (protectInvBeforeLogin && !inventoryProtectionRegistered.get()) {
+            Collection<Player> onlinePlayers = bukkitService.getOnlinePlayers();
+            if (onlinePlayers != null) {
+                for (Player player : onlinePlayers) {
+                    String name = player.getName();
+                    if (!playerCache.isAuthenticated(name) && dataSource.isAuthAvailable(name)) {
+                        unauthenticatedPlayers.add(player);
                     }
                 }
             }
-        } else {
-            unregister(inventoryProtectionRegistered, packetInterceptionAdapter::unregisterInventoryProtection);
         }
 
-        if (denyTabCompleteBeforeLogin) {
-            registerOnce(tabCompleteBlockRegistered,
-                () -> packetInterceptionAdapter.registerTabCompleteBlock(playerCache));
-        } else {
-            unregister(tabCompleteBlockRegistered, packetInterceptionAdapter::unregisterTabCompleteBlock);
+        boolean sendBlankPackets;
+        synchronized (this) {
+            if (protectInvBeforeLogin) {
+                sendBlankPackets = registerOnce(inventoryProtectionRegistered,
+                    () -> packetInterceptionAdapter.registerInventoryProtection(playerCache, dataSource));
+            } else {
+                unregister(inventoryProtectionRegistered, packetInterceptionAdapter::unregisterInventoryProtection);
+                sendBlankPackets = false;
+            }
+
+            if (denyTabCompleteBeforeLogin) {
+                registerOnce(tabCompleteBlockRegistered,
+                    () -> packetInterceptionAdapter.registerTabCompleteBlock(playerCache));
+            } else {
+                unregister(tabCompleteBlockRegistered, packetInterceptionAdapter::unregisterTabCompleteBlock);
+            }
+
+            if (needsPremiumPacketVerification) {
+                registerOnce(premiumVerificationRegistered, () -> packetInterceptionAdapter.registerPremiumVerification(
+                    dataSource, premiumLoginVerifier, pendingPremiumCache, bukkitService));
+            } else {
+                unregister(premiumVerificationRegistered, packetInterceptionAdapter::unregisterPremiumVerification);
+            }
         }
 
-        if (needsPremiumPacketVerification) {
-            registerOnce(premiumVerificationRegistered, () -> packetInterceptionAdapter.registerPremiumVerification(
-                dataSource, premiumLoginVerifier, pendingPremiumCache, bukkitService));
-        } else {
-            unregister(premiumVerificationRegistered, packetInterceptionAdapter::unregisterPremiumVerification);
+        // Third-party packet calls stay outside the lock as well.
+        if (sendBlankPackets) {
+            for (Player player : unauthenticatedPlayers) {
+                packetInterceptionAdapter.sendBlankInventoryPacket(player);
+            }
         }
     }
 
@@ -158,17 +175,29 @@ public class PacketEventsService implements SettingsDependent {
     }
 
     @Override
-    public synchronized void reload(Settings settings) {
+    public void reload(Settings settings) {
         boolean oldProtectInventory = this.protectInvBeforeLogin;
+        boolean protectInventory = settings.getProperty(RestrictionSettings.PROTECT_INVENTORY_BEFORE_LOGIN);
+        boolean denyTabComplete = settings.getProperty(RestrictionSettings.DENY_TABCOMPLETE_BEFORE_LOGIN);
+        boolean premium = settings.getProperty(PremiumSettings.ENABLE_PREMIUM);
+        boolean bungee = settings.getProperty(HooksSettings.BUNGEECORD);
 
-        this.protectInvBeforeLogin = settings.getProperty(RestrictionSettings.PROTECT_INVENTORY_BEFORE_LOGIN);
-        this.denyTabCompleteBeforeLogin = settings.getProperty(RestrictionSettings.DENY_TABCOMPLETE_BEFORE_LOGIN);
-        this.enablePremium = settings.getProperty(PremiumSettings.ENABLE_PREMIUM);
-        this.bungeecordEnabled = settings.getProperty(HooksSettings.BUNGEECORD);
+        boolean restoreInventories;
+        synchronized (this) {
+            this.protectInvBeforeLogin = protectInventory;
+            this.denyTabCompleteBeforeLogin = denyTabComplete;
+            this.enablePremium = premium;
+            this.bungeecordEnabled = bungee;
 
-        // If inventory protection was on and is now disabled, restore inventories for online players
-        if (oldProtectInventory && !protectInvBeforeLogin && inventoryProtectionRegistered.get()) {
-            unregister(inventoryProtectionRegistered, packetInterceptionAdapter::unregisterInventoryProtection);
+            // If inventory protection was on and is now disabled, unregister it before restoring inventories
+            restoreInventories = oldProtectInventory && !protectInventory && inventoryProtectionRegistered.get();
+            if (restoreInventories) {
+                unregister(inventoryProtectionRegistered, packetInterceptionAdapter::unregisterInventoryProtection);
+            }
+        }
+
+        // Player iteration stays outside the lock so setup() can read the database concurrently.
+        if (restoreInventories) {
             Collection<Player> onlinePlayers = bukkitService.getOnlinePlayers();
             if (onlinePlayers != null) {
                 for (Player onlinePlayer : onlinePlayers) {

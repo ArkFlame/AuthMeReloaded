@@ -1,6 +1,8 @@
 package fr.xephi.authme.command;
 
+import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.command.executable.HelpCommand;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.util.StringUtils;
 import fr.xephi.authme.util.Utils;
@@ -9,8 +11,8 @@ import org.bukkit.command.CommandSender;
 import javax.inject.Inject;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -25,6 +27,8 @@ import static fr.xephi.authme.command.FoundResultStatus.UNKNOWN_LABEL;
  */
 public class CommandMapper {
 
+    private static final ConsoleLogger LOGGER = ConsoleLoggerFactory.get(CommandMapper.class);
+
     /**
      * The class of the help command, to which the base label should also be passed in the arguments.
      */
@@ -34,9 +38,9 @@ public class CommandMapper {
     private static final String AUTHME_PREFIX = "authme:";
 
     private final PermissionsManager permissionsManager;
-    /** Immutable case-insensitive base-label lookup, computed once instead of scanning all commands per invocation. */
+    /** Immutable case-insensitive base-label lookup in registration order, computed once at construction. */
     private final Map<String, CommandDescription> baseCommandsByLabel;
-    /** Immutable case-insensitive child-label lookup per base command, computed once at construction. */
+    /** Immutable case-insensitive child-label lookup per base command, also in registration order. */
     private final Map<CommandDescription, Map<String, CommandDescription>> childrenByLabel;
     /** All executable classes, computed once at construction. */
     private final Set<Class<? extends ExecutableCommand>> commandClasses;
@@ -44,16 +48,18 @@ public class CommandMapper {
     @Inject
     public CommandMapper(CommandInitializer commandInitializer, PermissionsManager permissionsManager) {
         this.permissionsManager = permissionsManager;
-        Map<String, CommandDescription> bases = new HashMap<>();
-        Map<CommandDescription, Map<String, CommandDescription>> children = new HashMap<>();
+        Map<String, CommandDescription> bases = new LinkedHashMap<>();
+        Map<CommandDescription, Map<String, CommandDescription>> children = new LinkedHashMap<>();
         Set<Class<? extends ExecutableCommand>> classes = new HashSet<>();
         for (CommandDescription base : commandInitializer.getCommands()) {
             classes.add(base.getExecutableCommand());
-            registerFirstLabel(bases, base.getLabels(), base);
-            Map<String, CommandDescription> baseChildren = new HashMap<>();
+            registerFirstLabel(bases, base.getLabels(), base, "base");
+            Map<String, CommandDescription> baseChildren = new LinkedHashMap<>();
+            String childScope = base.getLabels().isEmpty() ? "child"
+                : "child of '" + base.getLabels().get(0) + "'";
             for (CommandDescription child : base.getChildren()) {
                 classes.add(child.getExecutableCommand());
-                registerFirstLabel(baseChildren, child.getLabels(), child);
+                registerFirstLabel(baseChildren, child.getLabels(), child, childScope);
             }
             children.put(base, Collections.unmodifiableMap(baseChildren));
         }
@@ -62,11 +68,24 @@ public class CommandMapper {
         this.commandClasses = Collections.unmodifiableSet(classes);
     }
 
-    /** Registers a label only if absent, so the first registered command deterministically wins. */
+    /**
+     * Registers a label only if absent, so the first registered command deterministically wins.
+     * Conflicts are reported once per rejected command, naming both the kept and the ignored command.
+     */
     private static void registerFirstLabel(Map<String, CommandDescription> map, List<String> labels,
-                                           CommandDescription command) {
+                                           CommandDescription command, String scope) {
+        List<String> conflicting = new ArrayList<>(labels.size());
         for (String label : labels) {
-            map.putIfAbsent(label.toLowerCase(Locale.ROOT), command);
+            String key = label.toLowerCase(Locale.ROOT);
+            CommandDescription existing = map.putIfAbsent(key, command);
+            if (existing != null && existing != command) {
+                conflicting.add(key);
+            }
+        }
+        if (!conflicting.isEmpty()) {
+            LOGGER.warning("Ignoring " + scope + " label(s) " + conflicting + " of '"
+                + command.getDescription() + "': first registered command '"
+                + map.get(conflicting.get(0)).getDescription() + "' is kept");
         }
     }
 
@@ -117,6 +136,51 @@ public class CommandMapper {
     }
 
     /**
+     * Suggests the labels that can follow the given input, for tab completion. The last part is treated as the
+     * partial label being typed. Suggestions are derived from the immutable registration order, are de-duplicated
+     * by the first-wins label maps, and exclude commands the sender may not use.
+     *
+     * @param sender the command sender, or null if no permission check should be made
+     * @param parts  the command parts entered so far, with the partial label last (may be null or empty)
+     * @return an immutable list of suggestions, possibly empty but never null
+     */
+    public List<String> getTabCompletions(CommandSender sender, List<String> parts) {
+        Map<String, CommandDescription> candidates;
+        String prefix;
+        if (parts == null || parts.isEmpty()) {
+            candidates = baseCommandsByLabel;
+            prefix = "";
+        } else if (parts.size() == 1) {
+            candidates = baseCommandsByLabel;
+            prefix = stripPrefix(parts.get(0));
+        } else if (parts.size() == 2) {
+            CommandDescription base = getBaseCommand(parts.get(0));
+            candidates = base == null ? null : childrenByLabel.get(base);
+            prefix = parts.get(1);
+        } else {
+            return Collections.emptyList();
+        }
+        if (candidates == null) {
+            return Collections.emptyList();
+        }
+
+        List<String> suggestions = new ArrayList<>();
+        for (Map.Entry<String, CommandDescription> entry : candidates.entrySet()) {
+            if (startsWithIgnoreCase(entry.getKey(), prefix)
+                && (sender == null || permissionsManager == null
+                    || permissionsManager.hasPermission(sender, entry.getValue().getPermission()))) {
+                suggestions.add(entry.getKey());
+            }
+        }
+        return suggestions.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(suggestions);
+    }
+
+    private static boolean startsWithIgnoreCase(String value, String prefix) {
+        String safePrefix = prefix == null ? "" : prefix;
+        return safePrefix.isEmpty() || value.regionMatches(true, 0, safePrefix, 0, safePrefix.length());
+    }
+
+    /**
      * Return the command whose label matches the given parts the best. This method is called when
      * a successful mapping could not be performed.
      *
@@ -157,12 +221,15 @@ public class CommandMapper {
     }
 
     private CommandDescription getBaseCommand(String label) {
+        return baseCommandsByLabel.get(stripPrefix(label).toLowerCase(Locale.ROOT));
+    }
+
+    private static String stripPrefix(String label) {
         if (label == null) {
-            return null;
+            return "";
         }
-        String baseLabel = label.regionMatches(true, 0, AUTHME_PREFIX, 0, AUTHME_PREFIX.length())
+        return label.regionMatches(true, 0, AUTHME_PREFIX, 0, AUTHME_PREFIX.length())
             ? label.substring(AUTHME_PREFIX.length()) : label;
-        return baseCommandsByLabel.get(baseLabel.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -200,7 +267,7 @@ public class CommandMapper {
 
     private static double getLabelDifference(CommandDescription command, String givenLabel) {
         if (command.getLabels().isEmpty()) {
-            throw new IllegalStateException("Command does not have any labels set");
+            return Double.MAX_VALUE;
         }
         double minDifference = Double.MAX_VALUE;
         for (String label : command.getLabels()) {

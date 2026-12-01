@@ -26,10 +26,12 @@ import static fr.xephi.authme.mail.MailTestFixtures.assertSmtpTimeouts;
 import static fr.xephi.authme.mail.MailTestFixtures.stubEmailSettings;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -84,6 +86,7 @@ class SendMailSslTest {
 
         assertEmailObject(email, "sender@example.org", "Admin");
         assertThat(email.getSmtpPort(), equalTo("587"));
+        assertThat(email.getSubject(), equalTo("Ricóber chur pasword ése"));
 
         Properties mailProperties = email.getMailSession().getProperties();
         assertThat(mailProperties.getProperty("mail.smtp.starttls.enable"), equalTo("true"));
@@ -142,5 +145,38 @@ class SendMailSslTest {
         given(settings.getProperty(EmailSettings.MAIL_PASSWORD)).willReturn(password);
 
         assertThat(sendMailSsl.hasAllInformation(), equalTo(false));
+    }
+
+    @Test
+    void shouldNotThrowOnUnexpectedSendFailure() throws EmailException {
+        HtmlEmail email = mock(HtmlEmail.class);
+        willThrow(new IllegalStateException("transport broke")).given(email).send();
+        ClassLoader original = Thread.currentThread().getContextClassLoader();
+
+        assertThat(sendMailSsl.sendEmail("body", email), equalTo(false));
+        assertThat(Thread.currentThread().getContextClassLoader(), equalTo(original));
+    }
+
+    @Test
+    void shouldSkipSendForInterruptedThread() throws EmailException {
+        HtmlEmail email = mock(HtmlEmail.class);
+        Thread.currentThread().interrupt();
+        try {
+            assertThat(sendMailSsl.sendEmail("body", email), equalTo(false));
+            assertThat(Thread.currentThread().isInterrupted(), equalTo(true));
+            verify(email, never()).send();
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = { "  " })
+    void shouldRejectBlankCredentialsWhenInitializingMail(String password) {
+        given(settings.getProperty(EmailSettings.MAIL_ACCOUNT)).willReturn("account@example.org");
+        given(settings.getProperty(EmailSettings.MAIL_PASSWORD)).willReturn(password);
+
+        assertThrows(EmailException.class, () -> sendMailSsl.initializeMail("recipient@example.com"));
     }
 }

@@ -1,12 +1,10 @@
 package fr.xephi.authme.initialization;
 
-import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CancellableTask;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.EmailSettings;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -30,7 +28,7 @@ import static org.mockito.Mockito.verify;
 /**
  * Test for {@link OnStartupTasks}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class OnStartupTasksTest {
 
     @InjectMocks
@@ -42,11 +40,6 @@ class OnStartupTasksTest {
     private Settings settings;
     @Mock
     private BukkitService bukkitService;
-
-    @BeforeAll
-    static void initLogger() {
-        TestHelper.setupLogger();
-    }
 
     @Test
     void shouldNotScheduleRecallTaskWhenDisabled() {

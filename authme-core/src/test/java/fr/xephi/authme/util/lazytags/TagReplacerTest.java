@@ -49,6 +49,26 @@ class TagReplacerTest {
         assertThat(result2, contains("pi = 3.14159", "double i = 0"));
     }
 
+    @Test
+    void shouldNotReplaceTagsInsideInsertedValues() {
+        List<Tag<String>> tags = Arrays.asList(
+            createTag("%first", () -> "%second"),
+            createTag("%second", () -> "wrong"));
+
+        TagReplacer<String> tagReplacer = TagReplacer.newReplacer(tags, Arrays.asList("%first"));
+
+        assertThat(tagReplacer.getAdaptedMessages(null), contains("%second"));
+    }
+
+    @Test
+    void shouldInsertReplacementCharactersLiterally() {
+        List<Tag<String>> tags = Arrays.asList(createTag("%value", () -> "$1\\two"));
+
+        TagReplacer<String> tagReplacer = TagReplacer.newReplacer(tags, Arrays.asList("[%value]"));
+
+        assertThat(tagReplacer.getAdaptedMessages(null), contains("[$1\\two]"));
+    }
+
     static final class TestTagService {
         int piCount, selfCount, doubleCount, squareCount;
 

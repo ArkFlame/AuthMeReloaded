@@ -1,9 +1,8 @@
 package fr.xephi.authme.initialization;
 
-import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.SettingsMigrationService;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,7 +10,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.File;
-import java.lang.reflect.Field;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -23,7 +21,7 @@ import static org.mockito.Mockito.mock;
 /**
  * Test for {@link SettingsProvider}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class SettingsProviderTest {
 
     @Mock
@@ -31,16 +29,11 @@ class SettingsProviderTest {
 
     private TestProvider provider;
 
-    @BeforeAll
-    static void initLogger() {
-        TestHelper.setupLogger();
-    }
-
     @BeforeEach
-    void setup() throws Exception {
+    void setup() {
         provider = new TestProvider();
-        setField("dataFolder", mock(File.class));
-        setField("migrationService", migrationService);
+        ReflectionTestUtils.setField(SettingsProvider.class, provider, "dataFolder", mock(File.class));
+        ReflectionTestUtils.setField(SettingsProvider.class, provider, "migrationService", migrationService);
         provider.settingsStub = mock(Settings.class);
     }
 
@@ -60,12 +53,6 @@ class SettingsProviderTest {
 
         assertThat(exception.getMessage(), containsString("Error during initialization of settings"));
         assertThat(provider.loadCount, is(1));
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        Field field = SettingsProvider.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(provider, value);
     }
 
     private static class TestProvider extends SettingsProvider {

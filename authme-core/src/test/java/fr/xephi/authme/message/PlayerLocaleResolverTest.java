@@ -134,4 +134,20 @@ class PlayerLocaleResolverTest {
 
         assertThat(PlayerLocaleResolver.resolveLanguage(null, player, adapter), nullValue());
     }
+
+    @Test
+    void shouldResolveLanguageFromCachedSetting() {
+        Player player = mock(Player.class);
+        BukkitCompatibilityAdapter adapter = mock(BukkitCompatibilityAdapter.class);
+        given(adapter.getPlayerLocale(player)).willReturn(Optional.of("PT_BR"));
+
+        assertThat(PlayerLocaleResolver.resolveLanguage(true, player, adapter), equalTo("br"));
+        assertThat(PlayerLocaleResolver.resolveLanguage(false, player, adapter), nullValue());
+    }
+
+    @Test
+    void shouldNormalizeLocaleCaseWithRootLocale() {
+        assertThat(PlayerLocaleResolver.toLanguageCode("fr_fr"), equalTo("fr"));
+        assertThat(PlayerLocaleResolver.toLanguageCode("IT_IT"), equalTo("it"));
+    }
 }

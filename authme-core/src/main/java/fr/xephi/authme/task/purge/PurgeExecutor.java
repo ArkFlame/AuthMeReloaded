@@ -113,14 +113,44 @@ public class PurgeExecutor {
     }
 
     /**
-     * Deletes the given accounts from AuthMe.
+     * Deletes the given accounts from AuthMe. {@link DataSource#purgeRecords} neither returns the
+     * number of removed rows nor distinguishes names without an account, so the number requested,
+     * the number that had an account and the number skipped are reported separately instead of
+     * claiming a deleted count that the API cannot provide.
      *
      * @param names the name of the accounts to delete
      */
     synchronized void purgeFromAuthMe(Collection<String> names) {
-        dataSource.purgeRecords(names);
-        //TODO ljacqu 20160717: We shouldn't output namedBanned.size() but the actual total that was deleted
-        logger.info(ChatColor.GOLD + "Deleted " + names.size() + " user accounts");
+        int requested = names.size();
+        int withAccount = 0;
+        boolean lookupFailed = false;
+        for (String name : names) {
+            try {
+                if (name != null && dataSource.isAuthAvailable(name)) {
+                    withAccount++;
+                }
+            } catch (RuntimeException e) {
+                lookupFailed = true;
+                break;
+            }
+        }
+
+        try {
+            dataSource.purgeRecords(names);
+        } catch (RuntimeException e) {
+            logger.warning("Requested purge of " + requested + " user account(s): deletion failed; "
+                + withAccount + " account(s) were present and could not be removed");
+            throw e;
+        }
+
+        if (lookupFailed) {
+            logger.warning("Requested purge of " + requested
+                + " user account(s): could not determine how many accounts existed");
+        } else {
+            logger.info(ChatColor.GOLD + "Requested purge of " + requested + " user account(s): "
+                + withAccount + " had an account and were submitted for deletion, "
+                + (requested - withAccount) + " skipped (no account found)");
+        }
     }
 
     /**

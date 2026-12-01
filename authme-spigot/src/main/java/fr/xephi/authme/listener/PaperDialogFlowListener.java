@@ -40,6 +40,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 
 import javax.inject.Inject;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -56,9 +57,13 @@ import java.util.concurrent.TimeUnit;
  */
 public class PaperDialogFlowListener implements Listener {
 
+    private static final int MAX_STALE_CONNECTIONS_PER_SWEEP = 16;
+
     private final ConcurrentMap<Long, CompletableFuture<String>> pendingLoginResponses = new ConcurrentHashMap<>();
     private final ConcurrentMap<Long, CompletableFuture<String>> pendingRegisterResponses = new ConcurrentHashMap<>();
     private final ConcurrentMap<PlayerConfigurationConnection, Long> connectionSessions = new ConcurrentHashMap<>();
+    /** Lets a close event retire exactly its own session instead of scanning every connection. */
+    private final ConcurrentMap<UUID, PlayerConfigurationConnection> connectionsByUuid = new ConcurrentHashMap<>();
 
     @Inject
     private CommonService commonService;
@@ -130,6 +135,7 @@ public class PaperDialogFlowListener implements Listener {
         }
 
         retireSession(connection);
+        sweepStaleConnections();
 
         String normalizedName = playerName.toLowerCase(Locale.ROOT);
         Set<String> unrestrictedNames = commonService.getProperty(RestrictionSettings.UNRESTRICTED_NAMES);
@@ -142,6 +148,12 @@ public class PaperDialogFlowListener implements Listener {
         }
 
         long sessionId = preJoinDialogService.openSession(normalizedName);
+        PlayerConfigurationConnection previous = connectionsByUuid.put(playerId, connection);
+        if (previous != null && previous != connection) {
+            // A new connection for the same player replaces the old session; a missed close event
+            // must not leave the abandoned connection (and its player object) referenced.
+            retireSession(previous);
+        }
         connectionSessions.put(connection, sessionId);
 
         PlayerAuth auth = dataSource.getAuth(normalizedName);
@@ -218,12 +230,9 @@ public class PaperDialogFlowListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerConnectionClose(PlayerConnectionCloseEvent event) {
-        // The event only carries a name and profile id, both shared by every connection using that
-        // name, so retire by connection instead: the ones that are gone, whichever player they were
-        for (PlayerConfigurationConnection connection : connectionSessions.keySet()) {
-            if (!connection.isConnected()) {
-                retireSession(connection);
-            }
+        PlayerConfigurationConnection connection = connectionsByUuid.remove(event.getPlayerUniqueId());
+        if (connection != null) {
+            retireSession(connection);
         }
         if (Bukkit.getPlayerExact(event.getPlayerName()) == null) {
             proxySessionManager.removeLoginRequest(event.getPlayerName());
@@ -263,10 +272,29 @@ public class PaperDialogFlowListener implements Listener {
 
     private void retireSession(PlayerConfigurationConnection connection) {
         Long sessionId = connectionSessions.remove(connection);
-        if (sessionId != null) {
-            PaperDialogSessionSupport.releaseResponse(pendingLoginResponses.remove(sessionId));
-            PaperDialogSessionSupport.releaseResponse(pendingRegisterResponses.remove(sessionId));
-            preJoinDialogService.retireSession(sessionId);
+        if (sessionId == null) {
+            return;
+        }
+        UUID playerId = connection.getProfile().getId();
+        if (playerId != null) {
+            connectionsByUuid.remove(playerId, connection);
+        }
+        PaperDialogSessionSupport.releaseResponse(pendingLoginResponses.remove(sessionId));
+        PaperDialogSessionSupport.releaseResponse(pendingRegisterResponses.remove(sessionId));
+        preJoinDialogService.retireSession(sessionId);
+    }
+
+    /**
+     * Bounded cleanup for connections whose close event was missed. Runs only while a new
+     * configuration phase starts, never on the frequent close path.
+     */
+    private void sweepStaleConnections() {
+        Iterator<PlayerConfigurationConnection> iterator = connectionSessions.keySet().iterator();
+        for (int checked = 0; checked < MAX_STALE_CONNECTIONS_PER_SWEEP && iterator.hasNext(); checked++) {
+            PlayerConfigurationConnection connection = iterator.next();
+            if (!connection.isConnected()) {
+                retireSession(connection);
+            }
         }
     }
 

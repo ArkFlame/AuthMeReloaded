@@ -1,10 +1,13 @@
 package fr.xephi.authme.process.register;
 
 import ch.jalu.injector.factory.SingletonStore;
+import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.events.AuthMeAsyncPreRegisterEvent;
 import fr.xephi.authme.message.MessageKey;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.process.AsynchronousProcess;
 import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.process.register.executors.RegistrationExecutor;
@@ -18,12 +21,21 @@ import fr.xephi.authme.util.PlayerUtils;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Asynchronous processing of a request for registration.
  */
 public class AsyncRegister implements AsynchronousProcess {
+
+    private static final ConsoleLogger LOGGER = ConsoleLoggerFactory.get(AsyncRegister.class);
+
+    /** Normalized names of players whose registration is still being processed. */
+    private final Set<String> registrationsInProgress = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     @Inject
     private DataSource database;
@@ -41,7 +53,22 @@ public class AsyncRegister implements AsynchronousProcess {
      */
     public <P extends RegistrationParameters> void register(RegistrationMethod<P> variant, P parameters) {
         Player player = parameters.getPlayer();
-        if (!preRegisterCheck(variant, player)) {
+        String normalizedName = parameters.getPlayerName().toLowerCase(Locale.ROOT);
+        // A duplicate request (e.g. a double command) must not persist two accounts for the same name.
+        // The name is removed in the finally block so a failed attempt never blocks a benign retry.
+        if (!registrationsInProgress.add(normalizedName)) {
+            return;
+        }
+        try {
+            doRegister(variant, parameters, player, normalizedName);
+        } finally {
+            registrationsInProgress.remove(normalizedName);
+        }
+    }
+
+    private <P extends RegistrationParameters> void doRegister(RegistrationMethod<P> variant, P parameters,
+                                                               Player player, String normalizedName) {
+        if (!preRegisterCheck(variant, player, normalizedName)) {
             return;
         }
 
@@ -50,7 +77,17 @@ public class AsyncRegister implements AsynchronousProcess {
             return;
         }
 
-        if (database.saveAuth(executor.buildPlayerAuth(parameters))) {
+        PlayerAuth auth;
+        try {
+            auth = executor.buildPlayerAuth(parameters);
+        } catch (RuntimeException e) {
+            // Hashing failed before anything was persisted: inform the player and leave no partial account.
+            LOGGER.logException("Could not hash the password for registration of player '"
+                + normalizedName + "':", e);
+            service.send(player, MessageKey.ERROR);
+            return;
+        }
+        if (database.saveAuth(auth)) {
             executor.executePostPersistAction(parameters);
         } else {
             service.send(player, MessageKey.ERROR);
@@ -60,16 +97,15 @@ public class AsyncRegister implements AsynchronousProcess {
     /**
      * Checks if the player is able to register, in that case the {@link AuthMeAsyncPreRegisterEvent} is invoked.
      */
-    private boolean preRegisterCheck(RegistrationMethod<?> variant, Player player) {
-        // Both the cache and the data source normalize names internally; avoid a lowercase copy here.
-        String name = player.getName();
-        if (playerCache.isAuthenticated(name)) {
+    private boolean preRegisterCheck(RegistrationMethod<?> variant, Player player, String normalizedName) {
+        // The cache and the data source normalize names internally; the same snapshot serves both checks.
+        if (playerCache.isAuthenticated(normalizedName)) {
             service.send(player, MessageKey.ALREADY_LOGGED_IN_ERROR);
             return false;
         } else if (!service.getProperty(RegistrationSettings.IS_ENABLED)) {
             service.send(player, MessageKey.REGISTRATION_DISABLED);
             return false;
-        } else if (database.isAuthAvailable(name)) {
+        } else if (database.isAuthAvailable(normalizedName)) {
             service.send(player, MessageKey.NAME_ALREADY_REGISTERED);
             return false;
         }

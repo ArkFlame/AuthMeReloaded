@@ -14,7 +14,6 @@ import fr.xephi.authme.process.SyncProcessManager;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.DialogStateService;
 import fr.xephi.authme.service.PremiumLoginVerifier;
-import fr.xephi.authme.service.SessionService;
 import fr.xephi.authme.service.TeleportationService;
 import fr.xephi.authme.service.ValidationService;
 import fr.xephi.authme.settings.SpawnLoader;
@@ -56,9 +55,6 @@ public class AsynchronousQuit implements AsynchronousProcess {
 
     @Inject
     private VerificationCodeManager codeManager;
-
-    @Inject
-    private SessionService sessionService;
 
     @Inject
     private TeleportationService teleportationService;
@@ -103,20 +99,33 @@ public class AsynchronousQuit implements AsynchronousProcess {
             PlayerAuth cachedAuth = playerCache.getAuth(name);
             boolean wasLoggedIn = cachedAuth != null;
 
+            boolean sessionsEnabled = wasLoggedIn
+                && Boolean.TRUE.equals(service.getProperty(PluginSettings.SESSIONS_ENABLED));
             try {
                 if (wasLoggedIn) {
-                    // One auth for both updates: neither datasource method reads the other's columns.
+                    // One snapshot supplies every column of the quit write.
                     PlayerAuth auth = PlayerAuth.builder().name(name).realName(realName)
                         .lastIp(quitIp(player, cachedAuth)).lastLogin(System.currentTimeMillis()).build();
-                    if (service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)) {
+                    // The builder defaults the world to "world"; a null world marks that no
+                    // quit location was resolved, so the batch must leave those columns alone.
+                    auth.setWorld(null);
+                    if (Boolean.TRUE.equals(service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION))) {
                         try {
                             auth.setQuitLocation(spawnLoader.getPlayerLocationOrSpawn(player));
-                            database.updateQuitLoc(auth);
+                            if (sessionsEnabled) {
+                                database.updateQuitLoc(auth);
+                            }
                         } catch (RuntimeException e) {
                             logger.warning("Could not save the quit location of '" + name + "': " + e.getMessage());
                         }
                     }
-                    database.updateSession(auth);
+                    if (sessionsEnabled) {
+                        // A session may be resumed on the next join, so it must not be revoked here.
+                        database.updateSession(auth);
+                    } else {
+                        // One statement for ip, session columns, location and both flags.
+                        database.updateOnQuit(auth);
+                    }
                 }
             } finally {
                 //always unauthenticate the player - use session only for auto logins on the same ip
@@ -124,12 +133,9 @@ public class AsynchronousQuit implements AsynchronousProcess {
                 codeManager.unverify(name);
 
                 try {
-                    //always update the database when the player quit the game (if sessions are disabled)
-                    if (wasLoggedIn) {
+                    // The batched write already cleared the logged-in flag when sessions are disabled.
+                    if (wasLoggedIn && sessionsEnabled) {
                         database.setUnlogged(name);
-                        if (!service.getProperty(PluginSettings.SESSIONS_ENABLED)) {
-                            sessionService.revokeSession(name);
-                        }
                     }
                 } finally {
                     try {

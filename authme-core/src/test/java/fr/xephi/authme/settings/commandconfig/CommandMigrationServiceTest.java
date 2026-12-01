@@ -7,8 +7,8 @@ import ch.jalu.configme.configurationdata.ConfigurationDataBuilder;
 import ch.jalu.configme.resource.PropertyResource;
 import ch.jalu.configme.resource.YamlFileResource;
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.settings.SettingsMigrationService;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,7 +34,7 @@ import static org.mockito.BDDMockito.given;
 /**
  * Test for {@link CommandMigrationService}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class CommandMigrationServiceTest {
 
     @InjectMocks
@@ -42,11 +42,6 @@ class CommandMigrationServiceTest {
 
     @Mock
     private SettingsMigrationService settingsMigrationService;
-
-    @BeforeAll
-    static void setUpLogger() {
-        TestHelper.setupLogger();
-    }
 
     @ParameterizedTest
     @CsvSource({

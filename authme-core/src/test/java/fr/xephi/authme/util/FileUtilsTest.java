@@ -121,6 +121,14 @@ class FileUtilsTest {
     }
 
     @Test
+    void shouldNotReportSuccessWhenDestinationIsDirectory() {
+        File destination = new File(temporaryFolder, "config.yml");
+        assertThat(destination.mkdirs(), equalTo(true));
+
+        assertThat(FileUtils.copyFileFromResource(destination, "config.yml"), equalTo(false));
+    }
+
+    @Test
     void shouldGetResourceFromJar() {
         assertThat(FileUtils.getResourceFromJar("config.yml"), not(nullValue()));
         assertThat(FileUtils.getResourceFromJar("does-not-exist"), nullValue());

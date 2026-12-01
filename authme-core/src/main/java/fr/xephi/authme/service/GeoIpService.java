@@ -43,6 +43,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
@@ -64,6 +65,10 @@ public class GeoIpService {
     private static final Pattern CHECKSUM_PATTERN = Pattern.compile("[0-9a-fA-F]{32}");
     // Upper bound for the addresses remembered as having no known country
     private static final int MAX_NEGATIVE_CACHE_SIZE = 256;
+    // Upper bound for addresses with a resolved country
+    private static final int MAX_POSITIVE_CACHE_SIZE = 512;
+    // Refresh resolved countries periodically so long-lived servers do not serve stale values forever
+    private static final long POSITIVE_CACHE_TTL_SECONDS = 60L * 60L;
     // Pause after a failed download so a transient outage heals without a restart, but lookups never
     // trigger a download on every login
     private static final long RETRY_COOLDOWN_MS = 10 * 60 * 1000L;
@@ -77,7 +82,14 @@ public class GeoIpService {
     private final Cache<InetAddress, Boolean> unknownCountries = CacheBuilder.newBuilder()
         .maximumSize(MAX_NEGATIVE_CACHE_SIZE)
         .build();
+    // Resolved countries, bounded and expiring so repeated logins skip the reader without unbounded growth
+    private final Cache<InetAddress, Country> knownCountries = CacheBuilder.newBuilder()
+        .maximumSize(MAX_POSITIVE_CACHE_SIZE)
+        .expireAfterWrite(POSITIVE_CACHE_TTL_SECONDS, TimeUnit.SECONDS)
+        .build();
 
+    // Guards initialization decisions and the atomic reader swap; never held during a database load
+    private final Object stateLock = new Object();
     private volatile DatabaseReader databaseReader;
     private volatile boolean downloading;
     private volatile long retryNotBefore;
@@ -107,34 +119,57 @@ public class GeoIpService {
         return databaseReader != null || initializeDatabase();
     }
 
-    /** Serializes one-time initialization so concurrent lookups cannot build two readers. */
-    private synchronized boolean initializeDatabase() {
-        if (databaseReader != null) {
-            return true;
-        }
-        if (downloading) {
-            return false;
-        }
-        if (Files.exists(dataFile)) {
-            try {
-                FileTime lastModifiedTime = Files.getLastModifiedTime(dataFile);
-                if (Duration.between(lastModifiedTime.toInstant(), Instant.now()).toDays() <= UPDATE_INTERVAL_DAYS) {
-                    startReading();
-                    // don't fire the update task - we are up-to-date
-                    return true;
+    /** Decides whether to load the local database, then loads it outside the lock. */
+    private boolean initializeDatabase() {
+        boolean loadLocalDatabase = false;
+        synchronized (stateLock) {
+            if (databaseReader != null) {
+                return true;
+            }
+            if (downloading) {
+                return false;
+            }
+            if (Files.exists(dataFile)) {
+                try {
+                    FileTime lastModifiedTime = Files.getLastModifiedTime(dataFile);
+                    if (Duration.between(lastModifiedTime.toInstant(), Instant.now()).toDays() <= UPDATE_INTERVAL_DAYS) {
+                        // Claim the load so concurrent lookups skip it; the heavy build runs outside the lock
+                        downloading = true;
+                        loadLocalDatabase = true;
+                    } else {
+                        logger.debug("GEO IP database is older than " + UPDATE_INTERVAL_DAYS + " Days");
+                    }
+                } catch (IOException ioEx) {
+                    logger.logException("Failed to load GeoLiteAPI database", ioEx);
+                    return false;
                 }
-                logger.debug("GEO IP database is older than " + UPDATE_INTERVAL_DAYS + " Days");
-            } catch (IOException ioEx) {
-                logger.logException("Failed to load GeoLiteAPI database", ioEx);
+            }
+            if (!loadLocalDatabase) {
+                // File is outdated, missing or unreadable - download it on a cached Bukkit thread
+                scheduleDownload();
                 return false;
             }
         }
-        if (System.currentTimeMillis() < retryNotBefore) {
+        // Build and publish the reader without holding the lock: FileMode.MEMORY maps the whole database
+        try {
+            startReading();
+            return true;
+        } catch (IOException | RuntimeException ex) {
+            logger.logException("Failed to load GeoLiteAPI database", ex);
+            synchronized (stateLock) {
+                // Release the claim so a later lookup can retry instead of staying disabled
+                downloading = false;
+            }
             return false;
         }
-        // set the downloading flag in order to fix race conditions outside
+    }
+
+    /** Schedules an asynchronous download unless the retry cooldown is still active. */
+    private void scheduleDownload() {
+        if (System.currentTimeMillis() < retryNotBefore) {
+            return;
+        }
         downloading = true;
-        // File is outdated or doesn't exist - download it on a cached Bukkit thread
         try {
             bukkitService.runTaskAsynchronously(this::updateDatabase);
         } catch (RuntimeException e) {
@@ -143,7 +178,6 @@ public class GeoIpService {
             retryNotBefore = System.currentTimeMillis() + RETRY_COOLDOWN_MS;
             logger.logException("Could not schedule GEO IP database download", e);
         }
-        return false;
     }
 
     /** Tries to update the database by downloading a new version from the website. */
@@ -196,27 +230,41 @@ public class GeoIpService {
         }
     }
 
-    private synchronized void startReading() throws IOException {
-        DatabaseReader previous = databaseReader;
-        DatabaseReader reader = new DatabaseReader.Builder(dataFile.toFile())
+    /** Builds a reader from the local database and installs it atomically. */
+    private void startReading() throws IOException {
+        // FileMode.MEMORY maps the whole database: build outside the lock so lookups keep flowing
+        DatabaseReader fresh = new DatabaseReader.Builder(dataFile.toFile())
             .withCache(new CHMCache())
             .fileMode(FileMode.MEMORY)
             .build();
-        databaseReader = reader;
-        if (previous != null) {
-            // FileMode.MEMORY keeps the database mapped: release the superseded reader
-            try {
-                previous.close();
-            } catch (IOException e) {
-                logger.warning("Failed to close the previous GEO IP database reader");
-            }
-        }
-        // The data changed: previously unknown addresses may be resolvable now
-        unknownCountries.invalidateAll();
-        logger.info(LICENSE);
+        installReader(fresh);
+    }
 
-        // clear downloading flag, because we now have working reader instance
+    /** Atomically publishes a fully built reader, closes the previous one exactly once and clears both caches. */
+    @VisibleForTesting
+    void installReader(DatabaseReader reader) {
+        DatabaseReader previous;
+        synchronized (stateLock) {
+            previous = databaseReader;
+            databaseReader = reader;
+            // The data changed: cached (and previously unknown) addresses must be resolved again
+            unknownCountries.invalidateAll();
+            knownCountries.invalidateAll();
+        }
+        closeQuietly(previous);
         downloading = false;
+        logger.info(LICENSE);
+    }
+
+    private void closeQuietly(DatabaseReader reader) {
+        if (reader == null) {
+            return;
+        }
+        try {
+            reader.close();
+        } catch (IOException e) {
+            logger.warning("Failed to close the previous GEO IP database reader");
+        }
     }
 
     /**
@@ -358,6 +406,11 @@ public class GeoIpService {
             return fallback;
         }
 
+        // Resolved countries are reused until expiry or a new reader is installed
+        Country known = knownCountries.getIfPresent(address);
+        if (known != null) {
+            return extractor.apply(known);
+        }
         // A miss for the current database cannot change until a new reader is installed
         if (unknownCountries.getIfPresent(address) != null) {
             return fallback;
@@ -370,6 +423,7 @@ public class GeoIpService {
                 unknownCountries.put(address, Boolean.TRUE);
                 return fallback;
             }
+            knownCountries.put(address, country);
             return extractor.apply(country);
         } catch (AddressNotFoundException notFound) {
             unknownCountries.put(address, Boolean.TRUE);

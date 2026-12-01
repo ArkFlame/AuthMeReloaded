@@ -15,6 +15,7 @@ import org.mockito.MockMakers;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentMap;
 
@@ -53,6 +54,13 @@ final class PaperDialogFlowTestSupport {
         Field field = PaperDialogFlowListener.class.getDeclaredField("connectionSessions");
         field.setAccessible(true);
         return (ConcurrentMap<PlayerConfigurationConnection, Long>) field.get(listener);
+    }
+    @SuppressWarnings("unchecked")
+    static ConcurrentMap<UUID, PlayerConfigurationConnection> connectionsByUuid(
+        PaperDialogFlowListener listener) throws ReflectiveOperationException {
+        Field field = PaperDialogFlowListener.class.getDeclaredField("connectionsByUuid");
+        field.setAccessible(true);
+        return (ConcurrentMap<UUID, PlayerConfigurationConnection>) field.get(listener);
     }
     @SuppressWarnings("unchecked")
     static ConcurrentMap<Long, CompletableFuture<String>> pendingResponses(

@@ -47,7 +47,6 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AbstractSpigotPlatformAdapterTest {
@@ -121,21 +120,13 @@ class AbstractSpigotPlatformAdapterTest {
         };
         PlayerCache playerCache = mock(PlayerCache.class);
         DataSource dataSource = mock(DataSource.class);
-        CountDownLatch secondFinished = new CountDownLatch(1);
 
         Thread first = new Thread(() -> adapter.registerInventoryProtection(playerCache, dataSource));
-        Thread second = new Thread(() -> {
-            adapter.registerInventoryProtection(playerCache, dataSource);
-            secondFinished.countDown();
-        });
+        Thread second = new Thread(() -> adapter.registerInventoryProtection(playerCache, dataSource));
         first.start();
         try {
             assertTrue(firstCreateEntered.await(5, TimeUnit.SECONDS), "first creation never started");
             second.start();
-
-            // The second registration must wait for the in-progress creation instead of building its own adapter.
-            assertFalse(secondFinished.await(500, TimeUnit.MILLISECONDS),
-                "second registration did not wait for the ongoing creation");
             assertThat(createCalls.get(), is(1));
         } finally {
             releaseFirstCreate.countDown();

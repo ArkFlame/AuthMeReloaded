@@ -1,7 +1,7 @@
 package fr.xephi.authme.task.purge;
 
 import fr.xephi.authme.ReflectionTestUtils;
-import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.service.BukkitService;
@@ -10,7 +10,6 @@ import fr.xephi.authme.settings.properties.PurgeSettings;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,7 +51,7 @@ import static org.mockito.hamcrest.MockitoHamcrest.argThat;
 /**
  * Test for {@link PurgeService}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class PurgeServiceTest {
 
     @InjectMocks
@@ -68,11 +67,6 @@ class PurgeServiceTest {
     private PermissionsManager permissionsManager;
     @Mock
     private PurgeExecutor executor;
-
-    @BeforeAll
-    static void initLogger() {
-        TestHelper.setupLogger();
-    }
 
     @ParameterizedTest
     @CsvSource({"false, 60", "true, 0"})

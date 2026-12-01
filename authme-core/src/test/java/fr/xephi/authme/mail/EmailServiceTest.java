@@ -30,7 +30,6 @@ import static fr.xephi.authme.mail.MailTestFixtures.capturedMessage;
 import static fr.xephi.authme.mail.MailTestFixtures.stubPasswordMail;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -114,11 +113,9 @@ class EmailServiceTest {
     void shouldDeletePasswordImageWhenSendingFails() throws EmailException {
         HtmlEmail email = stubPasswordMail(settings, sendMailSsl, "Your password is <generatedpass />",
             true, "serverName");
-        given(sendMailSsl.sendEmail(anyString(), eq(email)))
-            .willThrow(new IllegalStateException("mail transport failure"));
+        given(sendMailSsl.sendEmail(anyString(), eq(email))).willReturn(false);
 
-        assertThrows(IllegalStateException.class,
-            () -> emailService.sendPasswordMail("Player", "user@example.com", "new_password"));
+        assertThat(emailService.sendPasswordMail("Player", "user@example.com", "new_password"), equalTo(false));
 
         verify(email).embed(any(DataSource.class), anyString());
         assertThat(new File(dataFolder, "Player_new_pass.jpg").exists(), equalTo(false));
@@ -129,6 +126,7 @@ class EmailServiceTest {
     void shouldHandleMailCreationError(boolean passwordMail, String address) throws EmailException {
         given(sendMailSsl.initializeMail(anyString())).willThrow(EmailException.class);
         if (passwordMail) {
+            given(settings.getPasswordEmailMessage()).willReturn("Your password is <generatedpass />");
             given(sendMailSsl.hasAllInformation()).willReturn(true);
         }
 
@@ -213,10 +211,45 @@ class EmailServiceTest {
         assertThat(image.getName(), equalTo("player_new_pass.jpg"));
     }
 
+    @Test
+    void shouldRenderRepeatedTagsEscapeOnceAndKeepUnrelatedMarkup() throws EmailException {
+        HtmlEmail email = stubPasswordMail(settings, sendMailSsl,
+            "<p><playername /></p><b><playername /></b><servername />"
+                + "<generatedpass /><generatedpass /> <img src=\"cid:image\">",
+            false, "A & B");
+        given(sendMailSsl.sendEmail(anyString(), eq(email))).willReturn(true);
+
+        emailService.sendPasswordMail("<Bob>", "user@example.com", "p&<w>");
+
+        assertThat(capturedMessage(sendMailSsl, email), equalTo(
+            "<p>&lt;Bob&gt;</p><b>&lt;Bob&gt;</b>A &amp; Bp&amp;&lt;w&gt;p&amp;&lt;w&gt; <img src=\"cid:image\">"));
+    }
+
+    @Test
+    void shouldNotSendPasswordMailWithMissingTemplate() throws EmailException {
+        given(settings.getPasswordEmailMessage()).willReturn(null);
+
+        assertThat(emailService.sendPasswordMail("Player", "user@example.com", "new_password"), equalTo(false));
+
+        verify(sendMailSsl, never()).sendEmail(anyString(), any(HtmlEmail.class));
+    }
+
+    @Test
+    void shouldNotSendRecoveryCodeWithMissingTemplate() throws EmailException {
+        given(settings.getProperty(SecuritySettings.RECOVERY_CODE_HOURS_VALID)).willReturn(7);
+        given(settings.getRecoveryCodeEmailMessage()).willReturn(null);
+        mockInitializedEmail(sendMailSsl);
+
+        assertThat(emailService.sendRecoveryCode("Player", "user@example.com", "ABC1234"), equalTo(false));
+
+        verify(sendMailSsl, never()).sendEmail(anyString(), any(HtmlEmail.class));
+    }
+
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = { "  " })
     void shouldNotSendMailToBlankAddress(String address) throws EmailException {
+        given(settings.getPasswordEmailMessage()).willReturn("Your password is <generatedpass />");
         given(sendMailSsl.hasAllInformation()).willReturn(true);
 
         assertThat(emailService.sendPasswordMail("Player", address, "new_password"), equalTo(false));

@@ -1,6 +1,7 @@
 package fr.xephi.authme.settings;
 
 import fr.xephi.authme.TestHelper;
+import fr.xephi.authme.initialization.StartupTestExtension;
 import fr.xephi.authme.settings.properties.EmailSettings;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
@@ -22,7 +23,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 /**
  * Test for {@link SettingsWarner}.
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, StartupTestExtension.class})
 class SettingsWarnerTest {
 
     @InjectMocks

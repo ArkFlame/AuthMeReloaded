@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.loadSqlInitialize;
 import static fr.xephi.authme.datasource.SqlDataSourceTestUtil.mockSettings;
@@ -33,6 +34,8 @@ abstract class AbstractH2DataSourceIntegrationTest extends AbstractDataSourceInt
     private static String sqlInitialize;
     /** Connection to the H2 test database. */
     private HikariDataSource hikariSource;
+    /** Supplies a distinct in-memory database name for every test class and method. */
+    private static final AtomicInteger DATABASE_COUNTER = new AtomicInteger();
 
     @BeforeAll
     static void initializeSettings() throws IOException, ClassNotFoundException {
@@ -54,7 +57,9 @@ abstract class AbstractH2DataSourceIntegrationTest extends AbstractDataSourceInt
         config.setConnectionTestQuery("VALUES 1");
         // Note "ignorecase=true": H2 does not support `COLLATE NOCASE` for case-insensitive equals queries.
         // MySQL is by default case-insensitive so this is OK to make as an assumption.
-        config.addDataSourceProperty("URL", "jdbc:h2:mem:test;ignorecase=true");
+        String databaseName = getClass().getSimpleName() + "_" + DATABASE_COUNTER.incrementAndGet();
+        config.addDataSourceProperty("URL",
+            "jdbc:h2:mem:" + databaseName + ";ignorecase=true;DB_CLOSE_DELAY=-1");
         config.addDataSourceProperty("user", "sa");
         config.addDataSourceProperty("password", "sa");
         HikariDataSource ds = new HikariDataSource(config);
