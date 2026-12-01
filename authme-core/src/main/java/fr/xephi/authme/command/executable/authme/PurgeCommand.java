@@ -2,6 +2,7 @@ package fr.xephi.authme.command.executable.authme;
 
 import com.google.common.primitives.Ints;
 import fr.xephi.authme.command.ExecutableCommand;
+import fr.xephi.authme.command.executable.CommandArguments;
 import fr.xephi.authme.task.purge.PurgeService;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
@@ -23,7 +24,8 @@ public class PurgeCommand implements ExecutableCommand {
 
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
-        Integer days = Ints.tryParse(arguments.get(0));
+        String value = CommandArguments.getOrNull(arguments, 0);
+        Integer days = value == null ? null : Ints.tryParse(value);
         if (days == null) {
             sender.sendMessage(ChatColor.RED + "The value you've entered is invalid!");
             return;

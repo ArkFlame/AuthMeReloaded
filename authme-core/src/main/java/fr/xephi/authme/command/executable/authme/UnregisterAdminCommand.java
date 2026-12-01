@@ -1,5 +1,6 @@
 package fr.xephi.authme.command.executable.authme;
 
+import fr.xephi.authme.command.executable.CommandArguments;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.process.Management;
 import fr.xephi.authme.service.BukkitService;
@@ -21,7 +22,11 @@ public class UnregisterAdminCommand extends AbstractPlayerAuthCommand {
 
     @Override
     public void executeCommand(final CommandSender sender, List<String> arguments) {
-        String playerName = arguments.get(0);
+        String playerName = CommandArguments.getOrNull(arguments, 0);
+        if (playerName == null) {
+            getCommonService().send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+            return;
+        }
         if (!getDataSource().isAuthAvailable(normalizeName(playerName))) {
             getCommonService().send(sender, MessageKey.UNKNOWN_USER);
             return;

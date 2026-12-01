@@ -1,5 +1,6 @@
 package fr.xephi.authme.command.executable.authme;
 
+import fr.xephi.authme.command.executable.CommandArguments;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.message.Messages;
@@ -22,7 +23,11 @@ public abstract class AbstractTotpAdminCommand extends AbstractPlayerAuthCommand
 
     @Override
     public final void executeCommand(CommandSender sender, List<String> arguments) {
-        String playerName = arguments.get(0);
+        String playerName = CommandArguments.getOrNull(arguments, 0);
+        if (playerName == null) {
+            messages.send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+            return;
+        }
         // The lookup and any update hit the database: keep them off the server thread
         bukkitService.runTaskOptionallyAsync(() -> {
             PlayerAuth auth = getDataSource().getAuth(normalizeName(playerName));

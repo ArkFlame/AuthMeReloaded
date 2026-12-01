@@ -64,9 +64,10 @@ public class ConverterCommand implements ExecutableCommand {
 
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
-        Class<? extends Converter> converterClass = arguments.isEmpty()
+        String converterName = arguments.isEmpty() ? null : arguments.get(0);
+        Class<? extends Converter> converterClass = converterName == null
             ? null
-            : CONVERTERS.get(arguments.get(0).toLowerCase(Locale.ROOT));
+            : CONVERTERS.get(converterName.toLowerCase(Locale.ROOT));
         if (converterClass == null) {
             sender.sendMessage("Converters: " + String.join(", ", CONVERTERS.keySet()));
             return;
@@ -82,6 +83,6 @@ public class ConverterCommand implements ExecutableCommand {
             }
         });
 
-        sender.sendMessage("[AuthMe] Successfully started " + arguments.get(0));
+        sender.sendMessage("[AuthMe] Successfully started " + converterName);
     }
 }

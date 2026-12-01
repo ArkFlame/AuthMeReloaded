@@ -18,6 +18,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.hamcrest.MockitoHamcrest.argThat;
 
 /**
@@ -45,6 +46,16 @@ class PlayerAuthViewerTest {
     }
 
     @Test
+    void shouldNotQueryDatabaseForBlankName() {
+        // when
+        authViewer.execute(sender, Collections.singletonList("  "));
+
+        // then
+        verifyNoInteractions(dataSource);
+        verify(sender).sendMessage(argThat(containsString("Example: /authme debug db Bobby")));
+    }
+
+    @Test
     void shouldHandleMissingPlayer() {
         // when
         authViewer.execute(sender, Collections.singletonList("bogus"));
@@ -62,7 +73,7 @@ class PlayerAuthViewerTest {
             .lastIp("127.1.2.7").registrationDate(1111140000000L)
             .totpKey("SECRET1321")
             .build();
-        given(dataSource.getAuth("George")).willReturn(auth);
+        given(dataSource.getAuth("george")).willReturn(auth);
 
         // when
         authViewer.execute(sender, Collections.singletonList("George"));
@@ -83,7 +94,7 @@ class PlayerAuthViewerTest {
             .password("abcd", null)
             .lastIp("127.1.2.7").registrationDate(0L)
             .build();
-        given(dataSource.getAuth("Tar")).willReturn(auth);
+        given(dataSource.getAuth("tar")).willReturn(auth);
 
         // when
         authViewer.execute(sender, Collections.singletonList("Tar"));

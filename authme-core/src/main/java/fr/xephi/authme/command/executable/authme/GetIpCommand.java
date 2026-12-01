@@ -1,6 +1,8 @@
 package fr.xephi.authme.command.executable.authme;
 
+import fr.xephi.authme.command.executable.CommandArguments;
 import fr.xephi.authme.data.auth.PlayerAuth;
+import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.service.BukkitService;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -16,11 +18,16 @@ public class GetIpCommand extends AbstractPlayerAuthCommand {
 
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
-        String playerName = arguments.get(0);
+        String playerName = CommandArguments.getOrNull(arguments, 0);
+        if (playerName == null) {
+            getCommonService().send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+            return;
+        }
+        String normalizedName = normalizeName(playerName);
         // Database access: keep it off the server thread
         bukkitService.runTaskOptionallyAsync(() -> {
             Player player = bukkitService.getPlayerExact(playerName);
-            PlayerAuth auth = getDataSource().getAuth(normalizeName(playerName));
+            PlayerAuth auth = getDataSource().getAuth(normalizedName);
 
             final String displayName = player == null ? playerName : player.getName();
             // getAddress() and its resolved InetAddress may be null for players whose connection is not

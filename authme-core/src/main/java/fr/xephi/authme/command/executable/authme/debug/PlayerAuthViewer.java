@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 
 import static fr.xephi.authme.command.executable.authme.debug.DebugSectionUtils.formatLocation;
 
@@ -38,15 +39,15 @@ class PlayerAuthViewer implements DebugSection {
 
     @Override
     public void execute(CommandSender sender, List<String> arguments) {
-        if (arguments.isEmpty()) {
+        String name = arguments.isEmpty() ? null : arguments.get(0);
+        if (StringUtils.isBlank(name)) {
             sendTitle(sender, "database viewer");
             sender.sendMessage("Enter player name to view his data in the database.");
             sender.sendMessage("Example: /authme debug db Bobby");
             return;
         }
 
-        String name = arguments.get(0);
-        PlayerAuth auth = dataSource.getAuth(name);
+        PlayerAuth auth = dataSource.getAuth(name.toLowerCase(Locale.ROOT));
         if (auth == null) {
             sendTitle(sender, "database viewer");
             sender.sendMessage("No record exists for '" + name + "'");

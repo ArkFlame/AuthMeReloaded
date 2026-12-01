@@ -14,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
+import java.util.Locale;
 
 import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
 import static org.mockito.ArgumentMatchers.eq;
@@ -50,7 +51,7 @@ class GetEmailCommandTest {
     void shouldReportUnknownUser() {
         // given
         String user = "myTestUser";
-        given(dataSource.getEmail(user)).willReturn(DataSourceValueImpl.unknownRow());
+        given(dataSource.getEmail(user.toLowerCase(Locale.ROOT))).willReturn(DataSourceValueImpl.unknownRow());
 
         // when
         command.executeCommand(sender, Collections.singletonList(user));
@@ -64,12 +65,13 @@ class GetEmailCommandTest {
         // given
         String user = "userToView";
         String email = "user.email@example.org";
-        given(dataSource.getEmail(user)).willReturn(DataSourceValueImpl.of(email));
+        given(dataSource.getEmail(user.toLowerCase(Locale.ROOT))).willReturn(DataSourceValueImpl.of(email));
 
         // when
         command.executeCommand(sender, Collections.singletonList(user));
 
         // then
+        verify(dataSource).getEmail(user.toLowerCase(Locale.ROOT));
         verify(service).send(eq(sender), eq(MessageKey.ADMIN_EMAIL_SHOW), eq(user), eq(email));
     }
 
@@ -77,7 +79,7 @@ class GetEmailCommandTest {
     void shouldReportMissingEmail() {
         // given
         String user = "userWithoutEmail";
-        given(dataSource.getEmail(user)).willReturn(DataSourceValueImpl.of(null));
+        given(dataSource.getEmail(user.toLowerCase(Locale.ROOT))).willReturn(DataSourceValueImpl.of(null));
 
         // when
         command.executeCommand(sender, Collections.singletonList(user));

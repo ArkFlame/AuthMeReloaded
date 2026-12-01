@@ -21,9 +21,10 @@ public class GetEmailCommand extends AbstractPlayerAuthCommand {
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
         String playerName = CommandUtils.getTargetPlayerName(sender, arguments);
+        String normalizedName = normalizeName(playerName);
         // Database access: keep it off the server thread
         bukkitService.runTaskOptionallyAsync(() -> {
-            DataSourceValue<String> email = getDataSource().getEmail(playerName);
+            DataSourceValue<String> email = getDataSource().getEmail(normalizedName);
             if (!email.rowExists()) {
                 getCommonService().send(sender, MessageKey.UNKNOWN_USER);
             } else if (Utils.isEmailEmpty(email.getValue())) {

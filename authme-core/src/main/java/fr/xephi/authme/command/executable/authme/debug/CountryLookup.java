@@ -7,11 +7,13 @@ import fr.xephi.authme.permission.PermissionNode;
 import fr.xephi.authme.service.GeoIpService;
 import fr.xephi.authme.service.ValidationService;
 import fr.xephi.authme.settings.properties.ProtectionSettings;
+import fr.xephi.authme.util.StringUtils;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 
 import javax.inject.Inject;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -43,13 +45,13 @@ class CountryLookup implements DebugSection {
     @Override
     public void execute(CommandSender sender, List<String> arguments) {
         sendTitle(sender, "country lookup");
-        if (arguments.isEmpty()) {
+        String argument = arguments.isEmpty() ? null : arguments.get(0);
+        if (StringUtils.isBlank(argument)) {
             sender.sendMessage("Check player: /authme debug cty Bobby");
             sender.sendMessage("Check IP address: /authme debug cty 127.123.45.67");
             return;
         }
 
-        String argument = arguments.get(0);
         if (IS_IP_ADDR.matcher(argument).matches()) {
             outputInfoForIpAddr(sender, argument);
         } else {
@@ -74,7 +76,7 @@ class CountryLookup implements DebugSection {
     }
 
     private void outputInfoForPlayer(CommandSender sender, String name) {
-        PlayerAuth auth = dataSource.getAuth(name);
+        PlayerAuth auth = dataSource.getAuth(name.toLowerCase(Locale.ROOT));
         if (auth == null) {
             sender.sendMessage("No player with name '" + name + "'");
             return;
