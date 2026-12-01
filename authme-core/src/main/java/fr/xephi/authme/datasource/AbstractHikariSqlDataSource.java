@@ -146,7 +146,8 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
             try (ResultSet rs = pst.executeQuery()) {
                 if (rs.next()) {
                     int id = rs.getInt(col.ID);
-                    PlayerAuth auth = SqlDataSourceUtils.buildAuthFromResultSet(rs, col, true);
+                    SqlDataSourceUtils.ColumnIndexes indexes = SqlDataSourceUtils.resolveColumnIndexes(rs, col);
+                    PlayerAuth auth = SqlDataSourceUtils.buildAuthFromResultSet(rs, col, indexes, true);
                     // A failed extension lookup leaves a stale password from the main table; using it could
                     // accept the wrong credentials, so reject the lookup instead of returning partial data.
                     try {
@@ -249,8 +250,9 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
         Map<Integer, PlayerAuth> authsById = new LinkedHashMap<>();
         try (Connection con = getConnection(); PreparedStatement pst = con.prepareStatement(findAllSql);
              ResultSet rs = pst.executeQuery()) {
+            SqlDataSourceUtils.ColumnIndexes indexes = SqlDataSourceUtils.resolveColumnIndexes(rs, col);
             while (rs.next()) {
-                PlayerAuth auth = SqlDataSourceUtils.buildAuthFromResultSet(rs, col, true);
+                PlayerAuth auth = SqlDataSourceUtils.buildAuthFromResultSet(rs, col, indexes, true);
                 auths.add(auth);
                 authsById.put(rs.getInt(col.ID), auth);
             }
@@ -286,8 +288,9 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
         try (Connection con = getConnection();
              PreparedStatement pst = con.prepareStatement(findRecentLoginsSql);
              ResultSet rs = pst.executeQuery()) {
+            SqlDataSourceUtils.ColumnIndexes indexes = SqlDataSourceUtils.resolveColumnIndexes(rs, col);
             while (rs.next()) {
-                players.add(SqlDataSourceUtils.buildAuthFromResultSet(rs, col, true));
+                players.add(SqlDataSourceUtils.buildAuthFromResultSet(rs, col, indexes, true));
             }
         } catch (SQLException e) {
             logSqlException(e);
