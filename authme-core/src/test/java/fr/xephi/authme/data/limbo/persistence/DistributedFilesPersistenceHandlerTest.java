@@ -256,8 +256,7 @@ class DistributedFilesPersistenceHandlerTest {
     private static Location mockLocation(String worldName) {
         World world = mock(World.class);
         given(world.getName()).willReturn(worldName);
-        Location location = mock(Location.class);
-        given(location.getWorld()).willReturn(world);
-        return location;
+        // Real Location: LimboPlayer.getLocation() clones its snapshot, and a mocked clone() returns null.
+        return new Location(world, 0.5, 64.0, 0.5);
     }
 }
