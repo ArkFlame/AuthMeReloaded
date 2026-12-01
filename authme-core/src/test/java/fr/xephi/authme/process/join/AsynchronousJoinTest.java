@@ -66,6 +66,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
+import static fr.xephi.authme.process.ProcessTestFixtures.mockOnlinePlayer;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskLater;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask;
@@ -391,7 +392,7 @@ public class AsynchronousJoinTest {
 
     @Test
     public void shouldRestoreOperatorOfUnregisteredPlayerWhenRegistrationIsOptional() {
-        Player player = mockPlayer("Bobby");
+        Player player = mockOnlinePlayer("Bobby", "127.0.0.1");
         givenDefaultJoinRestrictions(player);
         given(database.getAuth("bobby")).willReturn(null);
         given(service.getProperty(RegistrationSettings.FORCE)).willReturn(false);
@@ -405,7 +406,7 @@ public class AsynchronousJoinTest {
     @ParameterizedTest(name = "canAutoLogin={0}")
     @ValueSource(booleans = {true, false})
     public void shouldHandleFloodgatePlayerOnJoin(boolean canAutoLogin) {
-        Player player = mockPlayer(".Bobby");
+        Player player = mockOnlinePlayer(".Bobby", "127.0.0.1");
         UUID playerId = UUID.fromString("00000000-0000-0000-0009-01f163ba2c3a");
         given(player.getUniqueId()).willReturn(playerId);
         if (canAutoLogin) {
@@ -546,7 +547,7 @@ public class AsynchronousJoinTest {
 
     @Test
     public void shouldShowRegisterPromptForUnregisteredPlayerRequestingForceLogin() {
-        Player player = mockPlayer("Bobby");
+        Player player = mockOnlinePlayer("Bobby", "127.0.0.1");
         givenDefaultJoinRestrictions(player);
         given(database.getAuth("bobby")).willReturn(null);
         given(service.getProperty(RestrictionSettings.PROTECT_INVENTORY_BEFORE_LOGIN)).willReturn(false);
@@ -646,7 +647,7 @@ public class AsynchronousJoinTest {
     }
 
     private Player givenRegisteredPlayer() {
-        Player player = mockPlayer("Bobby");
+        Player player = mockOnlinePlayer("Bobby", "127.0.0.1");
         setUpRegisteredJoin(player);
         return player;
     }
@@ -666,13 +667,5 @@ public class AsynchronousJoinTest {
         given(service.getProperty(RegistrationSettings.USE_DIALOG_UI)).willReturn(false);
         given(pluginHookService.isEssentialsAvailable()).willReturn(false);
         given(service.getProperty(RegistrationSettings.APPLY_BLIND_EFFECT)).willReturn(false);
-    }
-
-    private static Player mockPlayer(String name) {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn(name);
-        given(player.isOnline()).willReturn(true);
-        TestHelper.mockIpAddressToPlayer(player, "127.0.0.1");
-        return player;
     }
 }

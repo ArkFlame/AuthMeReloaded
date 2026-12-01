@@ -1,5 +1,7 @@
 package fr.xephi.authme.process.quit;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.ProxySessionManager;
@@ -26,7 +28,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.concurrent.atomic.AtomicBoolean;
+import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
+import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -83,8 +86,7 @@ class AsynchronousQuitTest {
 
     @Test
     void shouldDropAutoLoginGrantsOnQuit() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn("Bobby");
+        Player player = mockPlayerWithName("Bobby");
 
         asynchronousQuit.processQuit(player);
 
@@ -120,8 +122,7 @@ class AsynchronousQuitTest {
 
     @Test
     void shouldKeepSessionUpdateWhenAddressIsAlreadyGone() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn("Bobby");
+        Player player = mockPlayerWithName("Bobby");
         given(player.getAddress()).willReturn(null);
         given(playerCache.isAuthenticated("bobby")).willReturn(true);
         given(playerCache.getAuth("bobby")).willReturn(
@@ -180,9 +181,7 @@ class AsynchronousQuitTest {
     }
 
     private Player mockLoggedInPlayer() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn("Bobby");
-        TestHelper.mockIpAddressToPlayer(player, "203.0.113.5");
+        Player player = mockPlayer("Bobby", "203.0.113.5");
         given(playerCache.isAuthenticated("bobby")).willReturn(true);
         lenient().when(service.getProperty(PluginSettings.SESSIONS_ENABLED)).thenReturn(true);
         return player;

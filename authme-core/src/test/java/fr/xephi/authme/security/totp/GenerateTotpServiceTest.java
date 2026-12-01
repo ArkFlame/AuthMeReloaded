@@ -89,16 +89,16 @@ class GenerateTotpServiceTest {
     }
 
     @Test
-    void shouldRemoveExpiredEntries() throws InterruptedException {
+    void shouldRemoveExpiredEntries() {
         TotpGenerationResult generationResult = new TotpGenerationResult("key", "url");
         ExpiringMap<String, TotpGenerationResult> generatedKeys =
             ReflectionTestUtils.getFieldValue(GenerateTotpService.class, generateTotpService, "totpKeys");
-        generatedKeys.setExpiration(1, TimeUnit.MILLISECONDS);
+        // Non-positive expirations expire on insertion, so no sleep is needed.
+        generatedKeys.setExpiration(-1, TimeUnit.MILLISECONDS);
         generatedKeys.put("ghost", generationResult);
         generatedKeys.setExpiration(5, TimeUnit.MINUTES);
         generatedKeys.put("ezra", generationResult);
 
-        Thread.sleep(2L);
         generateTotpService.performCleanup();
 
         assertThat(generateTotpService.getGeneratedTotpKey(mockPlayerWithName("Ezra")), equalTo(generationResult));

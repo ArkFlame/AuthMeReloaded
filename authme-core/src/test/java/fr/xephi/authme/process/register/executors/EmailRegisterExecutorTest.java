@@ -1,6 +1,7 @@
 package fr.xephi.authme.process.register.executors;
 
 import fr.xephi.authme.TestHelper;
+
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.mail.EmailService;
@@ -23,11 +24,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static fr.xephi.authme.AuthMeMatchers.hasAuthBasicData;
+import static fr.xephi.authme.process.ProcessTestFixtures.assertRegistrationDateWithin;
+import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static fr.xephi.authme.AuthMeMatchers.stringWithLength;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.greaterThan;
-import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -92,16 +93,16 @@ class EmailRegisterExecutorTest {
         given(commonService.getProperty(EmailSettings.RECOVERY_PASSWORD_LENGTH)).willReturn(12);
         given(passwordSecurity.computeHash(anyString(), anyString())).willAnswer(
             invocation -> new HashedPassword(invocation.getArgument(0)));
-        Player player = mock(Player.class);
-        TestHelper.mockIpAddressToPlayer(player, "123.45.67.89");
-        given(player.getName()).willReturn("Veronica");
+        Player player = mockPlayer("Veronica", "123.45.67.89");
         EmailRegisterParams params = EmailRegisterParams.of(player, "test@example.com");
 
+        long before = System.currentTimeMillis();
         PlayerAuth auth = executor.buildPlayerAuth(params);
+        long after = System.currentTimeMillis();
 
         assertThat(auth, hasAuthBasicData("veronica", "Veronica", "test@example.com", null));
         assertThat(auth.getRegistrationIp(), equalTo("123.45.67.89"));
-        assertThat(Math.abs(auth.getRegistrationDate() - System.currentTimeMillis()), not(greaterThan(1000L)));
+        assertRegistrationDateWithin(auth, before, after);
         assertThat(auth.getPassword().getHash(), stringWithLength(12));
     }
 
