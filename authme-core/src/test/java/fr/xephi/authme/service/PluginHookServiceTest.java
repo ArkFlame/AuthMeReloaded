@@ -165,6 +165,18 @@ class PluginHookServiceTest {
     }
 
     @Test
+    void shouldKeepResolvedHookWithoutRepeatedPluginLookup() {
+        setPluginAvailable(pluginManager, ESSENTIALS, Essentials.class);
+        PluginHookService pluginHookService = new PluginHookService(pluginManager);
+
+        assertThat(pluginHookService.isEssentialsAvailable(), equalTo(true));
+        assertThat(pluginHookService.isEssentialsAvailable(), equalTo(true));
+
+        verify(pluginManager, times(1)).isPluginEnabled(ESSENTIALS);
+        verify(pluginManager, times(1)).getPlugin(ESSENTIALS);
+    }
+
+    @Test
     void shouldUnhookEssentialsAndMultiverse() {
         // given
         setPluginAvailable(pluginManager, ESSENTIALS, Essentials.class);

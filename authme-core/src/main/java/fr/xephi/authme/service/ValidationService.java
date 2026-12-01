@@ -1,6 +1,5 @@
 package fr.xephi.authme.service;
 
-import ch.jalu.configme.properties.Property;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
@@ -73,6 +72,10 @@ public class ValidationService implements Reloadable {
      * @return the validation result
      */
     public ValidationResult validatePassword(String password, String username) {
+        // A null password cannot satisfy the character rule; avoid an NPE for a malformed request
+        if (password == null) {
+            return new ValidationResult(MessageKey.PASSWORD_CHARACTERS_ERROR, passwordRegex.pattern());
+        }
         String passLow = password.toLowerCase(Locale.ROOT);
         if (!passwordRegex.matcher(passLow).matches()) {
             return new ValidationResult(MessageKey.PASSWORD_CHARACTERS_ERROR, passwordRegex.pattern());
@@ -101,8 +104,9 @@ public class ValidationService implements Reloadable {
         // Equivalent to isInsideString('@', email): the '@' must not be the first or last character
         return atIndex > 0 && atIndex < email.length() - 1
             && atIndex == email.lastIndexOf('@') && emailRegex.matcher(email).matches()
-            && validateWhitelistAndBlacklist(email.substring(atIndex + 1),
-                EmailSettings.DOMAIN_WHITELIST, EmailSettings.DOMAIN_BLACKLIST);
+            && isAllowedByLists(email.substring(atIndex + 1),
+                settings.getProperty(EmailSettings.DOMAIN_WHITELIST),
+                settings.getProperty(EmailSettings.DOMAIN_BLACKLIST));
     }
 
     /**
@@ -126,15 +130,16 @@ public class ValidationService implements Reloadable {
      * @return true if the IP address' country is allowed, false otherwise
      */
     public boolean isCountryAdmitted(String hostAddress) {
+        // Read each list once: the old code fetched both properties twice per login
+        List<String> whitelist = settings.getProperty(ProtectionSettings.COUNTRIES_WHITELIST);
+        List<String> blacklist = settings.getProperty(ProtectionSettings.COUNTRIES_BLACKLIST);
         // Check if we have restrictions on country, if not return true and avoid the country lookup
-        if (settings.getProperty(ProtectionSettings.COUNTRIES_WHITELIST).isEmpty()
-            && settings.getProperty(ProtectionSettings.COUNTRIES_BLACKLIST).isEmpty()) {
+        if (Utils.isCollectionEmpty(whitelist) && Utils.isCollectionEmpty(blacklist)) {
             return true;
         }
 
         String countryCode = geoIpService.getCountryCode(hostAddress);
-        boolean isCountryAllowed = validateWhitelistAndBlacklist(countryCode,
-            ProtectionSettings.COUNTRIES_WHITELIST, ProtectionSettings.COUNTRIES_BLACKLIST);
+        boolean isCountryAllowed = isAllowedByLists(countryCode, whitelist, blacklist);
         logger.debug("Country code `{0}` for `{1}` is allowed: {2}", countryCode, hostAddress, isCountryAllowed);
         return isCountryAllowed;
     }
@@ -146,7 +151,8 @@ public class ValidationService implements Reloadable {
      * @return true if unrestricted, false otherwise
      */
     public boolean isUnrestricted(String name) {
-        return settings.getProperty(RestrictionSettings.UNRESTRICTED_NAMES).contains(name.toLowerCase(Locale.ROOT));
+        return name != null && settings.getProperty(RestrictionSettings.UNRESTRICTED_NAMES)
+            .contains(name.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -178,6 +184,10 @@ public class ValidationService implements Reloadable {
      * @return true if the player may join, false if the name restrictions are not satisfied
      */
     public boolean fulfillsNameRestrictions(String name, InetAddress address) {
+        if (name == null || address == null) {
+            // Fail closed: no usable identity to validate against a name restriction
+            return false;
+        }
         Collection<Pattern> restrictions = restrictedNames.get(name.toLowerCase(Locale.ROOT));
         return Utils.isCollectionEmpty(restrictions)
             || matchesRestrictions(restrictions, address.getHostAddress(), new InetSocketAddress(address, 0));
@@ -210,18 +220,15 @@ public class ValidationService implements Reloadable {
      * in the whitelist.
      *
      * @param value the value to verify
-     * @param whitelist the whitelist property
-     * @param blacklist the blacklist property
+     * @param whitelist the resolved whitelist values
+     * @param blacklist the resolved blacklist values
      * @return true if the value is admitted by the lists, false otherwise
      */
-    private boolean validateWhitelistAndBlacklist(String value, Property<List<String>> whitelist,
-                                                  Property<List<String>> blacklist) {
-        List<String> whitelistValue = settings.getProperty(whitelist);
-        if (!Utils.isCollectionEmpty(whitelistValue)) {
-            return containsIgnoreCase(whitelistValue, value);
+    private static boolean isAllowedByLists(String value, List<String> whitelist, List<String> blacklist) {
+        if (!Utils.isCollectionEmpty(whitelist)) {
+            return containsIgnoreCase(whitelist, value);
         }
-        List<String> blacklistValue = settings.getProperty(blacklist);
-        return Utils.isCollectionEmpty(blacklistValue) || !containsIgnoreCase(blacklistValue, value);
+        return Utils.isCollectionEmpty(blacklist) || !containsIgnoreCase(blacklist, value);
     }
 
     private static boolean containsIgnoreCase(Collection<String> values, String value) {

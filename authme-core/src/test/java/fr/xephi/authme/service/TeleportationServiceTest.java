@@ -1,5 +1,6 @@
 package fr.xephi.authme.service;
 
+import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.data.limbo.LimboPlayer;
@@ -27,6 +28,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -286,6 +288,28 @@ class TeleportationServiceTest {
             }
         }
         assertThat(remaining, equalTo(1024));
+    }
+
+    @Test
+    void shouldBoundPreloadedAuthStatusWithoutDroppingAllEntries() {
+        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(false);
+        // Read the settings stubbed in setUp so strict stubbing stays satisfied
+        assertThat(teleportationService.prepareOnJoinSpawnLocation("player0", (World) null), equalTo(null));
+        for (int i = 0; i < 1040; ++i) {
+            teleportationService.preloadAuthStatus("player" + i, i % 2 == 0);
+        }
+
+        Map<String, Boolean> cached = ReflectionTestUtils.getFieldValue(
+            TeleportationService.class, teleportationService, "preloadedAuthStatus");
+        assertThat(cached.size(), equalTo(1024));
+        int surviving = 0;
+        for (int i = 0; i < 1040; ++i) {
+            if (cached.containsKey("player" + i)) {
+                ++surviving;
+            }
+        }
+        // A single-entry eviction keeps the useful entries; clearing the map would discard nearly all of them
+        assertThat(surviving, equalTo(1024));
     }
 
     @Test
