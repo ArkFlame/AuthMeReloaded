@@ -29,7 +29,10 @@ final class ConsoleLoggerFactoryReset {
             Class<?> factory = Class.forName("fr.xephi.authme.output.ConsoleLoggerFactory");
             Field loggers = factory.getDeclaredField("consoleLoggers");
             loggers.setAccessible(true);
-            ((Map<?, ?>) loggers.get(null)).clear();
+            // The core may already have released the cache during a concurrent disable.
+            if (loggers.get(null) instanceof Map<?, ?> cache) {
+                cache.clear();
+            }
             Field settings = factory.getDeclaredField("settings");
             settings.setAccessible(true);
             settings.set(null, null);

@@ -18,6 +18,7 @@ import fr.xephi.authme.util.InternetProtocolUtils;
 import io.papermc.paper.connection.PlayerConfigurationConnection;
 import io.papermc.paper.dialog.DialogResponseView;
 
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -59,10 +60,15 @@ final class PreJoinRegisterProcessor {
             return;
         }
 
+        // Read the registration settings once per submission; error paths reuse this snapshot.
+        RegistrationType registrationType = commonService.getProperty(RegistrationSettings.REGISTRATION_TYPE);
+        RegisterSecondaryArgument secondArg = commonService.getProperty(RegistrationSettings.REGISTER_SECOND_ARGUMENT);
+
         // Registration through the dialog must not bypass the registration captcha requirement
         if (registrationCaptchaManager != null && registrationCaptchaManager.isCaptchaRequired(playerName)) {
             String code = registrationCaptchaManager.getCaptchaCodeOrGenerateNew(playerName);
-            showError(connection, playerName, MessageKey.CAPTCHA_FOR_REGISTRATION_REQUIRED, code);
+            showError(connection, playerName, registrationType, secondArg,
+                MessageKey.CAPTCHA_FOR_REGISTRATION_REQUIRED, code);
             return;
         }
 
@@ -70,22 +76,21 @@ final class PreJoinRegisterProcessor {
             return;
         }
 
-        RegistrationType registrationType = commonService.getProperty(RegistrationSettings.REGISTRATION_TYPE);
-        RegisterSecondaryArgument secondArg = commonService.getProperty(RegistrationSettings.REGISTER_SECOND_ARGUMENT);
         if (registrationType == RegistrationType.EMAIL) {
-            storeEmailRegistration(connection, sessionId, playerName, secondArg, dialogResponseView);
+            storeEmailRegistration(connection, sessionId, playerName, registrationType, secondArg, dialogResponseView);
         } else {
-            storePasswordRegistration(connection, sessionId, playerName, secondArg, dialogResponseView);
+            storePasswordRegistration(connection, sessionId, playerName, registrationType, secondArg, dialogResponseView);
         }
     }
 
     private boolean exceedsRegistrationLimit(PlayerConfigurationConnection connection, String playerName,
                                              long sessionId) {
         InetSocketAddress clientAddress = connection.getClientAddress();
-        if (clientAddress == null) {
+        InetAddress address = clientAddress == null ? null : clientAddress.getAddress();
+        if (address == null) {
             return false;
         }
-        String ip = clientAddress.getAddress().getHostAddress();
+        String ip = address.getHostAddress();
         int maxRegPerIp = commonService.getProperty(RestrictionSettings.MAX_REGISTRATION_PER_IP);
         if (maxRegPerIp <= 0 || InternetProtocolUtils.isLoopbackAddress(ip)) {
             return false;
@@ -102,14 +107,15 @@ final class PreJoinRegisterProcessor {
     }
 
     private void storeEmailRegistration(PlayerConfigurationConnection connection, long sessionId, String playerName,
-                                        RegisterSecondaryArgument secondArg, DialogResponseView view) {
+                                        RegistrationType registrationType, RegisterSecondaryArgument secondArg,
+                                        DialogResponseView view) {
         String email = view.getText("email");
         if (email == null || email.isBlank() || !validationService.validateEmail(email)) {
-            showError(connection, playerName, MessageKey.INVALID_EMAIL);
+            showError(connection, playerName, registrationType, secondArg, MessageKey.INVALID_EMAIL);
             return;
         }
         if (secondArg == RegisterSecondaryArgument.CONFIRMATION && !email.equals(view.getText("confirm"))) {
-            showError(connection, playerName, MessageKey.PASSWORD_MATCH_ERROR);
+            showError(connection, playerName, registrationType, secondArg, MessageKey.PASSWORD_MATCH_ERROR);
             return;
         }
         preJoinDialogService.storePendingEmailRegistration(sessionId, email);
@@ -117,20 +123,21 @@ final class PreJoinRegisterProcessor {
     }
 
     private void storePasswordRegistration(PlayerConfigurationConnection connection, long sessionId,
-                                           String playerName, RegisterSecondaryArgument secondArg,
-                                           DialogResponseView view) {
+                                           String playerName, RegistrationType registrationType,
+                                           RegisterSecondaryArgument secondArg, DialogResponseView view) {
         String password = view.getText("password");
         if (password == null || password.isBlank()) {
-            showError(connection, playerName, MessageKey.INVALID_PASSWORD_LENGTH);
+            showError(connection, playerName, registrationType, secondArg, MessageKey.INVALID_PASSWORD_LENGTH);
             return;
         }
         if (secondArg == RegisterSecondaryArgument.CONFIRMATION && !password.equals(view.getText("confirm"))) {
-            showError(connection, playerName, MessageKey.PASSWORD_MATCH_ERROR);
+            showError(connection, playerName, registrationType, secondArg, MessageKey.PASSWORD_MATCH_ERROR);
             return;
         }
         ValidationService.ValidationResult passwordResult = validationService.validatePassword(password, playerName);
         if (passwordResult.hasError()) {
-            showError(connection, playerName, passwordResult.getMessageKey(), passwordResult.getArgs());
+            showError(connection, playerName, registrationType, secondArg,
+                passwordResult.getMessageKey(), passwordResult.getArgs());
             return;
         }
         String email = null;
@@ -140,7 +147,7 @@ final class PreJoinRegisterProcessor {
             if ((email == null || email.isBlank())
                 ? secondArg == RegisterSecondaryArgument.EMAIL_MANDATORY
                 : !validationService.validateEmail(email)) {
-                showError(connection, playerName, MessageKey.INVALID_EMAIL);
+                showError(connection, playerName, registrationType, secondArg, MessageKey.INVALID_EMAIL);
                 return;
             }
         }
@@ -149,10 +156,9 @@ final class PreJoinRegisterProcessor {
     }
 
     private void showError(PlayerConfigurationConnection connection, String playerName,
+                           RegistrationType registrationType, RegisterSecondaryArgument secondArg,
                            MessageKey key, String... args) {
         String errorMessage = messages.retrieveSingle(playerName, key, args);
-        RegistrationType registrationType = commonService.getProperty(RegistrationSettings.REGISTRATION_TYPE);
-        RegisterSecondaryArgument secondArg = commonService.getProperty(RegistrationSettings.REGISTER_SECOND_ARGUMENT);
         DialogWindowSpec spec = dialogWindowService.createPreJoinRegisterDialog(playerName, registrationType, secondArg);
         connection.getAudience().showDialog(PaperDialogHelper.createPreJoinRegisterDialog(spec.withBody(errorMessage)));
     }

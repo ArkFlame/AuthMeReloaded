@@ -17,6 +17,7 @@ import fr.xephi.authme.settings.properties.RegistrationSettings;
 import io.papermc.paper.connection.PlayerConfigurationConnection;
 import io.papermc.paper.dialog.DialogResponseView;
 
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
@@ -66,7 +67,8 @@ final class PreJoinLoginProcessor {
 
         String normalizedName = playerName.toLowerCase(Locale.ROOT);
         InetSocketAddress clientAddress = connection.getClientAddress();
-        String ip = clientAddress == null ? null : clientAddress.getAddress().getHostAddress();
+        InetAddress address = clientAddress == null ? null : clientAddress.getAddress();
+        String ip = address == null ? null : address.getHostAddress();
         if (loginCaptchaManager.isCaptchaRequired(normalizedName) || (ip != null && tempbanManager.shouldTempban(ip))) {
             PaperDialogSessionSupport.completeResponse(pendingResponses, sessionId, null);
             return;

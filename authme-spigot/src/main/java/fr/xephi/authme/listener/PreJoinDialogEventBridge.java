@@ -1,9 +1,11 @@
 package fr.xephi.authme.listener;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import fr.xephi.authme.events.PreJoinDialogEvent;
 import fr.xephi.authme.service.BukkitService;
 import io.papermc.paper.connection.PlayerConfigurationConnection;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.PluginManager;
 
 import java.net.InetSocketAddress;
 import java.util.logging.Level;
@@ -27,14 +29,18 @@ final class PreJoinDialogEventBridge {
     static boolean shouldShowDialog(PreJoinDialogEvent.DialogType dialogType, String playerName,
                                     PlayerConfigurationConnection connection, BukkitService bukkitService) {
         InetSocketAddress clientAddress = connection.getClientAddress();
-        PreJoinDialogEvent event = new PreJoinDialogEvent(playerName, connection.getProfile().getId(),
+        PlayerProfile profile = connection.getProfile();
+        PreJoinDialogEvent event = new PreJoinDialogEvent(playerName, profile == null ? null : profile.getId(),
             clientAddress == null ? null : clientAddress.getAddress(), dialogType,
             dialogType == PreJoinDialogEvent.DialogType.LOGIN, true);
         try {
             if (bukkitService != null) {
                 bukkitService.callEvent(event);
             } else {
-                Bukkit.getPluginManager().callEvent(event);
+                PluginManager pluginManager = Bukkit.getPluginManager();
+                if (pluginManager != null) {
+                    pluginManager.callEvent(event);
+                }
             }
         } catch (RuntimeException e) {
             LOGGER.log(Level.WARNING, "A PreJoinDialogEvent listener threw an exception", e);

@@ -1,6 +1,8 @@
 package fr.xephi.authme.listener;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import fr.xephi.authme.service.TeleportationService;
+import io.papermc.paper.connection.PlayerConfigurationConnection;
 import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
 import org.bukkit.Location;
 import org.bukkit.event.EventHandler;
@@ -26,7 +28,13 @@ public abstract class AbstractPaperAsyncPlayerSpawnLocationListener implements L
     public void onPlayerSpawn(AsyncPlayerSpawnLocationEvent event) {
         SpawnLocationTracker.markEventCalled();
 
-        String playerName = event.getConnection().getProfile().getName();
+        PlayerConfigurationConnection connection = event.getConnection();
+        PlayerProfile profile = connection == null ? null : connection.getProfile();
+        String playerName = profile == null ? null : profile.getName();
+        // A nameless connection (e.g. mid-reload or shutdown) cannot be looked up; leave the default spawn.
+        if (playerName == null || playerName.isEmpty()) {
+            return;
+        }
         Location originalSpawnLocation = event.getSpawnLocation();
 
         Location customSpawnLocation = determineCustomSpawnLocation(playerName, originalSpawnLocation);
