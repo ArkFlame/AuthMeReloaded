@@ -5,7 +5,6 @@ import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.security.crypts.HashedPassword;
-import fr.xephi.authme.util.UuidUtils;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import javax.inject.Inject;
@@ -84,16 +83,8 @@ public class LimboAuthConverter extends AbstractYamlPluginConverter {
         }
         long regDate = rs.getLong("REGDATE");
         long loginDate = rs.getLong("LOGINDATE");
-        return PlayerAuth.builder()
-            .name(name)
-            .realName(realName)
-            .password(new HashedPassword(hash))
-            .lastIp(rs.getString("IP"))
-            .registrationDate(regDate)
-            .lastLogin(loginDate > 0 ? loginDate : null)
-            .totpKey(rs.getString("TOTPTOKEN"))
-            .uuid(UuidUtils.parseUuidSafely(rs.getString("UUID")))
-            .premiumUuid(UuidUtils.parseUuidSafely(rs.getString("PREMIUMUUID")))
-            .build();
+        return AbstractLibrePremiumConverter.buildPlayerAuth(name, realName, new HashedPassword(hash),
+            rs.getString("IP"), null, regDate, loginDate > 0 ? loginDate : null, rs.getString("TOTPTOKEN"),
+            rs.getString("UUID"), rs.getString("PREMIUMUUID"));
     }
 }

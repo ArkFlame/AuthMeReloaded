@@ -73,17 +73,42 @@ abstract class AbstractLibrePremiumConverter implements Converter {
             return null;
         }
         ImportDates dates = readDates(rs);
+        return buildPlayerAuth(name, rs.getString("last_nickname"), password, rs.getString("ip"),
+            rs.getString("email"), dates.registrationDate, dates.lastLogin, rs.getString("secret"),
+            rs.getString("uuid"), rs.getString("premium_uuid"));
+    }
+
+    /**
+     * Maps the common account columns onto a {@link PlayerAuth}. Shared by converters whose row layouts
+     * differ only in column names and the optional email: a null email leaves the field unset, and null
+     * UUID strings parse to null, preserving the previous per-converter builder chains.
+     *
+     * @param name the lowercase account name
+     * @param realName the original account name, or null
+     * @param password the imported password hash
+     * @param lastIp the last used IP, or null
+     * @param email the email address, or null
+     * @param registrationDate the registration timestamp
+     * @param lastLogin the last login timestamp, or null
+     * @param totpKey the TOTP secret, or null
+     * @param uuid the stored player UUID, or null
+     * @param premiumUuid the stored premium UUID, or null
+     * @return the mapped account
+     */
+    protected static PlayerAuth buildPlayerAuth(String name, String realName, HashedPassword password,
+                                                String lastIp, String email, long registrationDate,
+                                                Long lastLogin, String totpKey, String uuid, String premiumUuid) {
         return PlayerAuth.builder()
             .name(name)
-            .realName(rs.getString("last_nickname"))
+            .realName(realName)
             .password(password)
-            .lastIp(rs.getString("ip"))
-            .email(rs.getString("email"))
-            .registrationDate(dates.registrationDate)
-            .lastLogin(dates.lastLogin)
-            .totpKey(rs.getString("secret"))
-            .uuid(UuidUtils.parseUuidSafely(rs.getString("uuid")))
-            .premiumUuid(UuidUtils.parseUuidSafely(rs.getString("premium_uuid")))
+            .lastIp(lastIp)
+            .email(email)
+            .registrationDate(registrationDate)
+            .lastLogin(lastLogin)
+            .totpKey(totpKey)
+            .uuid(UuidUtils.parseUuidSafely(uuid))
+            .premiumUuid(UuidUtils.parseUuidSafely(premiumUuid))
             .build();
     }
 

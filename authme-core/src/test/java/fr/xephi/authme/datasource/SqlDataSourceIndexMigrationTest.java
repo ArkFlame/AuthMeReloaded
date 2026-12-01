@@ -115,6 +115,20 @@ class SqlDataSourceIndexMigrationTest {
         verify(logger).warning(argThat(containsString("Could not index column '" + col.EMAIL + "'")));
     }
 
+    @Test
+    void shouldReadIndexMetadataOnceForAllColumns() throws SQLException {
+        DatabaseMetaData metaData = mock(DatabaseMetaData.class);
+        ResultSet noIndexes = mock(ResultSet.class);
+        given(noIndexes.next()).willReturn(false);
+        given(metaData.getIndexInfo(any(), any(), anyString(), anyBoolean(), anyBoolean())).willReturn(noIndexes);
+        Statement statement = mock(Statement.class);
+
+        dataSource.ensureIndexes(metaData, statement, null, consoleLogger);
+
+        verify(metaData, times(1)).getIndexInfo(any(), any(), anyString(), anyBoolean(), anyBoolean());
+        verify(statement, times(5)).executeUpdate(anyString());
+    }
+
     private Set<String> indexNamesFor(String column) throws SQLException {
         Set<String> names = new HashSet<>();
         try (ResultSet rs = connection.getMetaData().getIndexInfo(null, null, "AUTHME", false, false)) {

@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,5 +50,14 @@ class SqlDataSourceIndexTest {
         }
 
         assertTrue(SqlDataSourceUtils.isColumnIndexed(connection.getMetaData(), null, "AUTHME", "ip"));
+    }
+
+    @Test
+    void shouldExposeIndexedColumnsAsLowerCaseSet() throws SQLException {
+        Set<String> columns = SqlDataSourceUtils.getIndexedColumns(connection.getMetaData(), null, "AUTHME");
+
+        assertTrue(columns.contains("id"));
+        assertTrue(columns.contains("username"));
+        assertFalse(columns.contains("ip"));
     }
 }

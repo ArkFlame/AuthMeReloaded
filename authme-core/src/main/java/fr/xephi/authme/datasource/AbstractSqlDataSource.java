@@ -313,12 +313,16 @@ public abstract class AbstractSqlDataSource implements DataSource {
      */
     protected void ensureIndexes(DatabaseMetaData md, Statement st, String catalog, ConsoleLogger logger) {
         String[] columns = {col.LAST_IP, col.LAST_LOGIN, col.EMAIL, col.IS_LOGGED, col.PREMIUM_UUID};
+        Set<String> indexedColumns = null;
         for (String column : columns) {
             if (column == null || column.isEmpty()) {
                 continue;
             }
             try {
-                if (SqlDataSourceUtils.isColumnIndexed(md, catalog, tableName, column)) {
+                if (indexedColumns == null) {
+                    indexedColumns = SqlDataSourceUtils.getIndexedColumns(md, catalog, tableName);
+                }
+                if (indexedColumns.contains(column.toLowerCase(Locale.ROOT))) {
                     continue;
                 }
                 String indexName = "idx_" + tableName + "_" + column;

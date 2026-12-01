@@ -326,6 +326,27 @@ class BungeeReceiverTest extends BungeeTestFixture {
         verify(bungeeSender).sendPremiumList(triggeringPlayer, List.of("Alice"));
     }
 
+    @Test
+    void shouldPickFirstOnlinePlayerAsCarrierAndIgnoreTheRest() {
+        // given
+        given(settings.getProperty(HooksSettings.BUNGEECORD)).willReturn(true);
+        given(dataSource.getPremiumUsernames()).willReturn(List.of("Alice"));
+        setBukkitServiceToRunTaskAsynchronously(bukkitService);
+        setBukkitServiceToScheduleSyncTaskFromOptionallyAsyncTask(bukkitService);
+        Player first = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        Player second = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(bukkitService.getOnlinePlayers()).willReturn(List.of(first, second));
+
+        BungeeReceiver receiver = newReceiver();
+
+        // when
+        receiver.onPluginMessageReceived("authme:main", second, buildProxyStartedPayload("velocity"));
+
+        // then
+        verify(bungeeSender).sendPremiumList(first, List.of("Alice"));
+        verify(bungeeSender, never()).sendPremiumList(second, List.of("Alice"));
+    }
+
     /** Stubs the enabled and shared-secret state used by perform.login messages. */
     private void givenBungeeReceiverReady() {
         given(settings.getProperty(HooksSettings.BUNGEECORD)).willReturn(true);

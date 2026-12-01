@@ -153,7 +153,11 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         // during the async DB query. Fall back to the triggering player so the list
         // still goes out when no fully-joined player exists yet (first join during
         // the login phase) or the single online player disconnected mid-query.
-        Player carrier = bukkitService.getOnlinePlayers().stream().findFirst().orElse(player);
+        Player carrier = player;
+        for (Player online : bukkitService.getOnlinePlayers()) {
+            carrier = online;
+            break;
+        }
         if (carrier == null) {
             logger.warning("Cannot send premium list to proxy '" + proxyName
                 + "': no online player available as carrier.");

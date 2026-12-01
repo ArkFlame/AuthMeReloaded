@@ -13,8 +13,10 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
@@ -317,7 +319,8 @@ public final class SqlDataSourceUtils {
     }
 
     /**
-     * Returns whether any index of the table covers the given column.
+     * Returns whether any index of the table covers the given column. Column names are compared
+     * case-insensitively because metadata casing differs across SQL dialects.
      *
      * @param metaData the database meta data
      * @param catalog the catalog to look in, or null for the default one
@@ -327,14 +330,31 @@ public final class SqlDataSourceUtils {
      */
     public static boolean isColumnIndexed(DatabaseMetaData metaData, String catalog, String tableName,
                                           String columnName) throws SQLException {
+        return getIndexedColumns(metaData, catalog, tableName).contains(columnName.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Reads the columns covered by the table's indexes once. Callers checking several columns should read
+     * this set once per table and reuse it instead of asking the database metadata for every column.
+     *
+     * @param metaData the database meta data
+     * @param catalog the catalog to look in, or null for the default one
+     * @param tableName the name of the table
+     * @return the lowercase names of all indexed columns, including primary keys
+     * @throws SQLException if the index metadata cannot be read
+     */
+    public static Set<String> getIndexedColumns(DatabaseMetaData metaData, String catalog, String tableName)
+        throws SQLException {
+        Set<String> columns = new HashSet<>();
         try (ResultSet rs = metaData.getIndexInfo(catalog, null, tableName, false, false)) {
             while (rs.next()) {
-                if (columnName.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) {
-                    return true;
+                String columnName = rs.getString("COLUMN_NAME");
+                if (columnName != null) {
+                    columns.add(columnName.toLowerCase(Locale.ROOT));
                 }
             }
-            return false;
         }
+        return columns;
     }
 
     /**
