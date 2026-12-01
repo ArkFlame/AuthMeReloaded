@@ -1,8 +1,9 @@
 # Architecture
 
-AuthMeRemastered is a Maven reactor (`authme-parent`) with **eight modules**: four built by default
-and four added by the `java21-modules` profile. This page records the module layout in the tree
-today. The Spigot 1.16–1.21.x lines are now merged into a single `authme-spigot` module that builds
+AuthMeRemastered is a Maven reactor (`authme-parent`) with **seven modules**: four built by default
+and three added by the `java21-modules` profile. This page records the module layout in the tree
+today; [REMASTER.md](REMASTER.md) explains how this tree is refactored and verified.
+The Spigot 1.16–1.21.x lines are now merged into a single `authme-spigot` module that builds
 one jar; `authme-core` stays at Java 8 bytecode so the 1.8 jar keeps working on Spigot 1.8+, and the
 proxy plugins remain separate deliverables. No configuration keys, messages, permissions, plugin id or
 package names changed during that merge.
@@ -16,7 +17,7 @@ modules marked **JDK 21+ profile** on JDK 21+ (Velocity itself needs JDK 25+ to 
 | --- | --- | --- | --- |
 | `authme-api` | always | jar, Java 8 | Public events only; depends on `spigot-api`, `joml` and `bungeecord-chat`. |
 | `authme-core` | always | jar, Java 8 (`core.java.version=8`) | Authentication logic, services, commands, data sources and platform abstractions. Tests run on the reactor JDK. |
-| `authme-tools` | always | jar, Java 17 (21 on JDK 21+) | Standalone converter/utility tooling built on core. |
+| `authme-tools` | always | jar, Java 17 | Standalone converter/utility tooling built on core. |
 | `authme-spigot-1.8` | always | jar, Java 8 | Shaded jar for Spigot 1.8.8; carries 14 library relocations and uses the Bukkit scheduler. |
 | `authme-bungee` | JDK 21+ profile | jar, Java 21 | BungeeCord proxy plugin. |
 | `authme-spigot` | JDK 21+ profile | jar (`-Spigot.jar`), Java 17 + Java 21 | One jar for Spigot 1.16–1.21.x, Paper and Folia; the adapter is chosen at startup (see below). |

@@ -16,7 +16,7 @@ Every commit to `master` is built and published automatically:
 
 | File | For |
 |------|-----|
-| `AuthMeRemastered-<version>-<sha>-Spigot.jar` | Spigot 1.16-1.21.x, Paper and Folia (one jar, adapter chosen at startup; Java 17+, Java 21 for Paper and dialogs) |
+| `AuthMeRemastered-<version>-<sha>-Spigot.jar` | Spigot 1.16-1.21.x, Paper and Folia (one jar, adapter chosen at startup; Java 17+; Java 21 enables the dialog adapter) |
 | `AuthMeRemastered-<version>-<sha>-Spigot-1.8.jar` | Spigot 1.8.8-1.15.2 (Java 8) |
 | `AuthMeRemastered-<version>-<sha>-Bungee.jar` / `-Velocity.jar` | Proxies |
 | `AuthMeRemastered-API-<version>-<sha>.jar` | Developer API (events only), see [docs/API.md](docs/API.md) |
@@ -26,24 +26,26 @@ configs, permissions and databases keep working.
 
 ## Remaster goal
 
-The long-term goal is a **single Java 8 server jar** using runtime capability detection instead of
-separate bytecode builds. `authme-core` already stays at Java 8, and the proxies remain separate
-because they target different APIs. Spigot, Paper and Folia already share one `-Spigot.jar` (adapter selected at
-startup; Java 17+, Java 21 for Paper and the dialog adapter).
-Until the Java 8 single-jar consolidation lands, the jars listed above continue to ship.
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/MODULES.md](docs/MODULES.md) for the
-platform adapters, the two-pass Spigot build, adapter selection and module layout.
+The remaster keeps the plugin leaner, faster and lower on memory while preserving observable
+behavior: configuration keys, messages, permissions, plugin id and packages stay unchanged. The
+long-term target is a **single Java 8 server jar** using runtime capability detection; today
+`authme-core` stays at Java 8 and Spigot, Paper and Folia share one `-Spigot.jar` (adapter selected
+at startup, Java 17+ baseline). The proxies remain separate jars because they target different APIs.
+See [docs/REMASTER.md](docs/REMASTER.md) for the refactor workflow and verification rules,
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the platform layer, [docs/MODULES.md](docs/MODULES.md)
+for the two-pass Spigot build and adapter selection, and [docs/build.md](docs/build.md) for commands.
 
 ### Modules
 
-The reactor builds **eight modules**: four by default and four through the `java21-modules` profile.
-Together they produce five plugin jars (Spigot-1.8, Spigot, Paper, Bungee, Velocity) plus the API jar.
+The reactor builds **seven modules**: four by default and three through the `java21-modules` profile.
+Together they produce four plugin jars (Spigot-1.8, Spigot, Bungee, Velocity) plus the API jar; Paper
+and Folia ship inside the `Spigot` jar.
 
 | Module | Artifact | Target |
 | --- | --- | --- |
 | `authme-api` | `AuthMeRemastered-API-*.jar` | Java 8, public events API |
 | `authme-core` | shaded into every server jar | Java 8, shared authentication logic |
-| `authme-tools` | build/converter tooling (no server jar) | Java 17 (21 on JDK 21+) |
+| `authme-tools` | build/converter tooling (no server jar) | Java 17 |
 | `authme-spigot-1.8` | `-Spigot-1.8.jar` | Spigot 1.8.8–1.15.2, Java 8, shaded libraries |
 | `authme-spigot` | `-Spigot.jar` | merged Spigot 1.16–1.21.x, Java 17+ (Java 21 enables dialogs) |
 | `authme-bungee` | `-Bungee.jar` | BungeeCord/Waterfall, Java 21 |
@@ -64,7 +66,7 @@ You can also create your own translation file and, if you want, you can share it
 
 #### Features:
 <ul>
-  <li>Dedicated builds for <strong>Spigot 1.8</strong> (1.8.8–1.15.2), <strong>Spigot</strong> (1.16–1.21.x, one jar), and one <strong>Paper/Folia 1.21.11+</strong> jar</li>
+  <li>Dedicated builds for <strong>Spigot 1.8</strong> (1.8.8–1.15.2) and one <strong>Spigot</strong> jar for Spigot/Paper/Folia 1.16–1.21.x (adapter chosen at startup)</li>
   <li>Native proxy plugins for <strong>BungeeCord</strong> and <strong>Velocity</strong></li>
   <li><strong>E-Mail Recovery System!</strong></li>
   <li>Username spoofing protection.</li>
@@ -184,7 +186,7 @@ Minecraft login phase — no password prompt is ever shown.
 ##### Running requirements:
 >- Use the jar matching your server platform/version:
 >  - Java 8+: `AuthMeRemastered-*-Spigot-1.8.jar` — Bukkit/Spigot 1.8.8–1.15.2
->  - Java 17+: `AuthMeRemastered-*-Spigot.jar` — one merged jar for Spigot, Paper and Folia 1.16.x–1.21.x (Java 21 enables Paper and the dialog adapter)
+>  - Java 17+: `AuthMeRemastered-*-Spigot.jar` — one merged jar for Spigot, Paper and Folia 1.16.x–1.21.x (Java 21 enables the dialog adapter)
 >  - Java 21+: `AuthMeRemastered-*-Bungee.jar` — BungeeCord / Waterfall proxy (built against the 1.21 API)
 >  - Java 25+: `AuthMeRemastered-*-Velocity.jar` — Velocity 4.x proxy (built against 4.3.1)
 >- [PacketEvents](https://github.com/retrooper/packetevents) 2.x (optional plugin; required for inventory protection, tab-complete blocking, and premium bypass in direct-connection mode)
