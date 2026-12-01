@@ -15,9 +15,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Collections;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -39,6 +42,14 @@ class OnStartupTasksTest {
     @BeforeAll
     static void initLogger() {
         TestHelper.setupLogger();
+    }
+
+    @Test
+    void shouldNotScheduleRecallTaskWhenDisabled() {
+        given(settings.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
+
+        assertThat(onStartupTasks.scheduleRecallEmailTask(), nullValue());
+        verify(bukkitService, never()).runTaskTimerAsynchronously(any(Runnable.class), anyLong(), anyLong());
     }
 
     @Test

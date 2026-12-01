@@ -9,6 +9,7 @@ import fr.xephi.authme.api.v3.AuthMeApi;
 import fr.xephi.authme.command.CommandHandler;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.initialization.DataFolder;
+import fr.xephi.authme.initialization.OnShutdownPlayerSaver;
 import fr.xephi.authme.listener.BlockListener;
 import fr.xephi.authme.listener.LegacyPlayerLoginListener;
 import fr.xephi.authme.listener.LegacyPlayerSpawnLocationListener;
@@ -26,7 +27,9 @@ import fr.xephi.authme.platform.TeleportAdapter;
 import fr.xephi.authme.process.Management;
 import fr.xephi.authme.process.login.ProcessSyncPlayerLogin;
 import fr.xephi.authme.security.PasswordSecurity;
+import fr.xephi.authme.service.BackupService;
 import fr.xephi.authme.service.BukkitService;
+import fr.xephi.authme.service.CancellableTask;
 import fr.xephi.authme.service.bungeecord.BungeeReceiver;
 import fr.xephi.authme.service.bungeecord.BungeeSender;
 import fr.xephi.authme.settings.Settings;
@@ -57,8 +60,11 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.withSettings;
 
 /**
@@ -87,7 +93,7 @@ class AuthMeInitializationTest {
 
     @BeforeEach
     void initAuthMe() {
-        given(server.getLogger()).willReturn(Logger.getAnonymousLogger());
+        lenient().when(server.getLogger()).thenReturn(Logger.getAnonymousLogger());
         JavaPluginLoader pluginLoader = new JavaPluginLoader(server);
         ReflectionTestUtils.setField(Bukkit.class, null, "server", server);
 
@@ -210,5 +216,78 @@ class AuthMeInitializationTest {
 
         // then - no exceptions
         verify(scheduler).getActiveWorkers(); // via TaskCloser
+    }
+
+    @Test
+    void shouldNotStartServicesTwiceWhenEnabledAgain() {
+        // given - an already initialized plugin must not run the startup pipeline a second time
+        Injector existingInjector = mock(Injector.class);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "injector", existingInjector);
+        clearInvocations(server);
+
+        // when
+        authMe.onEnable();
+
+        // then
+        verifyNoInteractions(server);
+        assertThat(ReflectionTestUtils.getFieldValue(AuthMe.class, authMe, "injector"), sameInstance(existingInjector));
+    }
+
+    @Test
+    void shouldRegisterDuplicateListenerOnlyOnce() {
+        // given
+        Injector injector = mock(Injector.class);
+        PlatformAdapter platformAdapter = mock(PlatformAdapter.class);
+        PlayerListener playerListener = mock(PlayerListener.class);
+        given(server.getPluginManager()).willReturn(pluginManager);
+        given(injector.getSingleton(EventRegistrationAdapter.class)).willReturn(platformAdapter);
+        given(platformAdapter.getListeners()).willReturn(List.of(PlayerListener.class, PlayerListener.class));
+        given(injector.getSingleton(PlayerListener.class)).willReturn(playerListener);
+
+        // when
+        authMe.registerEventListeners(injector);
+
+        // then
+        verify(pluginManager).registerEvents(playerListener, authMe);
+    }
+
+    @Test
+    void shouldCancelTasksSavePlayersAndReleaseStateOnDisable() {
+        // given
+        BukkitScheduler scheduler = mock(BukkitScheduler.class);
+        given(server.getScheduler()).willReturn(scheduler);
+        DataSource dataSource = mock(DataSource.class);
+        BackupService backupService = mock(BackupService.class);
+        OnShutdownPlayerSaver saver = mock(OnShutdownPlayerSaver.class);
+        CancellableTask cleanupHandle = mock(CancellableTask.class);
+        CancellableTask recallHandle = mock(CancellableTask.class);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "injector", mock(Injector.class));
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "database", dataSource);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "backupService", backupService);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "shutdownPlayerSaver", saver);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "cleanupTaskHandle", cleanupHandle);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "recallEmailTaskHandle", recallHandle);
+        AuthMeApi api = mock(AuthMeApi.class);
+        ReflectionTestUtils.setField(AuthMeApi.class, api, "plugin", authMe);
+        ReflectionTestUtils.setField(AuthMeApi.class, null, "singleton", api);
+
+        // when
+        authMe.onDisable();
+
+        // then - recurring work stops before player data is saved and the database is closed
+        verify(cleanupHandle).cancel();
+        verify(recallHandle).cancel();
+        verify(saver).saveAllPlayers();
+        verify(backupService).doBackup(BackupService.BackupCause.STOP);
+        verify(scheduler).getActiveWorkers();
+        verify(dataSource).closeConnection();
+        for (String field : List.of("injector", "settings", "database", "bukkitService", "commandHandler",
+            "backupService", "logger", "shutdownPlayerSaver", "cleanupTaskHandle", "recallEmailTaskHandle")) {
+            assertThat(field, ReflectionTestUtils.getFieldValue(AuthMe.class, authMe, field), nullValue());
+        }
+        assertThat(ReflectionTestUtils.getFieldValue(ConsoleLogger.class, null, "logger"), nullValue());
+
+        // then - a stale API instance belonging to the disabled plugin is no longer reachable
+        assertThat(AuthMeApi.getInstance(), nullValue());
     }
 }

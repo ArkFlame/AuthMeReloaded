@@ -194,6 +194,28 @@ class ConsoleLoggerTest {
         assertThat(ReflectionTestUtils.getFieldValue(ConsoleLogger.class, null, "fileWriter"), nullValue());
     }
 
+    @Test
+    void shouldReleaseStaticReferencesAndRemainSafeToLog() throws IOException {
+        // given
+        Settings settings = mock(Settings.class);
+        given(settings.getProperty(SecuritySettings.USE_LOGGING)).willReturn(true);
+        ConsoleLogger.initializeSharedSettings(settings);
+        consoleLogger.info("Before shutdown");
+        assertThat(new File(tempFolder, "authme.log").length(), greaterThan(0L));
+
+        // when
+        ConsoleLogger.clearReferences();
+
+        // then
+        assertThat(ReflectionTestUtils.getFieldValue(ConsoleLogger.class, null, "logger"), nullValue());
+        assertThat(ReflectionTestUtils.getFieldValue(ConsoleLogger.class, null, "logFile"), nullValue());
+        assertThat(ReflectionTestUtils.getFieldValue(ConsoleLogger.class, null, "fileWriter"), nullValue());
+        consoleLogger.info("After shutdown");
+        consoleLogger.warning("After shutdown");
+        verify(logger).info("Before shutdown");
+        verifyNoMoreInteractions(logger);
+    }
+
     private static Settings newSettings(boolean logToFile, LogLevel logLevel) {
         Settings settings = mock(Settings.class);
         given(settings.getProperty(SecuritySettings.USE_LOGGING)).willReturn(logToFile);

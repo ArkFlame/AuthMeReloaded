@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  */
 public class AuthMeApi {
 
-    private static AuthMeApi singleton;
+    private static volatile AuthMeApi singleton;
     private final AuthMe plugin;
     private final DataSource dataSource;
     private final PasswordSecurity passwordSecurity;
@@ -66,6 +66,19 @@ public class AuthMeApi {
      */
     public static AuthMeApi getInstance() {
         return singleton;
+    }
+
+    /**
+     * Clears the singleton on shutdown so a disabled plugin is no longer reachable through the API.
+     * A newer instance (e.g. from a re-enable) is never cleared by an older plugin's shutdown.
+     *
+     * @param plugin the plugin instance being disabled
+     */
+    public static void clearInstance(AuthMe plugin) {
+        AuthMeApi current = singleton;
+        if (current != null && current.plugin == plugin) {
+            singleton = null;
+        }
     }
 
     /**
