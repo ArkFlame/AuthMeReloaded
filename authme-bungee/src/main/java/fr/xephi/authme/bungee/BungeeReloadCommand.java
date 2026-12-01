@@ -18,9 +18,15 @@ final class BungeeReloadCommand extends Command {
 
     @Override
     public void execute(CommandSender commandSender, String[] strings) {
-        proxyBridge.reload(configManager.reload());
-        commandSender.sendMessage(
-            new ComponentBuilder("AuthMeBungee configuration reloaded!").color(ChatColor.GREEN).create()
-        );
+        if (proxyBridge.reload(configManager.reload())) {
+            commandSender.sendMessage(
+                new ComponentBuilder("AuthMeBungee configuration reloaded!").color(ChatColor.GREEN).create()
+            );
+        } else {
+            commandSender.sendMessage(
+                new ComponentBuilder("AuthMeBungee configuration was not reloaded: the plugin is shutting down")
+                    .color(ChatColor.RED).create()
+            );
+        }
     }
 }

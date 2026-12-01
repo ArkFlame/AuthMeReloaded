@@ -96,9 +96,10 @@ public final class BungeeProxyBridge implements Listener {
                 () -> this.configuration.keepOfflineUuidCompatibility());
     }
 
-    void reload(BungeeProxyConfiguration configuration) {
+    /** @return true if the new snapshot was applied, false when the bridge is already shut down */
+    boolean reload(BungeeProxyConfiguration configuration) {
         if (shutDown) {
-            return;
+            return false;
         }
         this.configuration = configuration;
         // Servers removed from the configuration must not keep handshake state alive forever.
@@ -108,6 +109,7 @@ public final class BungeeProxyBridge implements Listener {
         // Auth servers added by /abreloadproxy need the startup handshake as well.
         broadcastProxyStartedHandshake();
         logger.info("Configuration reloaded");
+        return true;
     }
 
     void logConfigurationDetails() {
@@ -280,9 +282,11 @@ public final class BungeeProxyBridge implements Listener {
             if (player != null) {
                 boolean premium = requiresPremiumVerification(playerName);
                 proxyServer.getPluginManager().callEvent(new AuthMeBungeeLoginEvent(player, premium));
+                authenticationStore.markAuthenticated(playerName);
+            } else {
+                // The player may already have left: do not leave a permanent auth entry behind.
+                logger.fine("Login for " + playerName + " arrived after the player left the proxy");
             }
-
-            authenticationStore.markAuthenticated(playerName);
 
             sendAutoLoginIfAlreadySwitched(playerName, player, server.getInfo(), currentConfiguration);
             redirectPlayer(playerName, player, currentConfiguration.loginServer(), "authentication", false);
@@ -500,8 +504,15 @@ public final class BungeeProxyBridge implements Listener {
             return;
         }
         retryScheduler.schedule(() -> {
-            if (shutDown || handshakeGeneration.get() != generation
-                || handshakeRetriesPending.get(serverName) != retry) {
+            if (shutDown) {
+                return;
+            }
+            if (handshakeGeneration.get() != generation) {
+                // A reload invalidated this task; release the token it still owns so a fresh retry can run.
+                handshakeRetriesPending.remove(serverName, retry);
+                return;
+            }
+            if (handshakeRetriesPending.get(serverName) != retry) {
                 return;
             }
             handshakeRetriesPending.remove(serverName);
@@ -532,10 +543,10 @@ public final class BungeeProxyBridge implements Listener {
         }
         UUID verifiedPremiumUuid = consumeVerifiedPremium(normalizedName);
         sendPerformLogin(normalizedName, serverInfo, verifiedPremiumUuid);
-        scheduleRetry(normalizedName, attempts);
+        scheduleRetry(normalizedName, attempts, verifiedPremiumUuid);
     }
 
-    private void scheduleRetry(String normalizedName, AtomicInteger attempts) {
+    private void scheduleRetry(String normalizedName, AtomicInteger attempts, UUID verifiedPremiumUuid) {
         if (shutDown) {
             return;
         }
@@ -567,9 +578,8 @@ public final class BungeeProxyBridge implements Listener {
             String serverName = server.getInfo().getName();
             logger.fine("Retrying auto-login for " + normalizedName + " on server '" + serverName
                 + "' (attempt " + (current + 1) + "/" + MAX_RETRIES + ")");
-            UUID verifiedPremiumUuid = consumeVerifiedPremium(normalizedName);
             sendPerformLogin(normalizedName, server.getInfo(), verifiedPremiumUuid);
-            scheduleRetry(normalizedName, attempts);
+            scheduleRetry(normalizedName, attempts, verifiedPremiumUuid);
         }, 1, TimeUnit.SECONDS);
     }
 

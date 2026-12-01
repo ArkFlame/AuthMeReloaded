@@ -81,14 +81,20 @@ final class ProxyTestFixtures {
 
     /** Pins the signed perform.login payload sent to the backend auth server. */
     static void assertPerformLoginPayload(byte[] payload, String expectedPlayerName, String sharedSecret) {
+        assertPerformLoginPayload(payload, expectedPlayerName, sharedSecret, null);
+    }
+
+    /** Pins the signed perform.login payload, including the verified premium UUID. */
+    static void assertPerformLoginPayload(byte[] payload, String expectedPlayerName, String sharedSecret,
+                                          java.util.UUID expectedUuid) {
         ByteArrayDataInput in = ByteStreams.newDataInput(payload);
         assertEquals("perform.login", in.readUTF());
         assertEquals(expectedPlayerName, in.readUTF());
         long timestamp = in.readLong();
-        assertEquals("", in.readUTF());
+        assertEquals(expectedUuid == null ? "" : expectedUuid.toString(), in.readUTF());
         String hmac = in.readUTF();
         assertTrue(Math.abs(System.currentTimeMillis() - timestamp) < 5000L, "timestamp should be recent");
-        assertEquals(ProxyMessageSecurity.computeHmac(sharedSecret, expectedPlayerName, timestamp, null), hmac);
+        assertEquals(ProxyMessageSecurity.computeHmac(sharedSecret, expectedPlayerName, timestamp, expectedUuid), hmac);
     }
 
     /** Pins the platform name carried by the proxy.started handshake. */

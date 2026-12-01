@@ -127,6 +127,30 @@ class BungeeProxyBridgeHandshakeRetryTest {
         bridge.shutdown();
     }
 
+    @Test
+    void shouldReleaseOwnedTokenWhenGenerationMismatch() throws Exception {
+        given(proxyServer.getServers()).willReturn(Map.of("lobby", authServer));
+        bridge.broadcastProxyStartedHandshake();
+        assertEquals(1, tasks.size());
+        AtomicInteger staged = retries().get("lobby");
+
+        // A reload cancels while a racing schedule inserts its token after the clear.
+        java.lang.reflect.Method cancel =
+            BungeeProxyBridge.class.getDeclaredMethod("cancelHandshakeRetries");
+        cancel.setAccessible(true);
+        cancel.invoke(bridge);
+        retries().put("lobby", staged);
+
+        tasks.get(0).run();
+
+        assertTrue(retries().isEmpty(), "generation-mismatch task must release its own token");
+
+        // A later retry can be scheduled for the same server.
+        bridge.broadcastProxyStartedHandshake();
+        assertEquals(2, tasks.size(), "a later retry must be schedulable");
+        bridge.shutdown();
+    }
+
     private Map<String, AtomicInteger> retries() throws Exception {
         return ProxyTestFixtures.state(bridge, "handshakeRetriesPending");
     }

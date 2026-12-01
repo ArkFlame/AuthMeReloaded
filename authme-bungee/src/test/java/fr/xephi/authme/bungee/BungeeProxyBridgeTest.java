@@ -159,6 +159,7 @@ class BungeeProxyBridgeTest {
         stubIncomingPluginMessage();
         given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
         given(sourceServer.getInfo()).willReturn(authServerInfo);
+        given(proxyServer.getPlayer("alice")).willReturn(player);
         given(serverSwitchEvent.getPlayer()).willReturn(player);
         given(player.getName()).willReturn("Alice");
         given(player.getServer()).willReturn(currentServer);
@@ -298,6 +299,7 @@ class BungeeProxyBridgeTest {
         given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
         given(sourceServer.getInfo()).willReturn(authServerInfo);
         given(authServerInfo.getName()).willReturn("lobby");
+        given(proxyServer.getPlayer("alice")).willReturn(player);
         given(serverSwitchEvent.getPlayer()).willReturn(player);
         given(player.getName()).willReturn("Alice");
         given(player.getServer()).willReturn(currentServer);
@@ -321,6 +323,7 @@ class BungeeProxyBridgeTest {
         stubIncomingPluginMessage();
         given(authServerInfo.getName()).willReturn("lobby");
         given(nonAuthServerInfo.getName()).willReturn("survival");
+        given(proxyServer.getPlayer("alice")).willReturn(player);
         given(serverSwitchEvent.getPlayer()).willReturn(player);
         given(player.getName()).willReturn("Alice");
         given(player.getServer()).willReturn(currentServer);
@@ -454,6 +457,7 @@ class BungeeProxyBridgeTest {
         stubIncomingPluginMessage();
         given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
         given(sourceServer.getInfo()).willReturn(authServerInfo);
+        given(proxyServer.getPlayer("alice")).willReturn(player);
         given(serverSwitchEvent.getPlayer()).willReturn(player);
         given(player.getName()).willReturn("Alice");
         given(player.getServer()).willReturn(currentServer);
@@ -730,6 +734,33 @@ class BungeeProxyBridgeTest {
         bridge.onPlayerDisconnect(playerDisconnectEvent);
 
         assertTrue(store.isAuthenticated("alice"));
+    }
+
+    @Test
+    void shouldNotMarkAuthenticatedWhenPlayerAlreadyLeft() {
+        stubIncomingPluginMessage();
+        given(pluginMessageEvent.getData()).willReturn(ProxyTestFixtures.message("login", "Alice"));
+        given(sourceServer.getInfo()).willReturn(authServerInfo);
+        given(authServerInfo.getName()).willReturn("lobby");
+        // proxyServer.getPlayer("alice") stays null: the login message arrived after the disconnect.
+
+        BungeeAuthenticationStore store = new BungeeAuthenticationStore();
+        BungeeProxyBridge bridge = new BungeeProxyBridge(proxyServer, logger,
+            ProxyTestFixtures.configuration(), store, null);
+        bridge.onPluginMessage(pluginMessageEvent);
+
+        assertFalse(store.isAuthenticated("alice"), "an offline login must not leave a permanent auth entry");
+
+        given(commandEvent.isCancelled()).willReturn(false);
+        given(commandEvent.isCommand()).willReturn(true);
+        given(commandEvent.getSender()).willReturn(player);
+        given(commandEvent.getMessage()).willReturn("/spawn");
+        given(player.getName()).willReturn("Alice");
+        given(player.getServer()).willReturn(currentServer);
+        given(currentServer.getInfo()).willReturn(authServerInfo);
+        bridge.onCommand(commandEvent);
+
+        verify(commandEvent).setCancelled(true);
     }
 
     @ParameterizedTest
