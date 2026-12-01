@@ -30,6 +30,11 @@ public final class InternetProtocolUtils {
      * @return true if the address is a loopback one
      */
     public static boolean isLoopbackAddress(String address) {
+        // InetAddress.getByName(null) and getByName("") both return loopback, which would
+        // wrongly exempt a player with a missing address from the per-IP account limit.
+        if (StringUtils.isBlank(address)) {
+            return false;
+        }
         if (LOCALHOST.equals(address) || IPV4_LOOPBACK.equals(address)
                 || IPV6_LOOPBACK.equals(address) || BRACKETED_IPV6_LOOPBACK.equals(address)) {
             return true;

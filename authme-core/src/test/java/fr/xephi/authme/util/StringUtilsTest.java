@@ -47,6 +47,16 @@ class StringUtilsTest {
     }
 
     @Test
+    void shouldKeepNonAsciiCharactersIntact() {
+        // The blank check uses the same cut-off as trim() (chars <= ' '), so Unicode
+        // whitespace such as NBSP and EM SPACE must still count as content.
+        assertFalse(StringUtils.isBlank("\u00a0"));
+        assertFalse(StringUtils.isBlank("\u2003"));
+        assertFalse(StringUtils.isBlank("Grüße"));
+        assertTrue(StringUtils.isBlank("\u0000"));
+    }
+
+    @Test
     void shouldGetDifferenceWithNullString() {
         assertThat(StringUtils.getDifference(null, "test"), equalTo(1.0));
         assertThat(StringUtils.getDifference("test", null), equalTo(1.0));
