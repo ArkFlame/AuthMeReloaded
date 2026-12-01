@@ -44,6 +44,11 @@ public final class BungeeProxyBridge implements Listener {
 
     private static final String PROXY_IDENTITY = "bungee";
     private static final int MAX_RETRIES = 3;
+    private static final int MAX_PENDING_AUTO_LOGINS = 256;
+    private static final int MAX_TRACKED_AUTH_SERVERS = 256;
+    private static final int MAX_PENDING_PREMIUM_USERS = 256;
+    // The handshake identity never changes; serialize it once instead of on every deferred send.
+    private static final byte[] PROXY_STARTED_PAYLOAD = ProxyMessages.proxyStarted(PROXY_IDENTITY);
     private static final ParsedPluginMessage INVALID_MESSAGE = new ParsedPluginMessage(null, null);
 
     private final ProxyServer proxyServer;
@@ -93,6 +98,8 @@ public final class BungeeProxyBridge implements Listener {
             return;
         }
         this.configuration = configuration;
+        // Servers removed from the configuration must not keep handshake state alive forever.
+        dropStaleHandshakeState();
         premiumVerificationManager.refreshRegistration();
         // Auth servers added by /abreloadproxy need the startup handshake as well.
         broadcastProxyStartedHandshake();
@@ -162,6 +169,16 @@ public final class BungeeProxyBridge implements Listener {
         return verifiedPremiumUuid;
     }
 
+    private void dropStaleHandshakeState() {
+        BungeeProxyConfiguration currentConfiguration = configuration;
+        if (currentConfiguration.allServersAreAuthServers()) {
+            return;
+        }
+        Set<String> authServerNames = currentConfiguration.authServers();
+        notifiedAuthServers.removeIf(name -> !authServerNames.contains(name));
+        handshakeRetriesPending.removeIf(name -> !authServerNames.contains(name));
+    }
+
     void broadcastProxyStartedHandshake() {
         int notified = 0;
         int deferred = 0;
@@ -225,6 +242,11 @@ public final class BungeeProxyBridge implements Listener {
                 logger.fine(() -> "Premium disabled for '" + playerName + "' (proxy cache updated)");
             }
             case PREMIUM_PENDING_SET -> {
+                if (pendingPremiumUsernames.size() >= MAX_PENDING_PREMIUM_USERS
+                    && !pendingPremiumUsernames.contains(playerName)) {
+                    logger.warning("Too many pending premium verifications; ignoring '" + playerName + "'");
+                    return;
+                }
                 pendingPremiumUsernames.add(playerName);
                 premiumVerificationManager.clearVerifiedPremium(playerName);
                 logger.fine(() -> "Pending premium verification started for '" + playerName + "'");
@@ -407,6 +429,8 @@ public final class BungeeProxyBridge implements Listener {
         }
         pendingAutoLogins.clear();
         pendingPremiumUsernames.clear();
+        notifiedAuthServers.clear();
+        handshakeRetriesPending.clear();
         premiumVerificationManager.shutdown();
         retryScheduler.shutdownNow();
     }
@@ -433,11 +457,15 @@ public final class BungeeProxyBridge implements Listener {
             return false;
         }
         String serverName = server.getName();
+        if (notifiedAuthServers.size() >= MAX_TRACKED_AUTH_SERVERS && !notifiedAuthServers.contains(serverName)) {
+            logger.warning("Too many tracked auth servers; skipping handshake for '" + serverName + "'");
+            return false;
+        }
         if (!notifiedAuthServers.add(serverName)) {
             return false;
         }
         if (!server.getPlayers().isEmpty()) {
-            server.sendData(AUTHME_CHANNEL, ProxyMessages.proxyStarted(PROXY_IDENTITY), false);
+            server.sendData(AUTHME_CHANNEL, PROXY_STARTED_PAYLOAD, false);
             logger.info("Sent proxy.started handshake to auth server '" + serverName + "'");
             return true;
         }
@@ -450,6 +478,11 @@ public final class BungeeProxyBridge implements Listener {
 
     private void scheduleHandshakeRetry(ServerInfo server, String serverName) {
         if (shutDown || !handshakeRetriesPending.add(serverName)) {
+            return;
+        }
+        if (handshakeRetriesPending.size() > MAX_TRACKED_AUTH_SERVERS) {
+            handshakeRetriesPending.remove(serverName);
+            logger.warning("Too many deferred handshakes; dropping retry for '" + serverName + "'");
             return;
         }
         retryScheduler.schedule(() -> {
@@ -468,6 +501,11 @@ public final class BungeeProxyBridge implements Listener {
         AtomicInteger attempts = new AtomicInteger();
         if (shutDown || pendingAutoLogins.putIfAbsent(normalizedName, attempts) != null) {
             logger.fine("Skipping duplicate auto-login request for " + normalizedName);
+            return;
+        }
+        if (pendingAutoLogins.size() > MAX_PENDING_AUTO_LOGINS) {
+            pendingAutoLogins.remove(normalizedName, attempts);
+            logger.warning("Too many pending auto-logins; dropping request for " + normalizedName);
             return;
         }
         UUID verifiedPremiumUuid = consumeVerifiedPremium(normalizedName);
@@ -546,8 +584,9 @@ public final class BungeeProxyBridge implements Listener {
                 return INVALID_MESSAGE;
             }
             return new ParsedPluginMessage(type, normalizedName);
-        } catch (IllegalStateException e) {
-            logger.warning("Received malformed AuthMe plugin message on the authme:main channel");
+        } catch (RuntimeException e) {
+            // Truncated packets, invalid modified UTF and hostile identifiers must never reach the proxy thread.
+            logger.warning("Received malformed AuthMe plugin message on the authme:main channel: " + e);
             return INVALID_MESSAGE;
         }
     }

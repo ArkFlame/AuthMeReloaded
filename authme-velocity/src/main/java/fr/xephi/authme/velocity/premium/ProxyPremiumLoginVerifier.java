@@ -1,6 +1,8 @@
 package fr.xephi.authme.velocity.premium;
 
 import fr.xephi.authme.velocity.VelocityAuthenticationStore;
+import java.util.Comparator;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -14,6 +16,7 @@ import java.util.function.LongSupplier;
 final class ProxyPremiumLoginVerifier {
 
     private static final long VERIFIED_TTL_MS = 120_000L;
+    private static final int MAX_VERIFIED_SESSIONS = 256;
 
     private final Consumer<String> warningLogger;
     private final ConcurrentHashMap<String, VerifiedSession> verified = new ConcurrentHashMap<>();
@@ -33,6 +36,13 @@ final class ProxyPremiumLoginVerifier {
         long now = clock.getAsLong();
         // A verified player who disconnects before perform.login is sent is never looked up again: sweep them here.
         verified.values().removeIf(session -> now - session.verifiedAt() > VERIFIED_TTL_MS);
+        if (verified.size() >= MAX_VERIFIED_SESSIONS) {
+            verified.entrySet().stream()
+                .min(Comparator.comparingLong(entry -> entry.getValue().verifiedAt()))
+                .map(Map.Entry::getKey)
+                .ifPresent(verified::remove);
+            warningLogger.accept("Too many verified proxy premium sessions; evicting the oldest session");
+        }
         verified.put(VelocityAuthenticationStore.normalizeName(username), new VerifiedSession(mojangUuid, now));
     }
 
