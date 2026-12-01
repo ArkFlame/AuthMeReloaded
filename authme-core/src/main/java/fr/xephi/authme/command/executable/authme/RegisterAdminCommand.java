@@ -1,6 +1,7 @@
 package fr.xephi.authme.command.executable.authme;
 
 import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.command.executable.CommandArguments;
 import fr.xephi.authme.command.executable.CommandValidation;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
@@ -31,8 +32,12 @@ public class RegisterAdminCommand extends AbstractPlayerAuthCommand {
 
     @Override
     public void executeCommand(final CommandSender sender, List<String> arguments) {
-        String playerName = arguments.get(0);
-        String playerPass = arguments.get(1);
+        String playerName = CommandArguments.getOrNull(arguments, 0);
+        String playerPass = CommandArguments.getOrNull(arguments, 1);
+        if (playerName == null || playerPass == null) {
+            getCommonService().send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+            return;
+        }
         String playerNameLowerCase = playerName.toLowerCase(Locale.ROOT);
 
         if (!CommandValidation.isValid(getCommonService(), sender,

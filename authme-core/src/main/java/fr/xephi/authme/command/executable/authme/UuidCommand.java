@@ -1,6 +1,6 @@
 package fr.xephi.authme.command.executable.authme;
 
-import fr.xephi.authme.command.CommandUtils;
+import fr.xephi.authme.command.executable.CommandArguments;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.service.BukkitService;
@@ -10,7 +10,6 @@ import org.bukkit.entity.Player;
 import javax.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -26,14 +25,16 @@ public class UuidCommand extends AbstractPlayerAuthCommand {
 
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
-        String playerName = CommandUtils.getTargetPlayerName(sender, arguments);
+        String suppliedName = CommandArguments.getOrNull(arguments, 0);
+        String playerName = suppliedName == null ? sender.getName() : suppliedName;
+        String normalizedName = normalizeName(playerName);
         // Database access: keep it off the server thread
         bukkitService.runTaskOptionallyAsync(() -> {
-            UUID offlineUuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + playerName.toLowerCase(Locale.ROOT))
+            UUID offlineUuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + normalizedName)
                 .getBytes(StandardCharsets.UTF_8));
             getCommonService().send(sender, MessageKey.ADMIN_UUID_OFFLINE, playerName, offlineUuid.toString());
 
-            PlayerAuth auth = getDataSource().getAuth(playerName);
+            PlayerAuth auth = getDataSource().getAuth(normalizedName);
             sendUuid(sender, MessageKey.ADMIN_UUID_MOJANG, MessageKey.ADMIN_UUID_MOJANG_UNKNOWN, playerName,
                 auth == null ? null : auth.getPremiumUuid());
 

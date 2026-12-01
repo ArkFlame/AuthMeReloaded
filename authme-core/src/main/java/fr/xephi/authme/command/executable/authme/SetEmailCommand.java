@@ -1,5 +1,6 @@
 package fr.xephi.authme.command.executable.authme;
 
+import fr.xephi.authme.command.executable.CommandArguments;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
 import fr.xephi.authme.message.MessageKey;
@@ -27,8 +28,12 @@ public class SetEmailCommand extends AbstractPlayerAuthCommand {
     @Override
     public void executeCommand(final CommandSender sender, List<String> arguments) {
         // Get the player name and email address
-        final String playerName = arguments.get(0);
-        final String playerEmail = arguments.get(1);
+        final String playerName = CommandArguments.getOrNull(arguments, 0);
+        final String playerEmail = CommandArguments.getOrNull(arguments, 1);
+        if (playerName == null || playerEmail == null) {
+            getCommonService().send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+            return;
+        }
 
         // Validate the email address
         if (!validationService.validateEmail(playerEmail)) {

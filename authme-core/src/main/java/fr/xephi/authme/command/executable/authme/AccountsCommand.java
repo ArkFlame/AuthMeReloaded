@@ -33,7 +33,7 @@ public class AccountsCommand extends AbstractPlayerAuthCommand {
                 outputAccountsByIp(sender, playerName, playerName, MessageKey.ACCOUNTS_IP_NOT_FOUND);
                 return;
             }
-            PlayerAuth auth = getAuthOrReportUnknown(sender, normalizeName(playerName));
+            PlayerAuth auth = getAuthOrReportUnknown(sender, playerName);
             if (auth == null) {
                 return;
             }

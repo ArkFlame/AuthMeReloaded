@@ -72,10 +72,11 @@ class UuidCommandTest {
         UUID mojangUuid = UUID.randomUUID();
         PlayerAuth auth = mock(PlayerAuth.class);
         given(auth.getPremiumUuid()).willReturn(mojangUuid);
-        given(dataSource.getAuth(playerName)).willReturn(auth);
+        given(dataSource.getAuth(playerName.toLowerCase(Locale.ROOT))).willReturn(auth);
         // when
         executeFor(playerName);
         // then
+        verify(dataSource).getAuth(playerName.toLowerCase(Locale.ROOT));
         verify(commonService).send(sender, MessageKey.ADMIN_UUID_MOJANG, playerName, mojangUuid.toString());
         verify(commonService).send(sender, MessageKey.ADMIN_UUID_FLOODGATE_UNKNOWN, playerName);
     }
@@ -118,6 +119,18 @@ class UuidCommandTest {
         // then
         verify(commonService).send(sender, MessageKey.ADMIN_UUID_OFFLINE, "consoleSender",
             offlineUuid("consoleSender"));
+    }
+
+    @Test
+    void shouldFallBackToSenderNameForBlankArgument() {
+        // given
+        given(sender.getName()).willReturn("consoleSender");
+        // when
+        command.executeCommand(sender, Collections.singletonList("  "));
+        // then
+        verify(commonService).send(sender, MessageKey.ADMIN_UUID_OFFLINE, "consoleSender",
+            offlineUuid("consoleSender"));
+        verify(dataSource).getAuth("consolesender");
     }
 
     private static String offlineUuid(String playerName) {

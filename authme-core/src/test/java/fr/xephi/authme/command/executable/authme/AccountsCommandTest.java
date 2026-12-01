@@ -46,6 +46,21 @@ class AccountsCommandTest {
     private BukkitService bukkitService;
 
     @Test
+    void shouldNormalizeNameOnlyOnceBeforeLookup() {
+        // given
+        CommandSender sender = mockPlayerWithName("Tester");
+        given(dataSource.getAuth("tester")).willReturn(authWithIp("1.2.3.4"));
+        given(dataSource.getAllAuthsByIp("1.2.3.4")).willReturn(Collections.singletonList("Tester"));
+        setBukkitServiceToRunTaskAsynchronously(bukkitService);
+
+        // when
+        command.executeCommand(sender, Collections.emptyList());
+
+        // then
+        verify(dataSource).getAuth("tester");
+    }
+
+    @Test
     void shouldGetAccountsOfCurrentUser() {
         // given
         CommandSender sender = mockPlayerWithName("Tester");

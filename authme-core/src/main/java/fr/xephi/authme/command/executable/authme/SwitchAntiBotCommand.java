@@ -39,8 +39,8 @@ public class SwitchAntiBotCommand implements ExecutableCommand {
 
         String newState = arguments.get(0);
 
-        if ("ON".equalsIgnoreCase(newState) || "OFF".equalsIgnoreCase(newState)) {
-            boolean enabled = "ON".equalsIgnoreCase(newState);
+        boolean enabled = "ON".equalsIgnoreCase(newState);
+        if (enabled || "OFF".equalsIgnoreCase(newState)) {
             antiBotService.overrideAntiBotStatus(enabled);
             messages.send(sender, enabled
                 ? MessageKey.ANTIBOT_OVERRIDE_ENABLED

@@ -1,6 +1,7 @@
 package fr.xephi.authme.command.executable.authme;
 
 import fr.xephi.authme.command.ExecutableCommand;
+import fr.xephi.authme.command.executable.CommandArguments;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.task.purge.PurgeExecutor;
@@ -29,9 +30,13 @@ public class PurgePlayerCommand implements ExecutableCommand {
 
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
-        String name = arguments.get(0);
+        String name = CommandArguments.getOrNull(arguments, 0);
+        if (name == null) {
+            sender.sendMessage("Usage: /authme purgeplayer <player> [force]");
+            return;
+        }
         String lowerName = name.toLowerCase(Locale.ROOT);
-        String option = arguments.size() > 1 ? arguments.get(1) : null;
+        String option = CommandArguments.getOrNull(arguments, 1);
         bukkitService.runTaskAsynchronously(() -> {
             if ("force".equals(option) || !dataSource.isAuthAvailable(lowerName)) {
                 OfflinePlayer offlinePlayer = bukkitService.getOfflinePlayer(name);
