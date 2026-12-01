@@ -11,6 +11,8 @@ import fr.xephi.authme.initialization.DataFolder;
 import fr.xephi.authme.initialization.DataSourceProvider;
 import fr.xephi.authme.initialization.OnShutdownPlayerSaver;
 import fr.xephi.authme.initialization.OnStartupTasks;
+import fr.xephi.authme.initialization.Reloadable;
+import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.initialization.SettingsProvider;
 import fr.xephi.authme.initialization.TaskCloser;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
@@ -48,11 +50,14 @@ import fr.xephi.authme.platform.PlatformAdapter;
 import fr.xephi.authme.platform.TeleportAdapter;
 
 import java.io.File;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.ServiceConfigurationError;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 
 import static fr.xephi.authme.service.BukkitService.TICKS_PER_MINUTE;
 
@@ -83,6 +88,9 @@ public class AuthMe extends JavaPlugin {
     private OnShutdownPlayerSaver shutdownPlayerSaver;
     private CancellableTask cleanupTaskHandle;
     private CancellableTask recallEmailTaskHandle;
+    private final Set<Class<? extends Listener>> registeredListeners = new HashSet<>();
+    private final AtomicBoolean disabling = new AtomicBoolean();
+    private final AtomicBoolean reloading = new AtomicBoolean();
 
     /**
      * Required by Bukkit: the plugin class loader instantiates the main class through a public no-args constructor.
@@ -143,6 +151,8 @@ public class AuthMe extends JavaPlugin {
         if (injector != null) {
             return;
         }
+        disabling.set(false);
+        reloading.set(false);
 
         readPluginVersion();
         ConsoleLogger.initialize(getLogger(), new File(getDataFolder(), LOG_FILENAME));
@@ -393,8 +403,49 @@ public class AuthMe extends JavaPlugin {
         PluginManager pluginManager = getServer().getPluginManager();
         EventRegistrationAdapter eventRegistration = injector.getSingleton(EventRegistrationAdapter.class);
         Set<Class<? extends Listener>> listeners = new LinkedHashSet<>(eventRegistration.getListeners());
+
+        // A reload must not register the same listener class a second time; Bukkit unregisters all of
+        // a plugin's listeners on disable, so nothing can be unregistered individually here.
         for (Class<? extends Listener> listenerClass : listeners) {
-            pluginManager.registerEvents(injector.getSingleton(listenerClass), this);
+            if (registeredListeners.add(listenerClass)) {
+                pluginManager.registerEvents(injector.getSingleton(listenerClass), this);
+            }
+        }
+    }
+
+    /**
+     * Reloads the configuration and all in-place services without rebuilding the injector, closing the
+     * data source or recreating recurring tasks. A concurrent reload is ignored so the config is read and
+     * applied exactly once per reload cycle.
+     */
+    public void reloadPlugin() {
+        if (disabling.get() || !reloading.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            Injector currentInjector = injector;
+            Settings currentSettings = settings;
+            if (currentInjector == null || currentSettings == null) {
+                return;
+            }
+
+            currentSettings.reload();
+            ConsoleLoggerFactory.reloadSettings(currentSettings);
+            currentInjector.getSingleton(SettingsWarner.class).logWarningsForMisconfigurations();
+            // Services are immutable references here: only stateful services and message files refresh.
+            currentInjector.retrieveAllOfType(Reloadable.class).forEach(Reloadable::reload);
+            currentInjector.retrieveAllOfType(SettingsDependent.class).forEach(s -> s.reload(currentSettings));
+            registerEventListeners(currentInjector);
+        } catch (RuntimeException e) {
+            ConsoleLogger currentLogger = logger;
+            if (currentLogger != null) {
+                currentLogger.logException("Encountered exception during reload of AuthMe:", e);
+            } else {
+                getLogger().log(Level.SEVERE, "Encountered exception during reload of AuthMe:", e);
+            }
+            stopOrUnload();
+        } finally {
+            reloading.set(false);
         }
     }
 
@@ -413,6 +464,11 @@ public class AuthMe extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Bukkit may call onDisable twice (abort plus shutdown); only the first call releases resources.
+        if (!disabling.compareAndSet(false, true)) {
+            return;
+        }
+
         // onDisable also runs on premature aborts, so every field may be null. Release references first so
         // no state survives the disable and a later enable always builds a fresh, complete set of services.
         CancellableTask cleanupHandle = cleanupTaskHandle;
@@ -431,6 +487,7 @@ public class AuthMe extends JavaPlugin {
         shutdownPlayerSaver = null;
         cleanupTaskHandle = null;
         recallEmailTaskHandle = null;
+        registeredListeners.clear();
 
         try {
             // Stop recurring work before saving and closing the data source.
