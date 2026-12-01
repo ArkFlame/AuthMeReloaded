@@ -1,6 +1,5 @@
 package fr.xephi.authme.security.totp;
 
-import com.google.common.collect.Table;
 import com.warrenstrange.googleauth.IGoogleAuthenticator;
 import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.data.auth.PlayerAuth;
@@ -27,15 +26,19 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 import static fr.xephi.authme.AuthMeMatchers.stringWithLength;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -148,10 +151,14 @@ class TotpAuthenticatorTest {
     void shouldAcceptCodeOnlyOnceUnderConcurrentChecks() throws Exception {
         int threadCount = 8;
         CyclicBarrier ready = new CyclicBarrier(threadCount + 1);
+        CountDownLatch authorizeEntered = new CountDownLatch(threadCount);
         CountDownLatch releaseAuthorize = new CountDownLatch(1);
 
         given(googleAuthenticator.authorize(SECRET, CODE)).willAnswer(invocation -> {
-            releaseAuthorize.await(5, TimeUnit.SECONDS);
+            authorizeEntered.countDown();
+            if (!releaseAuthorize.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Authorize was not released");
+            }
             return true;
         });
 
@@ -165,8 +172,8 @@ class TotpAuthenticatorTest {
                 }));
             }
             ready.await();
-            // Give every worker time to reach the replay check / authorize before releasing it.
-            Thread.sleep(300);
+            // All threads must reach the HMAC before any claim, proving it runs outside any lock.
+            assertThat(authorizeEntered.await(5, TimeUnit.SECONDS), equalTo(true));
             releaseAuthorize.countDown();
 
             int accepted = 0;
@@ -176,6 +183,7 @@ class TotpAuthenticatorTest {
                 }
             }
             assertThat(accepted, equalTo(1));
+            verify(googleAuthenticator, times(threadCount)).authorize(SECRET, CODE);
         } finally {
             releaseAuthorize.countDown();
             executor.shutdownNow();
@@ -183,17 +191,52 @@ class TotpAuthenticatorTest {
     }
 
     @Test
+    void shouldExpireUsedCodeWithoutExplicitCleanup() {
+        AtomicLong now = new AtomicLong(System.currentTimeMillis());
+        TotpAuthenticator.ReplayCache cache = new TotpAuthenticator.ReplayCache(8,
+            5 * Utils.MILLIS_PER_MINUTE, now::get);
+        ReflectionTestUtils.setField(totpAuthenticator, "usedCodes", cache);
+        given(googleAuthenticator.authorize(SECRET, CODE)).willReturn(true);
+        String inputCode = Integer.toString(CODE);
+
+        assertThat(totpAuthenticator.checkCode("pl", SECRET, inputCode), equalTo(true));
+        assertThat(totpAuthenticator.checkCode("pl", SECRET, inputCode), equalTo(false));
+        now.addAndGet(5 * Utils.MILLIS_PER_MINUTE + 1);
+        assertThat(totpAuthenticator.checkCode("pl", SECRET, inputCode), equalTo(true));
+        assertThat(cache.size(), equalTo(1));
+    }
+
+    @Test
+    void shouldKeepReplayCacheBounded() {
+        TotpAuthenticator.ReplayCache cache = new TotpAuthenticator.ReplayCache(8,
+            5 * Utils.MILLIS_PER_MINUTE);
+
+        for (int code = 0; code < 100; ++code) {
+            assertThat(cache.claim("pl", code), equalTo(true));
+        }
+
+        assertThat(cache.size(), lessThanOrEqualTo(8));
+        assertThat(cache.claim("pl", 99), equalTo(false));
+    }
+
+    @Test
     void shouldRemoveOldEntries() {
-        Table<String, Integer, Long> usedCodes = ReflectionTestUtils.getFieldValue(
-            TotpAuthenticator.class, totpAuthenticator, "usedCodes");
-        usedCodes.put("bobby", 414213, System.currentTimeMillis());
-        usedCodes.put("charlie", 732050, System.currentTimeMillis() - 6 * Utils.MILLIS_PER_MINUTE);
-        usedCodes.put("bobby", 236067, System.currentTimeMillis() - 9 * Utils.MILLIS_PER_MINUTE);
+        AtomicLong now = new AtomicLong(1_000_000L);
+        TotpAuthenticator.ReplayCache usedCodes = new TotpAuthenticator.ReplayCache(32,
+            5 * Utils.MILLIS_PER_MINUTE, now::get);
+        ReflectionTestUtils.setField(totpAuthenticator, "usedCodes", usedCodes);
+
+        assertThat(usedCodes.claim("bobby", 414213), equalTo(true));
+        now.addAndGet(6 * Utils.MILLIS_PER_MINUTE);
+        assertThat(usedCodes.claim("charlie", 732050), equalTo(true));
+        now.addAndGet(6 * Utils.MILLIS_PER_MINUTE);
+        assertThat(usedCodes.claim("bobby", 236067), equalTo(true));
 
         totpAuthenticator.performCleanup();
 
         assertThat(usedCodes.size(), equalTo(1));
-        assertThat(usedCodes.contains("bobby", 414213), equalTo(true));
+        assertThat(usedCodes.contains("bobby", 236067), equalTo(true));
+        assertThat(usedCodes.contains("charlie", 732050), equalTo(false));
     }
 
     private final class TotpAuthenticatorTestImpl extends TotpAuthenticator {
