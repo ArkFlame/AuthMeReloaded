@@ -14,8 +14,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -45,7 +47,7 @@ class DataSourceProviderTest {
         ReflectionTestUtils.setField(DataSourceProvider.class, provider, "bukkitService", bukkitService);
         given(settings.getProperty(DatabaseSettings.BACKEND)).willReturn(DataSourceType.SQLITE);
         given(settings.getProperty(DatabaseSettings.USE_CACHING)).willReturn(false);
-        given(bukkitService.runTaskAsynchronously(any(Runnable.class))).willReturn(warningTask);
+        lenient().when(bukkitService.runTaskAsynchronously(any(Runnable.class))).thenReturn(warningTask);
     }
 
     @Test
@@ -54,6 +56,17 @@ class DataSourceProviderTest {
         assertSame(dataSource, provider.get());
 
         verify(bukkitService, times(1)).runTaskAsynchronously(any(Runnable.class));
+    }
+
+    @Test
+    void shouldCloseBaseDataSourceWhenWrappingFails() {
+        // The base data source is already open; a failure while wrapping it must not leak the connection.
+        given(settings.getProperty(DatabaseSettings.USE_CACHING))
+            .willThrow(new IllegalStateException("bad config"));
+
+        assertThrows(IllegalStateException.class, () -> provider.get());
+
+        verify(dataSource).closeConnection();
     }
 
     @Test

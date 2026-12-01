@@ -51,9 +51,10 @@ public class DataSourceProvider implements Provider<DataSource> {
         if (current != null) {
             return current;
         }
+        DataSource created = null;
         try {
             DataSourceType dataSourceType = settings.getProperty(DatabaseSettings.BACKEND);
-            DataSource created = createBaseDataSource(dataSourceType);
+            created = createBaseDataSource(dataSourceType);
 
             if (settings.getProperty(DatabaseSettings.USE_CACHING)) {
                 created = new CacheDataSource(created, playerCache,
@@ -72,6 +73,15 @@ public class DataSourceProvider implements Provider<DataSource> {
             dataSource = result;
             return result;
         } catch (Exception e) {
+            // A partially created data source would otherwise leak its connection when wrapping or
+            // scheduling fails after the base data source was opened.
+            if (created != null) {
+                try {
+                    created.closeConnection();
+                } catch (RuntimeException closeError) {
+                    logger.logException("Could not close the data source after a failed initialization:", closeError);
+                }
+            }
             logger.logException("Could not create data source:", e);
             throw new IllegalStateException("Error during initialization of data source", e);
         }

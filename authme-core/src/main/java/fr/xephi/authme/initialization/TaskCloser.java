@@ -45,12 +45,12 @@ public class TaskCloser implements Runnable {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        List<Integer> pendingTasks = pendingWorkerIds();
-        logger.log(Level.INFO, "Waiting for {0} tasks to finish", pendingTasks.size());
-        int progress = 0;
-        final int total = pendingTasks.size();
-
         try {
+            List<Integer> pendingTasks = pendingWorkerIds();
+            logger.log(Level.INFO, "Waiting for {0} tasks to finish", pendingTasks.size());
+            int progress = 0;
+            final int total = pendingTasks.size();
+
             //one minute + some time checking the running state
             int tries = 60;
             while (tries > 0 && !pendingTasks.isEmpty()) {

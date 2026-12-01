@@ -32,7 +32,7 @@ import static fr.xephi.authme.settings.properties.EmailSettings.RECALL_PLAYERS;
 /**
  * Contains actions such as migrations that should be performed on startup.
  */
-public class OnStartupTasks {
+public class OnStartupTasks implements SettingsDependent {
 
     private static final AtomicBoolean CONSOLE_FILTER_SET = new AtomicBoolean();
     private static final String RECALL_TASK_KEY = "email-recall";
@@ -49,6 +49,8 @@ public class OnStartupTasks {
     private Messages messages;
 
     private PeriodicTaskRegistry taskRegistry;
+    /** Period in ticks of the currently registered recall task, or -1 when none is live. */
+    private long recallPeriodTicks = -1;
 
     /**
      * Sends bstats metrics.
@@ -110,14 +112,49 @@ public class OnStartupTasks {
         if (taskRegistry == null) {
             taskRegistry = new PeriodicTaskRegistry(bukkitService);
         }
-        return taskRegistry.registerAsync(RECALL_TASK_KEY, this::sendRecallEmailReminders, 1,
-            () -> (long) TICKS_PER_MINUTE * settings.getProperty(DELAY_RECALL));
+        long period = (long) TICKS_PER_MINUTE * settings.getProperty(DELAY_RECALL);
+        CancellableTask handle = taskRegistry.registerAsync(RECALL_TASK_KEY,
+            this::sendRecallEmailReminders, 1, () -> period);
+        if (handle != null) {
+            recallPeriodTicks = period;
+        }
+        return handle;
     }
 
     /** Cancels the tasks started by this instance. Safe to call repeatedly. */
     public void close() {
         if (taskRegistry != null) {
             taskRegistry.close();
+        }
+    }
+
+    /**
+     * Applies reloaded settings: cancels the email recall task when disabled, schedules it when it was
+     * not running, and reschedules it when the configured delay changed. A changed period cannot be
+     * applied to a live task, so the old schedule must be cancelled before re-registering it.
+     *
+     * @param settings the reloaded settings instance
+     */
+    @Override
+    public synchronized void reload(Settings settings) {
+        this.settings = settings;
+        boolean enabled = settings.getProperty(RECALL_PLAYERS);
+        long period = (long) TICKS_PER_MINUTE * settings.getProperty(DELAY_RECALL);
+        if (taskRegistry == null || taskRegistry.isClosed()) {
+            if (enabled) {
+                scheduleRecallEmailTask();
+            }
+            return;
+        }
+        if (!enabled) {
+            taskRegistry.cancel(RECALL_TASK_KEY);
+            recallPeriodTicks = -1;
+            return;
+        }
+        if (recallPeriodTicks != period) {
+            taskRegistry.cancel(RECALL_TASK_KEY);
+            recallPeriodTicks = -1;
+            scheduleRecallEmailTask();
         }
     }
 

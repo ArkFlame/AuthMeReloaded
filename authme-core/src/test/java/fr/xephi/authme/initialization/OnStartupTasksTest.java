@@ -101,6 +101,38 @@ class OnStartupTasksTest {
     }
 
     @Test
+    void shouldRescheduleRecallTaskWhenDelayChangesOnReload() {
+        CancellableTask first = mock(CancellableTask.class);
+        CancellableTask second = mock(CancellableTask.class);
+        given(settings.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(true);
+        given(settings.getProperty(EmailSettings.DELAY_RECALL)).willReturn(5);
+        given(bukkitService.runTaskTimerAsynchronously(any(Runnable.class), anyLong(), anyLong()))
+            .willReturn(first, second);
+        onStartupTasks.scheduleRecallEmailTask();
+
+        given(settings.getProperty(EmailSettings.DELAY_RECALL)).willReturn(10);
+        onStartupTasks.reload(settings);
+
+        verify(first).cancel();
+        verify(bukkitService, times(2)).runTaskTimerAsynchronously(any(Runnable.class), anyLong(), anyLong());
+    }
+
+    @Test
+    void shouldCancelRecallTaskWhenDisabledOnReload() {
+        CancellableTask task = mock(CancellableTask.class);
+        given(settings.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(true);
+        given(settings.getProperty(EmailSettings.DELAY_RECALL)).willReturn(5);
+        given(bukkitService.runTaskTimerAsynchronously(any(Runnable.class), anyLong(), anyLong())).willReturn(task);
+        onStartupTasks.scheduleRecallEmailTask();
+
+        given(settings.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
+        onStartupTasks.reload(settings);
+
+        verify(task).cancel();
+        verify(bukkitService, times(1)).runTaskTimerAsynchronously(any(Runnable.class), anyLong(), anyLong());
+    }
+
+    @Test
     void shouldKeepRemindingOtherPlayersAfterOneMessageFailure() {
         given(settings.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(true);
         given(settings.getProperty(EmailSettings.DELAY_RECALL)).willReturn(5);
