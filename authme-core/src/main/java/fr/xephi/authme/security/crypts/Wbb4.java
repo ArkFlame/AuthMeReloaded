@@ -8,7 +8,6 @@ import fr.xephi.authme.security.crypts.description.SaltType;
 import fr.xephi.authme.security.crypts.description.Usage;
 
 import java.nio.charset.StandardCharsets;
-import java.security.SecureRandom;
 
 import static fr.xephi.authme.security.HashUtils.isEqual;
 import static fr.xephi.authme.security.crypts.BCryptHasher.BYTES_IN_SALT;
@@ -20,11 +19,10 @@ public class Wbb4 implements EncryptionMethod {
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(Wbb4.class);
     private final BCryptHasher bCryptHasher = new BCryptHasher("2a", 8);
-    private final SecureRandom random = new SecureRandom();
 
     @Override
     public HashedPassword computeHash(String password, String name) {
-        byte[] salt = SaltBytes.random(BYTES_IN_SALT, random);
+        byte[] salt = SaltBytes.random(BYTES_IN_SALT);
 
         String hash = hashInternal(password, salt);
         return new HashedPassword(hash);

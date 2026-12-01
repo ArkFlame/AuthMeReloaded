@@ -1,7 +1,17 @@
 package fr.xephi.authme.security.crypts;
+
 import org.junit.jupiter.api.Test;
+
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
+import java.util.Locale;
+
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.is;
+
 /**
  * Test for {@link Pbkdf2}.
  */
@@ -20,5 +30,34 @@ class Pbkdf2Test extends AbstractEncryptionMethodTest {
         String clearText = "PassWord1";
         boolean isMatch = pbkdf2.comparePassword(clearText, new HashedPassword(hash), "");
         assertThat(isMatch, equalTo(true));
+    }
+
+    @Test
+    void shouldEncodeSaltAsUtf8WithNonAsciiSalt() throws Exception {
+        Pbkdf2 pbkdf2 = new Pbkdf2(CryptTestSettings.withPbkdf2Rounds(4128));
+        String password = "pässwörd";
+        String salt = "sàlté";
+        String expected = expectedHash(password, salt);
+
+        assertThat(pbkdf2.computeHash(password, salt, ""), equalTo(expected));
+        assertThat(pbkdf2.comparePassword(password, new HashedPassword(expected), ""), is(true));
+    }
+
+    @Test
+    void shouldStillVerifyKnownLegacyHash() {
+        Pbkdf2 pbkdf2 = new Pbkdf2(CryptTestSettings.withPbkdf2Rounds(4128));
+        String legacyHash = "pbkdf2_sha256$10000$b25801311edf"
+            + "$093E38B16DFF13FCE5CD64D5D888EE6E0376A3E572FE5DA6749515EA0F384413223A21C464B0BE899E64084D1FFEFD44F2AC768453C87F41B42CC6954C416900";
+
+        assertThat(pbkdf2.comparePassword("password", new HashedPassword(legacyHash), ""), is(true));
+        assertThat(pbkdf2.comparePassword("wrong-password", new HashedPassword(legacyHash), ""), is(false));
+    }
+
+    /** Independent JDK PBKDF2 reference using an explicit UTF-8 encoding of the non-ASCII salt. */
+    private static String expectedHash(String password, String salt) throws Exception {
+        PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt.getBytes(StandardCharsets.UTF_8), 4128, 512);
+        byte[] key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        return "pbkdf2_sha256$4128$" + salt + "$"
+            + HexFormat.of().formatHex(key).toUpperCase(Locale.ROOT);
     }
 }
