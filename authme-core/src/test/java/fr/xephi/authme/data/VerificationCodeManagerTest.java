@@ -20,8 +20,10 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Locale;
 
+import static fr.xephi.authme.data.ConcurrentTestSupport.runConcurrently;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -243,6 +245,108 @@ class VerificationCodeManagerTest {
 
         // then
         assertThat(accepted, equalTo(1));
+    }
+
+    @Test
+    void shouldReportWrongCode() {
+        VerificationCodeManager codeManager = createManagerWithGeneratedCode();
+        String realCode = generateCode(codeManager);
+        String wrongCode = "1".equals(realCode.substring(0, 1)) ? "000000" : "111111";
+
+        assertThat(codeManager.checkCodeDetailed(PLAYER, wrongCode),
+            equalTo(VerificationCodeManager.Result.WRONG));
+        assertThat(codeManager.hasCode(PLAYER), equalTo(true));
+    }
+
+    @Test
+    void shouldNotCountRetryOfConsumedCodeAsFailedAttempt() {
+        VerificationCodeManager codeManager = createManagerWithGeneratedCode();
+        String realCode = generateCode(codeManager);
+
+        assertThat(codeManager.checkCodeDetailed(PLAYER, realCode),
+            equalTo(VerificationCodeManager.Result.SUCCESS));
+        assertThat(codeManager.hasCode(PLAYER), equalTo(false));
+
+        // A benign double-submit must never consume the failed-attempt budget or lock the player out.
+        for (int i = 0; i < 10; ++i) {
+            assertThat(codeManager.checkCodeDetailed(PLAYER, realCode),
+                equalTo(VerificationCodeManager.Result.CONSUMED));
+        }
+        assertThat(codeManager.checkCode(PLAYER, realCode), equalTo(false));
+    }
+
+    @Test
+    void shouldReportExpiredCode() {
+        given(settings.getProperty(SecuritySettings.VERIFICATION_CODE_EXPIRATION_MINUTES)).willReturn(0);
+        VerificationCodeManager codeManager = createManagerWithGeneratedCode();
+        String realCode = generateCode(codeManager);
+
+        assertThat(codeManager.checkCodeDetailed(PLAYER, realCode),
+            equalTo(VerificationCodeManager.Result.EXPIRED));
+        assertThat(codeManager.hasCode(PLAYER), equalTo(false));
+        // Repeated attempts on an expired code must not build up a lockout either.
+        assertThat(codeManager.checkCodeDetailed(PLAYER, realCode),
+            equalTo(VerificationCodeManager.Result.EXPIRED));
+    }
+
+    @Test
+    void shouldRejectCodeAfterUnverify() {
+        VerificationCodeManager codeManager = createManagerWithGeneratedCode();
+        String realCode = generateCode(codeManager);
+        codeManager.verify(PLAYER);
+
+        codeManager.unverify(PLAYER.toUpperCase(Locale.ROOT));
+
+        assertThat(codeManager.checkCodeDetailed(PLAYER, realCode),
+            equalTo(VerificationCodeManager.Result.EXPIRED));
+        assertThat(codeManager.hasCode(PLAYER), equalTo(false));
+    }
+
+    @Test
+    void shouldLockOutAfterMaxWrongAttempts() {
+        VerificationCodeManager codeManager = createManagerWithGeneratedCode();
+        String realCode = generateCode(codeManager);
+        String wrongCode = "1".equals(realCode.substring(0, 1)) ? "000000" : "111111";
+
+        for (int i = 0; i < 4; ++i) {
+            assertThat(codeManager.checkCodeDetailed(PLAYER, wrongCode),
+                equalTo(VerificationCodeManager.Result.WRONG));
+        }
+        assertThat(codeManager.hasCode(PLAYER), equalTo(true));
+        assertThat(codeManager.checkCodeDetailed(PLAYER, wrongCode),
+            equalTo(VerificationCodeManager.Result.WRONG));
+
+        // Once locked out, even the correct code can no longer be replayed.
+        assertThat(codeManager.hasCode(PLAYER), equalTo(false));
+        assertThat(codeManager.checkCodeDetailed(PLAYER, realCode),
+            equalTo(VerificationCodeManager.Result.EXPIRED));
+    }
+
+    @Test
+    void shouldReportSingleSuccessAndConsumedRetriesUnderConcurrentChecks() throws Exception {
+        VerificationCodeManager codeManager = createManagerWithGeneratedCode();
+        String realCode = generateCode(codeManager);
+
+        List<VerificationCodeManager.Result> results = runConcurrently(8,
+            () -> codeManager.checkCodeDetailed(PLAYER, realCode));
+
+        assertThat(results.stream().filter(r -> r == VerificationCodeManager.Result.SUCCESS).count(), equalTo(1L));
+        assertThat(results.stream().allMatch(r -> r == VerificationCodeManager.Result.SUCCESS
+            || r == VerificationCodeManager.Result.CONSUMED), equalTo(true));
+    }
+
+    private VerificationCodeManager createManagerWithGeneratedCode() {
+        given(dataSource.getEmail(PLAYER)).willReturn(DataSourceValueImpl.of(EMAIL));
+        given(emailService.sendVerificationMail(eq(PLAYER), eq(EMAIL), anyString())).willReturn(true);
+        setBukkitServiceToRunTaskAsynchronously(bukkitService);
+        return createCodeManager();
+    }
+
+    private String generateCode(VerificationCodeManager codeManager) {
+        codeManager.codeExistOrGenerateNew(PLAYER);
+        ArgumentCaptor<String> codeCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendVerificationMail(eq(PLAYER), eq(EMAIL), codeCaptor.capture());
+        return codeCaptor.getValue();
     }
 
     private VerificationCodeManager createCodeManager() {
