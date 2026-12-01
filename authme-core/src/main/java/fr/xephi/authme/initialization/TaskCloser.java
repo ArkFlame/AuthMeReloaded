@@ -9,6 +9,7 @@ import org.bukkit.scheduler.BukkitWorker;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -23,6 +24,7 @@ public class TaskCloser implements Runnable {
     private final Logger logger;
     private final AuthMe plugin;
     private final DataSource dataSource;
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     /**
      * Constructor.
@@ -39,6 +41,10 @@ public class TaskCloser implements Runnable {
 
     @Override
     public void run() {
+        // onDisable can be invoked more than once; only the first invocation may wait and close.
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
         List<Integer> pendingTasks = pendingWorkerIds();
         logger.log(Level.INFO, "Waiting for {0} tasks to finish", pendingTasks.size());
         int progress = 0;

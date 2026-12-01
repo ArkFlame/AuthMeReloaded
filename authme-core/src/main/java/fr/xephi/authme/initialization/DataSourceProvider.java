@@ -21,13 +21,15 @@ import java.io.File;
 import java.sql.SQLException;
 
 /**
- * Creates the AuthMe data source.
+ * Creates the AuthMe data source. The result is built once and reused; tasks started while
+ * creating it are tracked so that they can be cancelled on shutdown.
  */
 public class DataSourceProvider implements Provider<DataSource> {
 
     private static final int SQLITE_MAX_SIZE = 4000;
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(DataSourceProvider.class);
+    private final TaskTracker taskTracker = new TaskTracker();
 
     @Inject
     @DataFolder
@@ -41,34 +43,47 @@ public class DataSourceProvider implements Provider<DataSource> {
     @Inject
     private MySqlExtensionsFactory mySqlExtensionsFactory;
 
+    private volatile DataSource dataSource;
+
     @Override
-    public DataSource get() {
+    public synchronized DataSource get() {
+        DataSource current = dataSource;
+        if (current != null) {
+            return current;
+        }
         try {
             DataSourceType dataSourceType = settings.getProperty(DatabaseSettings.BACKEND);
-            DataSource dataSource = createBaseDataSource(dataSourceType);
+            DataSource created = createBaseDataSource(dataSourceType);
 
             if (settings.getProperty(DatabaseSettings.USE_CACHING)) {
-                dataSource = new CacheDataSource(dataSource, playerCache,
+                created = new CacheDataSource(created, playerCache,
                     settings.getProperty(DatabaseSettings.USE_VIRTUAL_THREADS));
             }
+            DataSource result = created;
             if (DataSourceType.SQLITE.equals(dataSourceType)) {
-                DataSource sqliteDataSource = dataSource;
-                bukkitService.runTaskAsynchronously(() -> {
-                    int accounts = sqliteDataSource.getAccountsRegistered();
+                taskTracker.track(bukkitService.runTaskAsynchronously(() -> {
+                    int accounts = result.getAccountsRegistered();
                     if (accounts >= SQLITE_MAX_SIZE) {
                         logger.warning("YOU'RE USING THE SQLITE DATABASE WITH "
                             + accounts + "+ ACCOUNTS; FOR BETTER PERFORMANCE, PLEASE UPGRADE TO MYSQL!!");
                     }
-                });
+                }));
             }
-            return dataSource;
+            dataSource = result;
+            return result;
         } catch (Exception e) {
             logger.logException("Could not create data source:", e);
             throw new IllegalStateException("Error during initialization of data source", e);
         }
     }
 
-    private DataSource createBaseDataSource(DataSourceType dataSourceType) throws SQLException {
+    /** Cancels the tasks started during data source creation. Safe to call repeatedly. */
+    public void cancelPendingTasks() {
+        taskTracker.close();
+    }
+
+    /** Creates the underlying data source. Overridable for tests. */
+    protected DataSource createBaseDataSource(DataSourceType dataSourceType) throws SQLException {
         switch (dataSourceType) {
             case MYSQL:
                 return new MySQL(settings, mySqlExtensionsFactory);
