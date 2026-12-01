@@ -8,8 +8,11 @@ import org.junit.jupiter.api.Test;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static fr.xephi.authme.TestHelper.getJarFile;
@@ -41,6 +44,25 @@ class CommandConsistencyTest {
                 pluginYmlLabels, not(nullValue()));
             assertThat("plugin.yml and CommandDescription have same alternative labels for /" + commandLabels.get(0),
                 pluginYmlLabels, containsInAnyOrder(commandLabels.subList(1, commandLabels.size()).toArray()));
+        }
+    }
+
+    @Test
+    void shouldNotRegisterDuplicateLabelsInBundledCommands() {
+        List<CommandDescription> bases = new CommandInitializer().getCommands();
+        Set<String> baseLabels = new HashSet<>();
+        for (CommandDescription base : bases) {
+            for (String label : base.getLabels()) {
+                assertThat("Duplicate base label '" + label + "'", baseLabels.add(label.toLowerCase(Locale.ROOT)),
+                    equalTo(true));
+            }
+            Set<String> childLabels = new HashSet<>();
+            for (CommandDescription child : base.getChildren()) {
+                for (String label : child.getLabels()) {
+                    assertThat("Duplicate label '" + label + "' under '" + base.getLabels().get(0) + "'",
+                        childLabels.add(label.toLowerCase(Locale.ROOT)), equalTo(true));
+                }
+            }
         }
     }
 
