@@ -8,6 +8,7 @@ import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.security.PasswordSecurity;
 import fr.xephi.authme.security.crypts.HashedPassword;
 import fr.xephi.authme.service.CommonService;
+import fr.xephi.authme.service.SessionService;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,6 +51,8 @@ class AsyncChangePasswordTest {
     private PlayerCache playerCache;
     @Mock
     private PasswordSecurity passwordSecurity;
+    @Mock
+    private SessionService sessionService;
     @Mock
     private CommandSender sender;
 
@@ -96,6 +99,7 @@ class AsyncChangePasswordTest {
         verify(auth, cached).setPassword(hashedPassword);
         verify(playerCache, cached).updatePlayerIfPresent(auth);
         verify(commonService).send(player, saveSuccessful ? MessageKey.PASSWORD_CHANGED_SUCCESS : MessageKey.ERROR);
+        verify(sessionService, cached).revokeSession("bobby");
     }
 
     @Test
@@ -103,7 +107,6 @@ class AsyncChangePasswordTest {
         String player = "bobby";
         String password = "newPass";
         PlayerAuth auth = mock(PlayerAuth.class);
-        given(playerCache.isAuthenticated(player)).willReturn(true);
         given(playerCache.getAuth(player)).willReturn(auth);
         HashedPassword hashedPassword = new HashedPassword("new_hash");
         given(passwordSecurity.computeHash(password, player)).willReturn(hashedPassword);
@@ -113,6 +116,7 @@ class AsyncChangePasswordTest {
 
         verify(auth).setPassword(hashedPassword);
         verify(playerCache).updatePlayerIfPresent(auth);
+        verify(sessionService).revokeSession(player);
         verify(commonService).send(sender, MessageKey.PASSWORD_CHANGED_SUCCESS);
     }
 
@@ -120,8 +124,9 @@ class AsyncChangePasswordTest {
     @MethodSource("changePasswordCases")
     void shouldUpdatePassword(boolean loggedIn, boolean saveSuccessful, MessageKey expectedMessage) {
         String player = "my_user12";
-        given(playerCache.isAuthenticated(player)).willReturn(loggedIn);
-        if (!loggedIn) {
+        if (loggedIn) {
+            given(playerCache.getAuth(player)).willReturn(mock(PlayerAuth.class));
+        } else {
             given(dataSource.isAuthAvailable(player)).willReturn(true);
         }
 
@@ -134,6 +139,7 @@ class AsyncChangePasswordTest {
         verify(commonService).send(sender, expectedMessage);
         verify(passwordSecurity).computeHash("passPass", player);
         verify(dataSource).updatePassword(player, hashedPassword);
+        verify(sessionService, saveSuccessful ? times(1) : never()).revokeSession(player);
     }
 
     private static Stream<Arguments> changePasswordCases() {

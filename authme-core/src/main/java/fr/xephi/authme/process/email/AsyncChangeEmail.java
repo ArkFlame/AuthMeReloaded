@@ -57,7 +57,8 @@ public class AsyncChangeEmail implements AsynchronousProcess {
      */
     public void changeEmail(Player player, String oldEmail, String newEmail) {
         String playerName = player.getName().toLowerCase(Locale.ROOT);
-        PlayerAuth auth = playerCache.isAuthenticated(playerName) ? playerCache.getAuth(playerName) : null;
+        // A single lookup: a cached auth is the definition of "authenticated" for this process.
+        PlayerAuth auth = playerCache.getAuth(playerName);
         if (auth == null) {
             // Not authenticated, or the cache entry was removed while this async task was queued.
             EmailProcessHelper.sendUnloggedMessage(service, dataSource, player);
@@ -68,7 +69,7 @@ public class AsyncChangeEmail implements AsynchronousProcess {
             service.send(player, MessageKey.USAGE_ADD_EMAIL);
         } else if (newEmail == null || !validationService.validateEmail(newEmail)) {
             service.send(player, MessageKey.INVALID_NEW_EMAIL);
-        } else if (!oldEmail.equalsIgnoreCase(currentEmail)) {
+        } else if (oldEmail == null || !oldEmail.equalsIgnoreCase(currentEmail)) {
             service.send(player, MessageKey.INVALID_OLD_EMAIL);
         } else if (!validationService.isEmailFreeForRegistration(newEmail, player)) {
             service.send(player, MessageKey.EMAIL_ALREADY_USED_ERROR);

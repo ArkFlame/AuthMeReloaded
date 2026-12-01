@@ -1,9 +1,11 @@
 package fr.xephi.authme.process.register.executors;
 
+import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.mail.EmailService;
 import fr.xephi.authme.message.MessageKey;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.process.SyncProcessManager;
 import fr.xephi.authme.security.PasswordSecurity;
 import fr.xephi.authme.security.crypts.HashedPassword;
@@ -23,6 +25,8 @@ import static fr.xephi.authme.settings.properties.EmailSettings.RECOVERY_PASSWOR
  * to which a generated password is sent.
  */
 class EmailRegisterExecutor implements RegistrationExecutor<EmailRegisterParams> {
+
+    private final ConsoleLogger logger = ConsoleLoggerFactory.get(EmailRegisterExecutor.class);
 
     @Inject
     private DataSource dataSource;
@@ -69,6 +73,11 @@ class EmailRegisterExecutor implements RegistrationExecutor<EmailRegisterParams>
         if (couldSendMail) {
             syncProcessManager.processSyncEmailRegister(player);
         } else {
+            // The account was already saved with a generated password the player never received.
+            // Roll it back so a later attempt is not blocked by a name that cannot be used.
+            if (!dataSource.removeAuth(player.getName())) {
+                logger.warning("Could not roll back email registration for player '" + player.getName() + "'");
+            }
             commonService.send(player, MessageKey.EMAIL_SEND_FAILURE);
         }
     }

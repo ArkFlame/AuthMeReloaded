@@ -12,6 +12,7 @@ import fr.xephi.authme.security.crypts.HashedPassword;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.settings.properties.EmailSettings;
 import org.bukkit.entity.Player;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +31,7 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -52,6 +54,11 @@ class EmailRegisterExecutorTest {
     private SyncProcessManager syncProcessManager;
     @Mock
     private PasswordSecurity passwordSecurity;
+
+    @BeforeAll
+    static void setUpLogger() {
+        TestHelper.setupLogger();
+    }
 
     @ParameterizedTest(name = "maxReg={0}, otherAccounts={1}, permission={2}, admitted={3}")
     @CsvSource({"3, 4, false, false", "3, 0, true, true", "1, 0, false, true"})
@@ -113,7 +120,9 @@ class EmailRegisterExecutorTest {
         verify(emailService).sendPasswordMail("Laleh", "test@example.com", password);
         if (mailSent) {
             verify(syncProcessManager).processSyncEmailRegister(player);
+            verify(dataSource, never()).removeAuth(anyString());
         } else {
+            verify(dataSource).removeAuth("Laleh");
             verify(commonService).send(player, MessageKey.EMAIL_SEND_FAILURE);
             verifyNoInteractions(syncProcessManager);
         }

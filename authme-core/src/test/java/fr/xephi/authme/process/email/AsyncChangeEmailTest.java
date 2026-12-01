@@ -116,6 +116,17 @@ class AsyncChangeEmailTest {
     }
 
     @Test
+    void shouldRejectNullOldEmail() {
+        givenAuthenticatedPlayerWithEmail("Bobby", "old@mail.tld");
+        given(validationService.validateEmail("new@mail.tld")).willReturn(true);
+
+        process.changeEmail(player, null, "new@mail.tld");
+
+        verifyEmailNotUpdated();
+        verify(service).send(player, MessageKey.INVALID_OLD_EMAIL);
+    }
+
+    @Test
     void shouldRejectAlreadyUsedEmail() {
         String newEmail = "new@example.com";
         givenAuthenticatedPlayerWithEmail("Username", "old@example.com");
@@ -128,16 +139,10 @@ class AsyncChangeEmailTest {
         verify(service).send(player, MessageKey.EMAIL_ALREADY_USED_ERROR);
     }
 
-    @ParameterizedTest(name = "authenticated={0}, registered={1}")
-    @CsvSource({
-        "false, true, LOGIN_MESSAGE",
-        "false, false, REGISTER_MESSAGE",
-        "true, true, LOGIN_MESSAGE"
-    })
-    void shouldShowLoginOrRegisterMessageForUnauthenticatedPlayer(boolean authenticated, boolean isRegistered,
-                                                                  MessageKey expectedMessage) {
+    @ParameterizedTest(name = "registered={0}")
+    @CsvSource({"true, LOGIN_MESSAGE", "false, REGISTER_MESSAGE"})
+    void shouldShowLoginOrRegisterMessageForUnauthenticatedPlayer(boolean isRegistered, MessageKey expectedMessage) {
         given(player.getName()).willReturn("Bobby");
-        given(playerCache.isAuthenticated("bobby")).willReturn(authenticated);
         given(dataSource.isAuthAvailable("Bobby")).willReturn(isRegistered);
 
         process.changeEmail(player, "old@mail.tld", "new@mail.tld");
@@ -165,7 +170,6 @@ class AsyncChangeEmailTest {
 
     private PlayerAuth givenAuthenticatedPlayerWithEmail(String name, String email) {
         given(player.getName()).willReturn(name);
-        given(playerCache.isAuthenticated(name.toLowerCase())).willReturn(true);
         PlayerAuth auth = mock(PlayerAuth.class);
         given(auth.getEmail()).willReturn(email);
         given(playerCache.getAuth(name.toLowerCase())).willReturn(auth);

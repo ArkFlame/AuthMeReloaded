@@ -50,7 +50,6 @@ class AsyncConfirmEmailTest {
 
     private void givenMatchingPendingEntry(String code) {
         given(player.getName()).willReturn("TestEr");
-        given(playerCache.isAuthenticated("tester")).willReturn(true);
         PendingEmailVerificationCache.PendingEntry entry =
             new PendingEmailVerificationCache.PendingEntry("new@mail.example", code);
         given(pendingEmailVerificationCache.getEntry("TestEr")).willReturn(entry);
@@ -98,7 +97,6 @@ class AsyncConfirmEmailTest {
     @Test
     void shouldNotFailWhenCachedAuthIsGoneAfterAuthenticationCheck() {
         given(player.getName()).willReturn("TestEr");
-        given(playerCache.isAuthenticated("tester")).willReturn(true);
         given(playerCache.getAuth("tester")).willReturn(null);
 
         asyncConfirmEmail.confirmEmail(player, "123456");
