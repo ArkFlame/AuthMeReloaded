@@ -1,11 +1,14 @@
 package fr.xephi.authme.command;
 
+import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.permission.PermissionNode;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.BukkitServiceTestHelper;
 import org.bukkit.command.CommandSender;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -44,5 +47,10 @@ public final class CommandTestFixtures {
     /** Makes BukkitService run supplied tasks immediately so assertions stay deterministic. */
     public static void runTasksImmediately(BukkitService bukkitService) {
         BukkitServiceTestHelper.setBukkitServiceToRunTaskOptionallyAsync(bukkitService);
+    }
+
+    /** Asserts that the command declares the expected message for an argument mismatch. */
+    public static void assertArgumentsMismatchMessage(ExecutableCommand command, MessageKey expected) {
+        assertThat(command.getArgumentsMismatchMessage(), equalTo(expected));
     }
 }

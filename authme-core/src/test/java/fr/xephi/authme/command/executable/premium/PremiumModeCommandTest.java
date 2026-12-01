@@ -19,9 +19,8 @@ import org.mockito.quality.Strictness;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.assertArgumentsMismatchMessage;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -81,8 +80,7 @@ class PremiumModeCommandTest {
 
     @Test
     void shouldDefineArgumentMismatchMessage() {
-        // given / when / then
-        assertThat(premiumCommand.getArgumentsMismatchMessage(), equalTo(MessageKey.UNKNOWN_COMMAND));
-        assertThat(freemiumCommand.getArgumentsMismatchMessage(), equalTo(MessageKey.UNKNOWN_COMMAND));
+        assertArgumentsMismatchMessage(premiumCommand, MessageKey.UNKNOWN_COMMAND);
+        assertArgumentsMismatchMessage(freemiumCommand, MessageKey.UNKNOWN_COMMAND);
     }
 }

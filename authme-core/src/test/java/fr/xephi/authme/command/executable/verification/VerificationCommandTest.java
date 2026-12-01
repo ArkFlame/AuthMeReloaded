@@ -20,9 +20,8 @@ import org.mockito.Mock;
 import java.util.Collections;
 import java.util.stream.Stream;
 
+import static fr.xephi.authme.command.CommandTestFixtures.assertArgumentsMismatchMessage;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
-import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -49,24 +48,9 @@ public class VerificationCommandTest {
     }
 
     @Test
-    public void shouldDetectIfMailHasASetup() {
+    public void shouldRejectWhenMailIsUnavailable() {
         // given
-        String name = "Alligator";
-        Player player = mockPlayerWithName(name);
-        given(codeManager.canSendMail()).willReturn(false);
-
-        // when
-        command.executeCommand(player, Collections.singletonList("code"));
-
-        // then
-        verify(commonService).send(player, MessageKey.INCOMPLETE_EMAIL_SETTINGS);
-    }
-
-    @Test
-    public void shouldNotResolvePlayerNameWhenMailIsUnavailable() {
-        // given
-        String name = "NoMail";
-        Player player = mockPlayerWithName(name);
+        Player player = mockPlayerWithName("NoMail");
         given(codeManager.canSendMail()).willReturn(false);
 
         // when
@@ -153,8 +137,7 @@ public class VerificationCommandTest {
 
     @Test
     public void shouldDefineArgumentMismatchMessage() {
-        // given / when / then
-        assertThat(command.getArgumentsMismatchMessage(), equalTo(MessageKey.USAGE_VERIFICATION_CODE));
+        assertArgumentsMismatchMessage(command, MessageKey.USAGE_VERIFICATION_CODE);
     }
 
 }

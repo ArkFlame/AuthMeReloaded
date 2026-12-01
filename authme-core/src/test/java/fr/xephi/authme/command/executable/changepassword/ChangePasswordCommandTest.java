@@ -25,9 +25,8 @@ import org.mockito.Mock;
 import java.util.Arrays;
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.assertArgumentsMismatchMessage;
 import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
-import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.eq;
@@ -155,8 +154,7 @@ public class ChangePasswordCommandTest {
 
     @Test
     public void shouldDefineArgumentMismatchMessage() {
-        // given / when / then
-        assertThat(command.getArgumentsMismatchMessage(), equalTo(MessageKey.USAGE_CHANGE_PASSWORD));
+        assertArgumentsMismatchMessage(command, MessageKey.USAGE_CHANGE_PASSWORD);
     }
 
     private Player initPlayerWithName(String name, boolean loggedIn) {

@@ -18,9 +18,8 @@ import org.mockito.Mock;
 
 import java.util.Collections;
 
+import static fr.xephi.authme.command.CommandTestFixtures.assertArgumentsMismatchMessage;
 import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
-import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -102,8 +101,7 @@ public class UnregisterCommandTest {
 
     @Test
     public void shouldDefineArgumentMismatchMessage() {
-        // given / when / then
-        assertThat(command.getArgumentsMismatchMessage(), equalTo(MessageKey.USAGE_UNREGISTER));
+        assertArgumentsMismatchMessage(command, MessageKey.USAGE_UNREGISTER);
     }
 }
 
