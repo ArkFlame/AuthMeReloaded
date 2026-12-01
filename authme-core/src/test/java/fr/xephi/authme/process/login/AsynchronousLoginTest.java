@@ -359,7 +359,7 @@ class AsynchronousLoginTest {
 
         asynchronousLogin.performLogin(player, auth);
 
-        verify(playerCache).updatePlayer(auth);
+        verify(playerCache).updatePlayer(any(PlayerAuth.class));
         verify(playerCache).removePlayer("bobby");
         verify(dataSource).setUnlogged("bobby");
         verify(sessionService).revokeSession("bobby");

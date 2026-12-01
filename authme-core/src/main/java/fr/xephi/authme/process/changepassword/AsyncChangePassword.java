@@ -121,8 +121,9 @@ public class AsyncChangePassword implements AsynchronousProcess {
     private void updateCachedPassword(String name, HashedPassword hashedPassword) {
         PlayerAuth currentAuth = playerCache.getAuth(name);
         if (currentAuth != null) {
-            currentAuth.setPassword(hashedPassword);
-            playerCache.updatePlayerIfPresent(currentAuth);
+            PlayerAuth updatedAuth = currentAuth.copy();
+            updatedAuth.setPassword(hashedPassword);
+            playerCache.updatePlayerIfPresent(updatedAuth);
         }
     }
 }

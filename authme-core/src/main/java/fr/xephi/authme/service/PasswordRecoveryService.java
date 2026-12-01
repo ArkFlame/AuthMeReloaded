@@ -141,8 +141,9 @@ public class PasswordRecoveryService implements Reloadable, HasCleanup {
         String key = name.toLowerCase(Locale.ROOT);
         PlayerAuth cachedAuth = playerCache.getAuth(key);
         if (cachedAuth != null) {
-            cachedAuth.setPassword(newHash);
-            playerCache.updatePlayerIfPresent(cachedAuth);
+            PlayerAuth updatedAuth = cachedAuth.copy();
+            updatedAuth.setPassword(newHash);
+            playerCache.updatePlayerIfPresent(updatedAuth);
         }
         sessionService.revokeSession(key);
     }

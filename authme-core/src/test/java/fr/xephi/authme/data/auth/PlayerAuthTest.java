@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.sameInstance;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -57,6 +59,42 @@ class PlayerAuthTest {
         assertThat(auth.getLastIp(), nullValue());
         assertThat(auth.getGroupId(), equalTo(19));
         assertThat(auth.getPitch(), equalTo(123.004f));
+    }
+
+    @Test
+    void shouldCopyAllFieldsIntoIndependentInstance() {
+        // given
+        PlayerAuth auth = PlayerAuth.builder()
+            .name("Bobby")
+            .realName("Bobby")
+            .password(new fr.xephi.authme.security.crypts.HashedPassword("hash", "salt"))
+            .totpKey("totp")
+            .lastIp("1.2.3.4")
+            .email("bobby@example.org")
+            .groupId(5)
+            .lastLogin(123456789L)
+            .registrationIp("5.6.7.8")
+            .locX(1.1).locY(2.2).locZ(3.3).locWorld("world").locYaw(4.4f).locPitch(5.5f)
+            .premiumUuid(null)
+            .build();
+
+        // when
+        PlayerAuth copy = auth.copy();
+        copy.setEmail("copied@example.org");
+        copy.setPassword(new fr.xephi.authme.security.crypts.HashedPassword("other"));
+
+        // then
+        assertThat(copy, not(sameInstance(auth)));
+        assertThat(auth.getEmail(), equalTo("bobby@example.org"));
+        assertThat(auth.getPassword().getHash(), equalTo("hash"));
+        assertThat(copy.getNickname(), equalTo(auth.getNickname()));
+        assertThat(copy.getRealName(), equalTo(auth.getRealName()));
+        assertThat(copy.getLastIp(), equalTo(auth.getLastIp()));
+        assertThat(copy.getGroupId(), equalTo(auth.getGroupId()));
+        assertThat(copy.getLastLogin(), equalTo(auth.getLastLogin()));
+        assertThat(copy.getQuitLocX(), equalTo(auth.getQuitLocX()));
+        assertThat(copy.getWorld(), equalTo(auth.getWorld()));
+        assertThat(copy.getTotpKey(), equalTo(auth.getTotpKey()));
     }
 
     @Test

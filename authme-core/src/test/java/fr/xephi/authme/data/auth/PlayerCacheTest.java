@@ -54,6 +54,25 @@ class PlayerCacheTest {
     }
 
     @Test
+    void shouldServeUpdatedValuesWithoutMutatingPreviousReference() {
+        // given
+        PlayerCache playerCache = new PlayerCache();
+        PlayerAuth original = PlayerAuth.builder().name("bobby").email("old@example.org").build();
+        playerCache.updatePlayer(original);
+        PlayerAuth served = playerCache.getAuth("Bobby");
+
+        // when a writer publishes a copy instead of mutating the cached instance
+        PlayerAuth updated = served.copy();
+        updated.setEmail("new@example.org");
+        playerCache.updatePlayerIfPresent(updated);
+
+        // then
+        assertThat(playerCache.getAuth("bobby").getEmail(), equalTo("new@example.org"));
+        assertThat(original.getEmail(), equalTo("old@example.org"));
+        assertThat(served.getEmail(), equalTo("old@example.org"));
+    }
+
+    @Test
     void shouldRemovePlayerIgnoringCase() {
         PlayerCache playerCache = new PlayerCache();
         playerCache.updatePlayer(PlayerAuth.builder().name("bobby").build());

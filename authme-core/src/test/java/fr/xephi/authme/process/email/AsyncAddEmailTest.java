@@ -20,12 +20,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.function.Function;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -77,8 +79,7 @@ class AsyncAddEmailTest {
     private PlayerAuth givenAuthenticatedPlayerWithoutEmail(String name) {
         String normalized = name.toLowerCase();
         given(player.getName()).willReturn(name);
-        PlayerAuth auth = mock(PlayerAuth.class);
-        given(auth.getEmail()).willReturn(null);
+        PlayerAuth auth = PlayerAuth.builder().name(name).build();
         given(playerCache.getAuth(normalized)).willReturn(auth);
         return auth;
     }
@@ -105,8 +106,10 @@ class AsyncAddEmailTest {
         verify(dataSource).updateEmail(any(PlayerAuth.class));
         verify(service).send(player, expectedMessage);
         if (saveSuccessful) {
-            verify(auth).setEmail(email);
-            verify(playerCache).updatePlayerIfPresent(auth);
+            ArgumentCaptor<PlayerAuth> captor = ArgumentCaptor.forClass(PlayerAuth.class);
+            verify(playerCache).updatePlayerIfPresent(captor.capture());
+            assertEquals(email, captor.getValue().getEmail());
+            assertEquals(null, auth.getEmail());
         }
     }
 
@@ -204,8 +207,7 @@ class AsyncAddEmailTest {
         RegisterSecondaryArgument argument = RegisterSecondaryArgument.valueOf(settingName);
         String email = "my.mail@example.org";
         given(player.getName()).willReturn("testEr");
-        PlayerAuth auth = mock(PlayerAuth.class);
-        given(auth.getEmail()).willReturn(null);
+        PlayerAuth auth = PlayerAuth.builder().name("testEr").build();
         given(playerCache.getAuth("tester")).willReturn(auth);
         given(validationService.validateEmail(email)).willReturn(true);
         given(validationService.isEmailFreeForRegistration(email, player)).willReturn(true);
@@ -221,9 +223,11 @@ class AsyncAddEmailTest {
         asyncAddEmail.addEmail(player, email);
 
         if (argument == RegisterSecondaryArgument.EMAIL_OPTIONAL) {
-            verify(auth).setEmail(email);
+            ArgumentCaptor<PlayerAuth> captor = ArgumentCaptor.forClass(PlayerAuth.class);
+            verify(playerCache).updatePlayerIfPresent(captor.capture());
+            assertEquals(email, captor.getValue().getEmail());
+            assertEquals(null, auth.getEmail());
             verify(dataSource).updateEmail(any(PlayerAuth.class));
-            verify(playerCache).updatePlayerIfPresent(auth);
             verify(service).send(player, MessageKey.EMAIL_ADDED_SUCCESS);
             verify(emailService, never()).sendEmailConfirmationMail(any(), any(), any());
             verify(pendingEmailVerificationCache, never()).addPending(any(), any(), any());

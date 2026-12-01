@@ -21,8 +21,11 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * Test for {@link LimboServiceHelper}.
@@ -43,6 +46,8 @@ class LimboServiceHelperTest {
     private static Stream<Arguments> mergeCases() {
         Location newLocation = mock(Location.class);
         Location oldLocation = mock(Location.class);
+        lenient().when(newLocation.clone()).thenReturn(newLocation);
+        lenient().when(oldLocation.clone()).thenReturn(oldLocation);
         return Stream.of(
             Arguments.of(
                 new LimboPlayer(newLocation, false, Collections.singletonList(new UserGroup("grp-new")), false, 0.0f, 0.0f),

@@ -130,8 +130,9 @@ public class PremiumService implements HasCleanup {
     }
 
     private void disablePremiumAsync(PlayerAuth auth, Player player, String playerName) {
-        if (clearPremiumUuid(auth, playerName)) {
-            playerCache.updatePlayerIfPresent(auth);
+        PlayerAuth updatedAuth = clearPremiumUuid(auth, playerName);
+        if (updatedAuth != null) {
+            playerCache.updatePlayerIfPresent(updatedAuth);
             bungeeSender.sendPremiumUnset(playerName);
             messages.send(player, MessageKey.PREMIUM_DISABLE_SUCCESS);
         } else {
@@ -139,16 +140,15 @@ public class PremiumService implements HasCleanup {
         }
     }
 
-    /** Clears the stored premium UUID; restores the previous value in memory and returns false if the write fails. */
-    private boolean clearPremiumUuid(PlayerAuth auth, String playerName) {
-        UUID previousUuid = auth.getPremiumUuid();
-        auth.setPremiumUuid(null);
-        if (dataSource.updatePremiumUuid(auth)) {
-            return true;
+    /** Clears the stored premium UUID on a detached copy; returns the updated copy, or null if the write failed. */
+    private PlayerAuth clearPremiumUuid(PlayerAuth auth, String playerName) {
+        PlayerAuth updatedAuth = auth.copy();
+        updatedAuth.setPremiumUuid(null);
+        if (dataSource.updatePremiumUuid(updatedAuth)) {
+            return updatedAuth;
         }
-        auth.setPremiumUuid(previousUuid);
         logger.warning("Failed to clear premium UUID for player " + playerName);
-        return false;
+        return null;
     }
 
     /**
@@ -238,13 +238,13 @@ public class PremiumService implements HasCleanup {
             return;
         }
 
-        if (!clearPremiumUuid(auth, playerName)) {
+        PlayerAuth updatedAuth = clearPremiumUuid(auth, playerName);
+        if (updatedAuth == null) {
             messages.send(sender, MessageKey.PREMIUM_ERROR);
             return;
         }
         bungeeSender.sendPremiumUnset(playerName);
-        playerCache.updatePlayerIfPresent(auth);
-
+        playerCache.updatePlayerIfPresent(updatedAuth);
         Player onlinePlayer = bukkitService.getPlayerExact(playerName);
         if (onlinePlayer != null) {
             kickPlayerWithMessage(onlinePlayer, MessageKey.PREMIUM_ADMIN_KICK_REASON);
@@ -298,16 +298,15 @@ public class PremiumService implements HasCleanup {
 
     private void storePremiumUuid(PlayerAuth auth, UUID uuid, CommandSender feedbackTarget, String playerName,
                                     boolean updateCache, MessageKey successKey, String... successArgs) {
-        UUID previousUuid = auth.getPremiumUuid();
-        auth.setPremiumUuid(uuid);
-        if (!dataSource.updatePremiumUuid(auth)) {
-            auth.setPremiumUuid(previousUuid);
+        PlayerAuth updatedAuth = auth.copy();
+        updatedAuth.setPremiumUuid(uuid);
+        if (!dataSource.updatePremiumUuid(updatedAuth)) {
             logger.warning("Failed to save premium UUID for player " + playerName);
             messages.send(feedbackTarget, MessageKey.PREMIUM_ERROR);
             return;
         }
         if (updateCache) {
-            playerCache.updatePlayerIfPresent(auth);
+            playerCache.updatePlayerIfPresent(updatedAuth);
         }
         bungeeSender.sendPremiumSet(playerName);
         messages.send(feedbackTarget, successKey, successArgs);

@@ -170,8 +170,12 @@ public class PermissionsManager implements Reloadable {
         }
         // Resolve the name only after the handler is known to be available.
         PermissionHandler currentHandler = handler;
-        return currentHandler != null
-            ? currentHandler.hasPermissionOffline(player != null ? player.getName() : name, permissionNode)
+        if (currentHandler == null) {
+            return permissionNode.getDefaultPermission().evaluate(player);
+        }
+        String resolvedName = player != null ? player.getName() : name;
+        return resolvedName != null
+            ? currentHandler.hasPermissionOffline(resolvedName, permissionNode)
             : permissionNode.getDefaultPermission().evaluate(player);
     }
 

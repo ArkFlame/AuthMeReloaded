@@ -18,10 +18,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.verification.VerificationMode;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -33,12 +33,10 @@ import java.util.stream.Stream;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.times;
@@ -96,28 +94,37 @@ class AsyncChangePasswordTest {
     @ValueSource(booleans = {true, false})
     void shouldOnlyUpdateCacheAfterSuccessfulSave(boolean saveSuccessful) {
         Player player = mockPlayerWithName("Bobby");
-        PlayerAuth auth = mock(PlayerAuth.class);
+        PlayerAuth auth = PlayerAuth.builder().name("bobby")
+            .password(new HashedPassword("old_hash")).build();
         HashedPassword hashedPassword = new HashedPassword("new_hash");
         given(playerCache.getAuth("bobby")).willReturn(auth);
-        given(passwordSecurity.comparePassword("old", null, "Bobby")).willReturn(true);
+        given(passwordSecurity.comparePassword(any(), any(), any())).willReturn(true);
         given(passwordSecurity.computeHash("new", "bobby")).willReturn(hashedPassword);
         given(dataSource.updatePassword("bobby", hashedPassword)).willReturn(saveSuccessful);
 
         asyncChangePassword.changePassword(player, "old", "new");
 
-        VerificationMode cached = saveSuccessful ? times(1) : never();
         verify(dataSource).updatePassword("bobby", hashedPassword);
-        verify(auth, cached).setPassword(hashedPassword);
-        verify(playerCache, cached).updatePlayerIfPresent(auth);
+        // The cached instance handed out by getAuth is never mutated in place.
+        assertEquals("old_hash", auth.getPassword().getHash());
+        if (saveSuccessful) {
+            ArgumentCaptor<PlayerAuth> captor = ArgumentCaptor.forClass(PlayerAuth.class);
+            verify(playerCache).updatePlayerIfPresent(captor.capture());
+            assertEquals(hashedPassword, captor.getValue().getPassword());
+            verify(sessionService).revokeSession("bobby");
+        } else {
+            verify(playerCache, never()).updatePlayerIfPresent(any(PlayerAuth.class));
+            verify(sessionService, never()).revokeSession("bobby");
+        }
         verify(commonService).send(player, saveSuccessful ? MessageKey.PASSWORD_CHANGED_SUCCESS : MessageKey.ERROR);
-        verify(sessionService, cached).revokeSession("bobby");
     }
 
     @Test
     void shouldRefreshCachedAuthAfterAdminChangeForOnlinePlayer() {
         String player = "bobby";
         String password = "newPass";
-        PlayerAuth auth = mock(PlayerAuth.class);
+        PlayerAuth auth = PlayerAuth.builder().name(player)
+            .password(new HashedPassword("old_hash")).build();
         given(playerCache.getAuth(player)).willReturn(auth);
         HashedPassword hashedPassword = new HashedPassword("new_hash");
         given(passwordSecurity.computeHash(password, player)).willReturn(hashedPassword);
@@ -125,8 +132,10 @@ class AsyncChangePasswordTest {
 
         asyncChangePassword.changePasswordAsAdmin(sender, player, password);
 
-        verify(auth).setPassword(hashedPassword);
-        verify(playerCache).updatePlayerIfPresent(auth);
+        ArgumentCaptor<PlayerAuth> captor = ArgumentCaptor.forClass(PlayerAuth.class);
+        verify(playerCache).updatePlayerIfPresent(captor.capture());
+        assertEquals(hashedPassword, captor.getValue().getPassword());
+        assertEquals("old_hash", auth.getPassword().getHash());
         verify(sessionService).revokeSession(player);
         verify(commonService).send(sender, MessageKey.PASSWORD_CHANGED_SUCCESS);
     }
@@ -136,7 +145,8 @@ class AsyncChangePasswordTest {
     void shouldUpdatePassword(boolean loggedIn, boolean saveSuccessful, MessageKey expectedMessage) {
         String player = "my_user12";
         if (loggedIn) {
-            given(playerCache.getAuth(player)).willReturn(mock(PlayerAuth.class));
+            given(playerCache.getAuth(player)).willReturn(
+                PlayerAuth.builder().name(player).password(new HashedPassword("old")).build());
         } else {
             given(dataSource.isAuthAvailable(player)).willReturn(true);
         }
@@ -159,7 +169,7 @@ class AsyncChangePasswordTest {
         HashedPassword newHash = new HashedPassword("new_hash");
         PlayerAuth staleAuth = PlayerAuth.builder().name(name)
             .password(new HashedPassword("old_hash")).build();
-        PlayerAuth freshAuth = PlayerAuth.builder().name(name)
+        PlayerAuth freshAuth = PlayerAuth.builder().name(name).realName("fresh")
             .password(new HashedPassword("db_hash_before_write")).build();
         AtomicReference<PlayerAuth> cached = new AtomicReference<>(staleAuth);
         CountDownLatch writeStarted = new CountDownLatch(1);
@@ -193,7 +203,7 @@ class AsyncChangePasswordTest {
             executor.shutdownNow();
         }
 
-        assertSame(freshAuth, cached.get(), "must update the current cache entry, not a stale capture");
+        assertEquals("fresh", cached.get().getRealName(), "must copy the current cache entry, not a stale capture");
         assertEquals(newHash, cached.get().getPassword(), "new password must be cached");
         verify(sessionService).revokeSession(name);
         verify(commonService).send(sender, MessageKey.PASSWORD_CHANGED_SUCCESS);

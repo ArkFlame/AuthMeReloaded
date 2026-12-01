@@ -295,6 +295,9 @@ public class AsynchronousLogin implements AsynchronousProcess {
             logger.warning("Player '" + name + "' wasn't online during login process, aborted...");
             return;
         }
+        // Work on a detached copy: the argument may be the instance shared with the cache, which
+        // must never be mutated in place off its owner.
+        auth = auth.copy();
         boolean isFirstLogin = auth.getLastLogin() == null;
         // Update auth to reflect this new login
         if (ip == null) {

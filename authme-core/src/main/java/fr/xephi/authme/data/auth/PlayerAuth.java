@@ -145,6 +145,36 @@ public class PlayerAuth {
         return new Builder();
     }
 
+    /**
+     * Returns a detached copy of this auth with the same field values. Mutate the copy and publish it
+     * with {@link PlayerCache#updatePlayerIfPresent(PlayerAuth)} instead of changing an instance obtained
+     * from the cache, so other threads never observe a partially updated auth.
+     *
+     * @return an independent copy of this auth
+     */
+    public PlayerAuth copy() {
+        PlayerAuth copy = new PlayerAuth();
+        copy.nickname = nickname;
+        copy.realName = realName;
+        copy.password = password;
+        copy.totpKey = totpKey;
+        copy.email = email;
+        copy.lastIp = lastIp;
+        copy.groupId = groupId;
+        copy.lastLogin = lastLogin;
+        copy.registrationIp = registrationIp;
+        copy.registrationDate = registrationDate;
+        copy.x = x;
+        copy.y = y;
+        copy.z = z;
+        copy.world = world;
+        copy.yaw = yaw;
+        copy.pitch = pitch;
+        copy.uuid = uuid;
+        copy.premiumUuid = premiumUuid;
+        return copy;
+    }
+
     public static final class Builder {
         private String name;
         private String realName;

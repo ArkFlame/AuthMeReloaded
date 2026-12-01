@@ -107,6 +107,7 @@ class LimboServiceTest {
         // given
         Player player = newPlayer("Bobby", true, 0.3f, false, 0.2f);
         Location playerLoc = mock(Location.class);
+        given(playerLoc.clone()).willReturn(playerLoc);
         stubCreateLimbo(player, playerLoc, AllowFlightRestoreType.ENABLE);
         given(permissionsManager.hasGroupSupport()).willReturn(true);
         given(permissionsManager.getGroups(player)).willReturn(Collections.singletonList(new UserGroup("permgrwp")));
@@ -138,6 +139,7 @@ class LimboServiceTest {
         // given
         Player player = newPlayer("CharleS", true, 0.1f, true, 0.4f);
         Location playerLoc = mock(Location.class);
+        given(playerLoc.clone()).willReturn(playerLoc);
         stubCreateLimbo(player, playerLoc, AllowFlightRestoreType.RESTORE);
         given(permissionsManager.hasGroupSupport()).willReturn(false);
 
@@ -244,6 +246,7 @@ class LimboServiceTest {
         Player player = newPlayer("Bobby", true, 0.3f, false, 0.2f);
         Location fallbackLocation = mock(Location.class);
         Location rememberedJoinLocation = mock(Location.class);
+        given(rememberedJoinLocation.clone()).willReturn(rememberedJoinLocation);
         given(spawnLoader.getPlayerLocationOrSpawn(player)).willReturn(fallbackLocation);
         given(teleportationService.consumeOriginalJoinLocation("bobby", fallbackLocation))
             .willReturn(rememberedJoinLocation);

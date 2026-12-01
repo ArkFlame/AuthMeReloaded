@@ -43,7 +43,8 @@ final class EmailProcessHelper {
 
     /**
      * Persists the new address and informs the player; returns true if it was saved successfully.
-     * Any failure restores the auth object so the shared cache never holds an unpersisted address.
+     * The shared cached auth is replaced with a copy only after the write succeeded, so it never holds
+     * an unpersisted address.
      */
     static boolean persistEmail(CommonService service, DataSource dataSource, PlayerCache playerCache,
                                 ConsoleLogger logger, PlayerAuth auth, Player player, String email,
@@ -65,8 +66,9 @@ final class EmailProcessHelper {
             service.send(player, MessageKey.ERROR);
             return false;
         }
-        auth.setEmail(email);
-        playerCache.updatePlayerIfPresent(auth);
+        PlayerAuth updatedAuth = auth.copy();
+        updatedAuth.setEmail(email);
+        playerCache.updatePlayerIfPresent(updatedAuth);
         service.send(player, successKey);
         return true;
     }
