@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import static fr.xephi.authme.TestHelper.auth;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.anyOf;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,6 +53,16 @@ class CacheDataSourceTest {
         assertThat(dataSource.getAuth("PLAYERONE"), sameInstance(stored));
 
         verify(source, times(1)).getAuth("playerone");
+    }
+
+    @Test
+    void shouldReportCachedAuthSize() {
+        PlayerAuth stored = auth("playerone");
+        when(source.getAuth("playerone")).thenReturn(stored);
+
+        assertThat(dataSource.cachedAuthSize(), equalTo(0L));
+        assertThat(dataSource.getAuth("PlayerOne"), sameInstance(stored));
+        assertThat(dataSource.cachedAuthSize(), equalTo(1L));
     }
 
     @Test

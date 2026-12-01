@@ -114,6 +114,25 @@ class AuthMeSettingsRetrieverTest {
     }
 
     @Test
+    void shouldRenderHeadersForGameModeAndUnrestrictionsInGeneratedConfig(@TempDir Path tempDir) throws IOException {
+        // given
+        Path configFile = Files.createFile(tempDir.resolve("config.yml"));
+        SettingsManager settings = SettingsManagerBuilder.withYamlFile(configFile.toFile())
+            .configurationData(AuthMeSettingsRetriever.buildConfigurationData())
+            .create();
+
+        // when
+        settings.save();
+        String yaml = new String(Files.readAllBytes(configFile), java.nio.charset.StandardCharsets.UTF_8);
+
+        // then: both security sub-sections carry a header without dropping their keys
+        assertThat(yaml, org.hamcrest.Matchers.containsString("SECURITY: game mode enforcement"));
+        assertThat(yaml, org.hamcrest.Matchers.containsString("SECURITY: exemptions from login-time"));
+        assertThat(yaml, org.hamcrest.Matchers.containsString("ForceSurvivalMode"));
+        assertThat(yaml, org.hamcrest.Matchers.containsString("UnrestrictedName"));
+    }
+
+    @Test
     void shouldLoadDocumentedDefaultsFromEmptyConfig(@TempDir Path tempDir) throws IOException {
         // given: a real, empty YAML file backed by the live configuration data
         Path configFile = Files.createFile(tempDir.resolve("config.yml"));

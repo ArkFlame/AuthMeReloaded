@@ -137,8 +137,24 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
         return MoreExecutors.listeningDecorator(createBoundedExecutor());
     }
 
+    /**
+     * Returns the live, mutable auth cache backing this data source. Callers can add, remove and
+     * refresh entries, so this should stay limited to tests and integration code; use
+     * {@link #cachedAuthSize()} for read-only statistics.
+     *
+     * @return the mutable loading cache of cached auths
+     */
     public LoadingCache<String, Optional<PlayerAuth>> getCachedAuths() {
         return cachedAuths;
+    }
+
+    /**
+     * Returns the number of auth entries currently held in the cache.
+     *
+     * @return current cache size
+     */
+    public long cachedAuthSize() {
+        return cachedAuths.size();
     }
 
     private static String normalize(String name) {
