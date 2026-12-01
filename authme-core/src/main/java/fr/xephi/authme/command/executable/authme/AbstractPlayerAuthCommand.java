@@ -52,4 +52,19 @@ public abstract class AbstractPlayerAuthCommand implements ExecutableCommand {
     protected static String normalizeName(String playerName) {
         return playerName.toLowerCase(Locale.ROOT);
     }
+
+    /**
+     * Sends {@link MessageKey#COMMAND_INCORRECT_ARGUMENTS} when no target player name was supplied.
+     *
+     * @param sender     the command sender to notify
+     * @param playerName the resolved target name, possibly null
+     * @return true if the target is missing (the message has been sent), false otherwise
+     */
+    protected final boolean reportMissingTarget(CommandSender sender, String playerName) {
+        if (playerName == null) {
+            commonService.send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+            return true;
+        }
+        return false;
+    }
 }

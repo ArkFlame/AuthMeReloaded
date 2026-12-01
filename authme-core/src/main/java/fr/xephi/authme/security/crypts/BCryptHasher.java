@@ -62,6 +62,20 @@ public class BCryptHasher {
     }
 
     /**
+     * Verifies that the given password is correct for the provided {@link HashedPassword}.
+     *
+     * @param hashedPassword the hashed password to check against
+     * @param password the password to check with
+     * @return true if the password matches the hash, false otherwise
+     */
+    public static boolean comparePassword(HashedPassword hashedPassword, String password) {
+        if (password == null || password.isEmpty()) {
+            return false;
+        }
+        return comparePassword(password, hashedPassword.getHash());
+    }
+
+    /**
      * Validates the version and cost embedded in a BCrypt hash. {@link #isValidBcryptHash(String)} only
      * checks the prefix and length, so a tampered hash could otherwise request an arbitrary log2 cost and
      * keep the server busy for an unbounded time.

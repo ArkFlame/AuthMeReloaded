@@ -32,11 +32,6 @@ public class FoliaPlatformAdapter extends AbstractPaperPlatformAdapter {
     }
 
     @Override
-    public boolean isGlobalThread() {
-        return scheduler.isGlobalThread();
-    }
-
-    @Override
     public void runOnEntityThread(AuthMe plugin, Entity entity, Runnable task) {
         taskScheduler.runOnEntityThread(plugin, entity, task);
     }
@@ -50,26 +45,6 @@ public class FoliaPlatformAdapter extends AbstractPaperPlatformAdapter {
     public CancellableTask runAtFixedRateOnEntityThread(AuthMe plugin, Entity entity, Runnable task,
                                                         long delay, long period) {
         return taskScheduler.runAtFixedRateOnEntityThread(plugin, entity, task, delay, period);
-    }
-
-    @Override
-    public CancellableTask runAsyncTask(AuthMe plugin, Runnable task) {
-        return scheduler.runAsync(plugin, task);
-    }
-
-    @Override
-    public CancellableTask runAsyncTaskTimer(AuthMe plugin, Runnable task, long delay, long period) {
-        return scheduler.runAsyncTimer(plugin, task, delay, period);
-    }
-
-    @Override
-    public void runOnGlobalThread(AuthMe plugin, Runnable task) {
-        scheduler.runOnGlobalThread(plugin, task);
-    }
-
-    @Override
-    public CancellableTask runDelayedOnGlobalThread(AuthMe plugin, Runnable task, long delay) {
-        return scheduler.runDelayedOnGlobalThread(plugin, task, delay);
     }
 
     @Override

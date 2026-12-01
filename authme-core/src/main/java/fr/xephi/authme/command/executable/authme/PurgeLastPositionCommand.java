@@ -3,7 +3,6 @@ package fr.xephi.authme.command.executable.authme;
 import fr.xephi.authme.command.CommandUtils;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
-import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.service.BukkitService;
 import org.bukkit.command.CommandSender;
 
@@ -24,8 +23,7 @@ public class PurgeLastPositionCommand extends AbstractPlayerAuthCommand {
     @Override
     public void executeCommand(CommandSender sender, List<String> arguments) {
         String playerName = CommandUtils.getTargetPlayerName(sender, arguments);
-        if (playerName == null) {
-            getCommonService().send(sender, MessageKey.COMMAND_INCORRECT_ARGUMENTS);
+        if (reportMissingTarget(sender, playerName)) {
             return;
         }
 
