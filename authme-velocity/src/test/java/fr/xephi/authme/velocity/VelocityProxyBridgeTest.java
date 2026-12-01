@@ -35,7 +35,6 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.slf4j.Logger;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -52,7 +51,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -139,23 +137,6 @@ class VelocityProxyBridgeTest {
     }
 
     @Test
-    void shouldNotRetryStartupHandshakeAfterShutdown() {
-        given(proxyServer.getChannelRegistrar()).willReturn(channelRegistrar);
-        given(proxyServer.getAllServers()).willReturn(List.of(authServer));
-        stubAuthServer();
-        given(authServer.sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class)))
-            .willReturn(false);
-
-        VelocityProxyBridge bridge = newBridge();
-        bridge.registerChannels();
-        bridge.shutdown();
-
-        // Only the initial send: the scheduled retry must be cancelled by shutdown.
-        verify(authServer, after(1200).times(1))
-            .sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
-    }
-
-    @Test
     void shouldFallBackToServerConnectionForDeferredHandshake() {
         given(player.getUsername()).willReturn("Alice");
         given(player.getCurrentServer()).willReturn(Optional.of(currentServer));
@@ -189,7 +170,7 @@ class VelocityProxyBridgeTest {
         verify(pluginMessageEvent).setResult(any(PluginMessageEvent.ForwardResult.class));
         // Two messages are sent: proxy.started handshake (first) and perform.login (second)
         verify(currentServer, times(2)).sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture());
-        assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
+        ProxyTestFixtures.assertPerformLogin(payloadCaptor.getValue(), "alice", "test-secret", null);
     }
 
     @Test
@@ -285,7 +266,7 @@ class VelocityProxyBridgeTest {
         bridge.onServerConnected(new ServerConnectedEvent(player, authServer, null));
 
         verify(currentServer, times(2)).sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture());
-        assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
+        ProxyTestFixtures.assertPerformLogin(payloadCaptor.getValue(), "alice", "test-secret", null);
     }
 
     @Test
@@ -376,6 +357,7 @@ class VelocityProxyBridgeTest {
         given(proxyServer.getEventManager()).willReturn(eventManager);
 
         VelocityProxyBridge bridge = newBridge();
+        ProxyTestFixtures.ManualRetryScheduler scheduler = new ProxyTestFixtures.ManualRetryScheduler(bridge);
         bridge.onPluginMessage(pluginMessageEvent);
         bridge.onServerConnected(new ServerConnectedEvent(player, authServer, null));
 
@@ -383,8 +365,9 @@ class VelocityProxyBridgeTest {
         bridge.onPluginMessage(pluginMessageEvent);
         bridge.onPluginMessage(pluginMessageEvent);
 
-        // Deferred handshake plus one perform.login; duplicate ACKs must not spawn retries.
-        verify(currentServer, after(1200).times(2))
+        // The ACK cancelled the pending login: running its scheduled retry must send nothing.
+        scheduler.runAll();
+        verify(currentServer, times(2))
             .sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), any(byte[].class));
     }
 
@@ -543,7 +526,7 @@ class VelocityProxyBridgeTest {
         bridge.onServerConnected(new ServerConnectedEvent(player, nonAuthServer, authServer));
 
         verify(currentServer).sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture());
-        assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
+        ProxyTestFixtures.assertPerformLogin(payloadCaptor.getValue(), "alice", "test-secret", null);
     }
 
     @ParameterizedTest(name = "config-phase auto-login scenario {index}")
@@ -551,7 +534,7 @@ class VelocityProxyBridgeTest {
     void shouldSendConfigPhaseAutoLogin(Consumer<VelocityProxyBridgeTest> scenario) {
         scenario.accept(this);
         verify(currentServer).sendPluginMessage(eq(VelocityProxyBridge.AUTHME_CHANNEL), payloadCaptor.capture());
-        assertPerformLoginPayload(payloadCaptor.getValue(), "alice", "test-secret");
+        ProxyTestFixtures.assertPerformLogin(payloadCaptor.getValue(), "alice", "test-secret", null);
     }
 
     private static Stream<Consumer<VelocityProxyBridgeTest>> configPhaseAutoLoginScenarios() {
@@ -860,9 +843,5 @@ class VelocityProxyBridgeTest {
         given(pluginMessageEvent.getResult()).willReturn(PluginMessageEvent.ForwardResult.forward());
         given(pluginMessageEvent.getIdentifier()).willReturn(VelocityProxyBridge.AUTHME_CHANNEL);
         given(pluginMessageEvent.getSource()).willReturn(sourceConnection);
-    }
-
-    private static void assertPerformLoginPayload(byte[] payload, String expectedPlayerName, String sharedSecret) {
-        ProxyTestFixtures.assertPerformLogin(payload, expectedPlayerName, sharedSecret, null);
     }
 }

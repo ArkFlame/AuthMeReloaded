@@ -5,6 +5,7 @@ import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
 import fr.xephi.authme.proxy.ProxyMessageSecurity;
 
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardWatchEventKinds;
@@ -95,5 +96,13 @@ final class ProxyTestFixtures {
         ByteArrayDataInput in = ByteStreams.newDataInput(payload);
         assertEquals("proxy.started", in.readUTF());
         assertEquals(expectedPlatform, in.readUTF());
+    }
+
+    /** Reads a private bridge field shared by the reliability and retry tests. */
+    @SuppressWarnings("unchecked")
+    static <T> T state(Object bridge, String fieldName) throws Exception {
+        Field field = bridge.getClass().getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return (T) field.get(bridge);
     }
 }
