@@ -19,6 +19,7 @@ import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicesManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -79,9 +80,8 @@ class PermissionsManagerInitializationTest {
         assertThat(handler.getPermissionSystem(), equalTo(permissionsSystemType));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("createParameters")
-    void shouldInitializeToVaultIfSoConfigured(PermissionsSystemType permissionsSystemType, Class<?> expectedHandlerType) {
+    @Test
+    void shouldInitializeToVaultIfSoConfigured() {
         // given
         setUpForVault();
         given(settings.getProperty(PluginSettings.FORCE_VAULT_HOOK)).willReturn(true);

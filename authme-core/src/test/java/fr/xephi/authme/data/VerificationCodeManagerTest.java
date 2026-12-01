@@ -1,6 +1,7 @@
 package fr.xephi.authme.data;
 
 import ch.jalu.datasourcecolumns.data.DataSourceValueImpl;
+import fr.xephi.authme.data.ConcurrentTestSupport;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.mail.EmailService;
 import fr.xephi.authme.permission.PermissionsManager;
@@ -18,14 +19,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToRunTaskAsynchronously;
@@ -221,32 +214,12 @@ class VerificationCodeManagerTest {
         ArgumentCaptor<String> codeCaptor = ArgumentCaptor.forClass(String.class);
         verify(emailService).sendVerificationMail(eq(PLAYER), eq(EMAIL), codeCaptor.capture());
         String realCode = codeCaptor.getValue();
-        int threadCount = 8;
-        CyclicBarrier ready = new CyclicBarrier(threadCount + 1);
 
         // when
-        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
-        List<Future<Boolean>> results = new ArrayList<>(threadCount);
-        try {
-            for (int i = 0; i < threadCount; i++) {
-                results.add(executor.submit(() -> {
-                    ready.await();
-                    return codeManager.checkCode(PLAYER, realCode);
-                }));
-            }
-            ready.await();
+        int accepted = ConcurrentTestSupport.countAccepted(8, () -> codeManager.checkCode(PLAYER, realCode));
 
-            // then
-            int accepted = 0;
-            for (Future<Boolean> result : results) {
-                if (result.get(5, TimeUnit.SECONDS)) {
-                    ++accepted;
-                }
-            }
-            assertThat(accepted, equalTo(1));
-        } finally {
-            executor.shutdownNow();
-        }
+        // then
+        assertThat(accepted, equalTo(1));
     }
 
     private VerificationCodeManager createCodeManager() {
