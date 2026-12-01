@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -74,7 +75,7 @@ class PremiumServiceTest {
         UUID premiumUuid = UUID.randomUUID();
         PlayerAuth auth = PlayerAuth.builder().name("bobby").premiumUuid(premiumUuid).build();
         given(dataSource.getAuth("bobby")).willReturn(auth);
-        given(dataSource.updatePremiumUuid(auth)).willReturn(false);
+        given(dataSource.updatePremiumUuid(any(PlayerAuth.class))).willReturn(false);
 
         // when
         service.disablePremiumAdmin(sender, "bobby");
@@ -83,21 +84,27 @@ class PremiumServiceTest {
         assertEquals(premiumUuid, auth.getPremiumUuid());
         verify(messages).send(sender, MessageKey.PREMIUM_ERROR);
         verify(bungeeSender, never()).sendPremiumUnset("bobby");
+        verify(playerCache, never()).updatePlayerIfPresent(any(PlayerAuth.class));
     }
 
     @Test
     void shouldClearPremiumUuidWhenAdminDisableSucceeds() {
         // given
-        PlayerAuth auth = PlayerAuth.builder().name("bobby").premiumUuid(UUID.randomUUID()).build();
+        UUID premiumUuid = UUID.randomUUID();
+        PlayerAuth auth = PlayerAuth.builder().name("bobby").premiumUuid(premiumUuid).build();
         given(dataSource.getAuth("bobby")).willReturn(auth);
-        given(dataSource.updatePremiumUuid(auth)).willReturn(true);
+        given(dataSource.updatePremiumUuid(any(PlayerAuth.class))).willReturn(true);
 
         // when
         service.disablePremiumAdmin(sender, "bobby");
 
         // then
-        assertEquals(null, auth.getPremiumUuid());
+        // The cached instance is replaced by a copy; the old reference is not mutated.
+        assertEquals(premiumUuid, auth.getPremiumUuid());
+        ArgumentCaptor<PlayerAuth> captor = ArgumentCaptor.forClass(PlayerAuth.class);
+        verify(playerCache).updatePlayerIfPresent(captor.capture());
+        assertEquals(null, captor.getValue().getPremiumUuid());
+        assertEquals("bobby", captor.getValue().getNickname());
         verify(bungeeSender).sendPremiumUnset("bobby");
-        verify(playerCache).updatePlayerIfPresent(auth);
     }
 }

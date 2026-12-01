@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -178,8 +179,11 @@ class PasswordRecoveryServiceTest {
 
         // then
         verify(playerCache).getAuth("carl");
-        verify(playerCache).updatePlayerIfPresent(cachedAuth);
-        assertThat(cachedAuth.getPassword(), sameInstance(hash));
+        // The old reference is not mutated; the cache receives a copy with the new hash.
+        ArgumentCaptor<PlayerAuth> captor = ArgumentCaptor.forClass(PlayerAuth.class);
+        verify(playerCache).updatePlayerIfPresent(captor.capture());
+        assertThat(captor.getValue().getPassword(), sameInstance(hash));
+        assertThat(cachedAuth.getPassword(), not(sameInstance(hash)));
         verify(sessionService).revokeSession("carl");
     }
 

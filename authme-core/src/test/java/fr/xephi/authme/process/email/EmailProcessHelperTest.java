@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -49,8 +50,8 @@ class EmailProcessHelperTest {
     }
 
     @ParameterizedTest(name = "save successful={0}")
-    @CsvSource({"true, new@example.org, EMAIL_CHANGED_SUCCESS", "false, old@example.org, ERROR"})
-    void shouldPersistEmail(boolean saveSuccessful, String expectedEmail, MessageKey expectedMessage) {
+    @CsvSource({"true, new@example.org, EMAIL_CHANGED_SUCCESS", "false, null, ERROR"})
+    void shouldPersistEmail(boolean saveSuccessful, String expectedCacheEmail, MessageKey expectedMessage) {
         PlayerAuth auth = PlayerAuth.builder().name("bobby").email("old@example.org").build();
         given(dataSource.updateEmail(any(PlayerAuth.class))).willReturn(saveSuccessful);
 
@@ -58,9 +59,13 @@ class EmailProcessHelperTest {
             "new@example.org", MessageKey.EMAIL_CHANGED_SUCCESS);
 
         assertThat(result, equalTo(saveSuccessful));
-        assertThat(auth.getEmail(), equalTo(expectedEmail));
+        // The instance handed in (potentially the shared cached auth) is never mutated.
+        assertThat(auth.getEmail(), equalTo("old@example.org"));
         if (saveSuccessful) {
-            verify(playerCache).updatePlayerIfPresent(auth);
+            ArgumentCaptor<PlayerAuth> captor = ArgumentCaptor.forClass(PlayerAuth.class);
+            verify(playerCache).updatePlayerIfPresent(captor.capture());
+            assertThat(captor.getValue().getEmail(), equalTo(expectedCacheEmail));
+            assertThat(captor.getValue().getNickname(), equalTo("bobby"));
         } else {
             verifyNoInteractions(playerCache);
         }

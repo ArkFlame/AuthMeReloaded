@@ -1,7 +1,9 @@
 package fr.xephi.authme.permission.handlers;
 
 import com.google.common.annotations.VisibleForTesting;
+import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.data.limbo.UserGroup;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.permission.PermissionNode;
 import fr.xephi.authme.permission.PermissionsSystemType;
 import net.milkbowl.vault.permission.Permission;
@@ -23,6 +25,7 @@ import static java.util.stream.Collectors.toList;
  */
 public class VaultHandler implements PermissionHandler {
 
+    private final ConsoleLogger logger = ConsoleLoggerFactory.get(VaultHandler.class);
     private final Permission vaultProvider;
 
     public VaultHandler(Server server) throws PermissionHandlerException {
@@ -78,8 +81,9 @@ public class VaultHandler implements PermissionHandler {
             return false;
         }
         for (UserGroup g : previousGroups) {
-            if (!g.getGroupName().equals(group.getGroupName())) {
-                removeFromGroup(player, g);
+            if (!g.getGroupName().equals(group.getGroupName()) && !removeFromGroup(player, g)) {
+                logger.warning("VaultHandler: could not remove group '" + g.getGroupName()
+                    + "' from player " + player.getName() + " while setting group '" + group.getGroupName() + "'");
             }
         }
         return true;

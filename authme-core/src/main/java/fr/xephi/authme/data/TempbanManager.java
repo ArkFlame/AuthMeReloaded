@@ -125,6 +125,10 @@ public class TempbanManager implements SettingsDependent, HasCleanup {
         this.length = settings.getProperty(SecuritySettings.TEMPBAN_LENGTH);
         this.resetThreshold = settings.getProperty(SecuritySettings.TEMPBAN_MINUTES_BEFORE_RESET);
         this.customCommand = settings.getProperty(SecuritySettings.TEMPBAN_CUSTOM_COMMAND);
+        // Apply the new reset window to counters created before the reload as well.
+        for (TimedCounter<String> counts : ipLoginFailureCounts.values()) {
+            counts.setExpiration(resetThreshold, TimeUnit.MINUTES);
+        }
     }
 
     @Override

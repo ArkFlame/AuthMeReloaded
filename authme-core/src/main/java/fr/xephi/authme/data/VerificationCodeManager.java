@@ -48,7 +48,7 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
     /** Serializes validation so the same code cannot be consumed by two concurrent requests. */
     private final Object codeLock = new Object();
     private final Set<String> pendingCodeGenerations;
-    private final Set<String> verifiedPlayers;
+    private final ExpiringMap<String, Boolean> verifiedPlayers;
     private volatile boolean canSendMail;
 
     @Inject
@@ -59,7 +59,8 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
         this.permissionsManager = permissionsManager;
         this.bukkitService = bukkitService;
         pendingCodeGenerations = ConcurrentHashMap.newKeySet();
-        verifiedPlayers = ConcurrentHashMap.newKeySet();
+        verifiedPlayers = new ExpiringMap<>(
+            settings.getProperty(SecuritySettings.VERIFICATION_CODE_EXPIRATION_MINUTES), TimeUnit.MINUTES);
         verificationCodes = new ExpiringMap<>(
             settings.getProperty(SecuritySettings.VERIFICATION_CODE_EXPIRATION_MINUTES), TimeUnit.MINUTES);
         failedAttempts = new TimedCounter<>(
@@ -80,7 +81,7 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
     public boolean isVerificationRequired(Player player) {
         final String name = player.getName();
         return canSendMail
-            && !verifiedPlayers.contains(normalize(name))
+            && verifiedPlayers.get(normalize(name)) == null
             && permissionsManager.hasPermission(player, PlayerPermission.VERIFICATION_CODE)
             && hasEmail(name);
     }
@@ -92,7 +93,7 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
      * @return true if the player has an existing code and has not been verified yet, false otherwise
      */
     public boolean isCodeRequired(String name) {
-        return canSendMail && hasCode(name) && !verifiedPlayers.contains(normalize(name));
+        return canSendMail && hasCode(name) && verifiedPlayers.get(normalize(name)) == null;
     }
 
     private static String normalize(String name) {
@@ -188,7 +189,7 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
     public Result checkCodeDetailed(String name, String code) {
         String key = normalize(name);
         synchronized (codeLock) {
-            if (verifiedPlayers.contains(key)) {
+            if (verifiedPlayers.get(key) != null) {
                 return Result.CONSUMED;
             }
             String savedCode = verificationCodes.get(key);
@@ -213,7 +214,7 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
     }
 
     public void verify(String name) {
-        verifiedPlayers.add(normalize(name));
+        verifiedPlayers.put(normalize(name), Boolean.TRUE);
     }
 
     public void unverify(String name) {
@@ -235,11 +236,14 @@ public class VerificationCodeManager implements SettingsDependent, HasCleanup {
             settings.getProperty(SecuritySettings.VERIFICATION_CODE_EXPIRATION_MINUTES), TimeUnit.MINUTES);
         failedAttempts.setExpiration(
             settings.getProperty(SecuritySettings.VERIFICATION_CODE_EXPIRATION_MINUTES), TimeUnit.MINUTES);
+        verifiedPlayers.setExpiration(
+            settings.getProperty(SecuritySettings.VERIFICATION_CODE_EXPIRATION_MINUTES), TimeUnit.MINUTES);
     }
 
     @Override
     public void performCleanup() {
         verificationCodes.removeExpiredEntries();
         failedAttempts.removeExpiredEntries();
+        verifiedPlayers.removeExpiredEntries();
     }
 }

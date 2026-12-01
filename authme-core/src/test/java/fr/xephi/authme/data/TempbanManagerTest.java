@@ -308,6 +308,28 @@ class TempbanManagerTest {
     }
 
     @Test
+    void shouldApplyNewResetThresholdToExistingCounters() {
+        // given
+        String address = "192.168.50.1";
+        TempbanManager manager = newManager(3, 60, "");
+        manager.increaseCount(address, "bob");
+        Settings reloaded = mock(Settings.class);
+        given(reloaded.getProperty(SecuritySettings.TEMPBAN_ON_MAX_LOGINS)).willReturn(true);
+        given(reloaded.getProperty(SecuritySettings.MAX_LOGIN_TEMPBAN)).willReturn(3);
+        given(reloaded.getProperty(SecuritySettings.TEMPBAN_LENGTH)).willReturn(60);
+        given(reloaded.getProperty(SecuritySettings.TEMPBAN_MINUTES_BEFORE_RESET)).willReturn(5);
+        given(reloaded.getProperty(SecuritySettings.TEMPBAN_CUSTOM_COMMAND)).willReturn("");
+
+        // when
+        manager.reload(reloaded);
+
+        // then
+        TimedCounter<String> counter = getCounter(manager, address);
+        long expiration = ReflectionTestUtils.getFieldValue(TimedCounter.class, counter, "expirationMillis");
+        assertThat(expiration, equalTo(TimeUnit.MINUTES.toMillis(5)));
+    }
+
+    @Test
     void shouldKeepCrossThreadStateVolatile() throws NoSuchFieldException {
         // config state is written by reload() on the main thread and read on async login threads
         ConcurrentTestSupport.assertFieldsAreVolatile(TempbanManager.class,

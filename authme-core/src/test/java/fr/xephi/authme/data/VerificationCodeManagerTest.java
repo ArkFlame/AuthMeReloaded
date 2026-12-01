@@ -1,6 +1,7 @@
 package fr.xephi.authme.data;
 
 import ch.jalu.datasourcecolumns.data.DataSourceValueImpl;
+import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.data.ConcurrentTestSupport;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.mail.EmailService;
@@ -370,6 +371,22 @@ class VerificationCodeManagerTest {
         assertThat(codeManager.hasCode(PLAYER), equalTo(false));
         assertThat(codeManager.checkCodeDetailed(PLAYER, sentCode.get()),
             equalTo(VerificationCodeManager.Result.EXPIRED));
+    }
+
+    @Test
+    void shouldExpireVerifiedPlayers() {
+        VerificationCodeManager codeManager = createCodeManager();
+        @SuppressWarnings("unchecked")
+        fr.xephi.authme.util.expiring.ExpiringMap<String, Boolean> verifiedPlayers =
+            ReflectionTestUtils.getFieldValue(VerificationCodeManager.class, codeManager, "verifiedPlayers");
+        // A zero expiration makes the next entry expire immediately without sleeping.
+        verifiedPlayers.setExpiration(0, TimeUnit.MILLISECONDS);
+        codeManager.verify(PLAYER);
+        assertThat(verifiedPlayers.isEmpty(), equalTo(false));
+
+        codeManager.performCleanup();
+
+        assertThat(verifiedPlayers.isEmpty(), equalTo(true));
     }
 
     private VerificationCodeManager createManagerWithGeneratedCode() {

@@ -50,7 +50,8 @@ public class LimboPlayer {
     }
 
     public Location getLocation() {
-        return loc;
+        // Return a copy: callers must not be able to change the limbo snapshot before it is restored.
+        return loc == null ? null : loc.clone();
     }
 
     public boolean isOperator() {
@@ -139,6 +140,11 @@ public class LimboPlayer {
      */
     public Collection<EnderPearlRestoreData> getEnderPearls() {
         return enderPearls.values();
+    }
+
+    /** @return true if no ender pearls are tracked, without copying the collection */
+    public boolean isEnderPearlsEmpty() {
+        return enderPearls.isEmpty();
     }
 
     /**

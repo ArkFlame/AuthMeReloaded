@@ -13,10 +13,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -60,7 +62,7 @@ class AsyncConfirmEmailTest {
     @CsvSource({"true, EMAIL_CONFIRM_SUCCESS", "false, ERROR"})
     void shouldPersistConfirmedEmail(boolean saveSuccessful, MessageKey expectedMessage) {
         givenMatchingPendingEntry("123456");
-        PlayerAuth auth = mock(PlayerAuth.class);
+        PlayerAuth auth = PlayerAuth.builder().name("tester").build();
         given(playerCache.getAuth("tester")).willReturn(auth);
         given(dataSource.updateEmail(any(PlayerAuth.class))).willReturn(saveSuccessful);
 
@@ -69,8 +71,10 @@ class AsyncConfirmEmailTest {
         verify(dataSource).updateEmail(any(PlayerAuth.class));
         verify(service).send(player, expectedMessage);
         if (saveSuccessful) {
-            verify(auth).setEmail("new@mail.example");
-            verify(playerCache).updatePlayerIfPresent(auth);
+            ArgumentCaptor<PlayerAuth> captor = ArgumentCaptor.forClass(PlayerAuth.class);
+            verify(playerCache).updatePlayerIfPresent(captor.capture());
+            assertEquals("new@mail.example", captor.getValue().getEmail());
+            assertEquals(null, auth.getEmail());
             verify(pendingEmailVerificationCache).removePending("TestEr");
         } else {
             verify(pendingEmailVerificationCache, never()).removePending("TestEr");
@@ -112,7 +116,7 @@ class AsyncConfirmEmailTest {
         PendingEmailVerificationCache.PendingEntry entry =
             new PendingEmailVerificationCache.PendingEntry("new@mail.example", "123456");
         given(pendingEmailVerificationCache.getEntry("TestEr")).willReturn(entry, null);
-        PlayerAuth auth = mock(PlayerAuth.class);
+        PlayerAuth auth = PlayerAuth.builder().name("tester").build();
         given(playerCache.getAuth("tester")).willReturn(auth);
         given(dataSource.updateEmail(any(PlayerAuth.class))).willReturn(true);
 

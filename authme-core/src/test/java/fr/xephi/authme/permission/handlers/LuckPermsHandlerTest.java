@@ -3,10 +3,16 @@ package fr.xephi.authme.permission.handlers;
 import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.limbo.UserGroup;
+import fr.xephi.authme.permission.DefaultPermission;
+import fr.xephi.authme.permission.PermissionNode;
 import net.luckperms.api.LuckPerms;
 import net.luckperms.api.LuckPermsProvider;
+import net.luckperms.api.cacheddata.CachedDataManager;
+import net.luckperms.api.cacheddata.CachedPermissionData;
 import net.luckperms.api.model.user.User;
 import net.luckperms.api.model.user.UserManager;
+import net.luckperms.api.query.QueryOptions;
+import net.luckperms.api.util.Tristate;
 import org.bukkit.OfflinePlayer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -83,5 +89,33 @@ class LuckPermsHandlerTest {
         assertThat(handler.getPrimaryGroup(player), nullValue());
 
         verify(luckPerms, never()).getGroupManager();
+    }
+
+    @Test
+    void shouldFallBackToNodeDefaultWhenUserIsNotLoaded() {
+        given(userManager.getUser("Player")).willReturn(null);
+        PermissionNode node = mock(PermissionNode.class);
+        given(node.getDefaultPermission()).willReturn(DefaultPermission.ALLOWED);
+
+        assertThat(handler.hasPermissionOffline("Player", node), equalTo(true));
+    }
+
+    @Test
+    void shouldEvaluatePermissionWithResolvedQueryOptions() {
+        User user = mock(User.class);
+        QueryOptions queryOptions = mock(QueryOptions.class);
+        CachedDataManager cachedData = mock(CachedDataManager.class);
+        CachedPermissionData permissionData = mock(CachedPermissionData.class);
+        PermissionNode node = mock(PermissionNode.class);
+        given(userManager.getUser("Player")).willReturn(user);
+        given(user.getQueryOptions()).willReturn(queryOptions);
+        given(user.getCachedData()).willReturn(cachedData);
+        given(cachedData.getPermissionData(queryOptions)).willReturn(permissionData);
+        given(node.getNode()).willReturn("authme.test");
+        given(permissionData.checkPermission("authme.test")).willReturn(Tristate.TRUE);
+
+        assertThat(handler.hasPermissionOffline("Player", node), equalTo(true));
+
+        verify(cachedData).getPermissionData(queryOptions);
     }
 }

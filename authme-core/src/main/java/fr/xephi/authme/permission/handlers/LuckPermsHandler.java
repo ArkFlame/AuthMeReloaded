@@ -14,7 +14,6 @@ import net.luckperms.api.model.data.DataMutateResult;
 import net.luckperms.api.model.group.Group;
 import net.luckperms.api.model.user.User;
 import net.luckperms.api.node.types.InheritanceNode;
-import net.luckperms.api.query.QueryMode;
 import net.luckperms.api.query.QueryOptions;
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
@@ -76,13 +75,16 @@ public class LuckPermsHandler implements PermissionHandler {
     public boolean hasPermissionOffline(String name, PermissionNode node) {
         User user = luckPerms.getUserManager().getUser(name);
         if (user == null) {
-            logger.warning("LuckPermsHandler: tried to check permission for offline user "
-                + name + " but it isn't loaded!");
-            return false;
+            // No loaded user means no world/server context can be resolved either: fall back to the
+            // node's default, matching PermissionsManager's behaviour when no handler is installed.
+            return node.getDefaultPermission().evaluate(null);
         }
 
-        CachedPermissionData permissionData = user.getCachedData()
-            .getPermissionData(QueryOptions.builder(QueryMode.CONTEXTUAL).build());
+        // Use the user's resolved query options so context-scoped grants are evaluated in their own
+        // context. For an offline user LuckPerms resolves this from stored data; the API does not
+        // expose the world the check originates from, so per-world checks may still differ.
+        QueryOptions queryOptions = user.getQueryOptions();
+        CachedPermissionData permissionData = user.getCachedData().getPermissionData(queryOptions);
         return permissionData.checkPermission(node.getNode()).asBoolean();
     }
 
@@ -130,7 +132,7 @@ public class LuckPermsHandler implements PermissionHandler {
 
     @Override
     public List<UserGroup> getGroups(OfflinePlayer player) {
-        User user = getLoadedUser(player, "get groups", true);
+        User user = getLoadedUser(player, "get groups", false);
         if (user == null) {
             return Collections.emptyList();
         }

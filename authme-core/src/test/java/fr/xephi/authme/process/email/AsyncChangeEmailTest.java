@@ -85,7 +85,7 @@ class AsyncChangeEmailTest {
         process.changeEmail(player, providedOldEmail, newEmail);
 
         verify(dataSource).updateEmail(any(PlayerAuth.class));
-        verify(playerCache, saveSuccessful ? times(1) : never()).updatePlayerIfPresent(auth);
+        verify(playerCache, saveSuccessful ? times(1) : never()).updatePlayerIfPresent(any(PlayerAuth.class));
         verify(service).send(player, expectedMessage);
     }
 
@@ -170,8 +170,7 @@ class AsyncChangeEmailTest {
 
     private PlayerAuth givenAuthenticatedPlayerWithEmail(String name, String email) {
         given(player.getName()).willReturn(name);
-        PlayerAuth auth = mock(PlayerAuth.class);
-        given(auth.getEmail()).willReturn(email);
+        PlayerAuth auth = PlayerAuth.builder().name(name).email(email).build();
         given(playerCache.getAuth(name.toLowerCase())).willReturn(auth);
         return auth;
     }

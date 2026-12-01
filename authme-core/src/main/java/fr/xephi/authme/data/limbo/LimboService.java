@@ -385,7 +385,7 @@ public class LimboService {
     /** Restores ender pearl shooters and the player's vehicle in a single world pass. */
     private void doRestoreEntities(Player player, LimboPlayer limbo) {
         UUID vehicleUuid = limbo.getVehicleUuid();
-        if (limbo.getEnderPearls().isEmpty() && vehicleUuid == null) {
+        if (limbo.isEnderPearlsEmpty() && vehicleUuid == null) {
             return;
         }
         Map<UUID, EnderPearlRestoreData> pendingPearls = limbo.copyEnderPearlsByUuid();
