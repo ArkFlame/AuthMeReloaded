@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 /**
  * Collects available classes by walking through a source directory.
@@ -82,8 +81,8 @@ public class ClassCollector {
     public <T> List<T> getInstancesOfType(Class<T> parent) {
         return getInstancesOfType(parent, clz -> {
            try {
-               return canInstantiate(clz) ? clz.newInstance() : null;
-           } catch (InstantiationException | IllegalAccessException e) {
+               return canInstantiate(clz) ? clz.getDeclaredConstructor().newInstance() : null;
+           } catch (ReflectiveOperationException e) {
                throw new IllegalStateException(e);
            }
         });
@@ -99,11 +98,15 @@ public class ClassCollector {
      * @return collection of created objects
      */
     public <T> List<T> getInstancesOfType(Class<T> parent, Function<Class<? extends T>, T> instantiator) {
-        return collectClasses(parent)
-            .stream()
-            .map(instantiator)
-            .filter(o -> o != null)
-            .collect(Collectors.toList());
+        List<Class<? extends T>> classes = collectClasses(parent);
+        List<T> instances = new ArrayList<>(classes.size());
+        for (Class<? extends T> clazz : classes) {
+            T instance = instantiator.apply(clazz);
+            if (instance != null) {
+                instances.add(instance);
+            }
+        }
+        return instances;
     }
 
     /**

@@ -50,6 +50,10 @@ public final class ToolsRunner {
 
         System.out.println("Please enter the task to run:");
         Scanner scanner = new Scanner(System.in);
+        if (!scanner.hasNextLine()) {
+            System.out.println("Unknown task");
+            return;
+        }
         String inputTask = scanner.nextLine();
 
         ToolTask task = tasks.get(inputTask);
@@ -58,7 +62,6 @@ public final class ToolsRunner {
         } else {
             System.out.println("Unknown task");
         }
-        scanner.close();
     }
 
     private void executeAutomaticTasks(String... requests) {

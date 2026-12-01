@@ -5,6 +5,7 @@ import tools.utils.TagValue.TextTagValue;
 
 import java.util.Date;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -19,6 +20,8 @@ import java.util.regex.Pattern;
  * </ul>
  */
 public final class TagReplacer {
+    private static final Map<String, Pattern> OPTIONAL_PATTERNS = new ConcurrentHashMap<>();
+    private static final Map<String, Pattern> ITERATE_PATTERNS = new ConcurrentHashMap<>();
 
     private TagReplacer() {
     }
@@ -56,7 +59,8 @@ public final class TagReplacer {
     }
 
     private static String replaceOptionalTag(String text, String tagName, TagValue<?> tagValue) {
-        Pattern regex = Pattern.compile("\\[" + tagName + "](.*?)\\[/" + tagName + "]", Pattern.DOTALL);
+        Pattern regex = OPTIONAL_PATTERNS.computeIfAbsent(tagName, name -> Pattern.compile(
+            "\\[" + Pattern.quote(name) + "](.*?)\\[/" + Pattern.quote(name) + "]", Pattern.DOTALL));
         Matcher matcher = regex.matcher(text);
 
         if (!matcher.find()) {
@@ -68,7 +72,7 @@ public final class TagReplacer {
             return matcher.replaceAll("");
         }
         // Tag is not empty, so replace [tagName]some_text[/tagName] to some_text
-        return matcher.replaceAll(matcher.group(1));
+        return matcher.replaceAll(Matcher.quoteReplacement(matcher.group(1)));
     }
 
     /**
@@ -81,7 +85,8 @@ public final class TagReplacer {
      * @return The text with the applied replacement
      */
     private static String replaceIterateTag(String text, String tagName, NestedTagValue tagValue) {
-        Pattern regex = Pattern.compile("\\[#" + tagName + "](.*?)\\[/#" + tagName + "]\\s?", Pattern.DOTALL);
+        Pattern regex = ITERATE_PATTERNS.computeIfAbsent(tagName, name -> Pattern.compile(
+            "\\[#" + Pattern.quote(name) + "](.*?)\\[/#" + Pattern.quote(name) + "]\\s?", Pattern.DOTALL));
         Matcher matcher = regex.matcher(text);
 
         if (!matcher.find()) {
@@ -94,7 +99,7 @@ public final class TagReplacer {
         for (TagValueHolder entry : tagValue.getValue()) {
             result.append(applyReplacements(innerTemplate, entry));
         }
-        return matcher.replaceAll(result.toString());
+        return matcher.replaceAll(Matcher.quoteReplacement(result.toString()));
     }
 
 }
