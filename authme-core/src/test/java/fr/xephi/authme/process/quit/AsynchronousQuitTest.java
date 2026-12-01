@@ -13,23 +13,26 @@ import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.process.SyncProcessManager;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.DialogStateService;
-import fr.xephi.authme.service.SessionService;
 import fr.xephi.authme.service.PremiumLoginVerifier;
 import fr.xephi.authme.service.TeleportationService;
 import fr.xephi.authme.service.ValidationService;
 import fr.xephi.authme.settings.SpawnLoader;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -78,8 +81,6 @@ class AsynchronousQuitTest {
     private PremiumLoginVerifier premiumLoginVerifier;
     @Mock
     private SyncProcessManager syncProcessManager;
-    @Mock
-    private SessionService sessionService;
 
     @BeforeAll
     static void initLogger() {
@@ -106,19 +107,60 @@ class AsynchronousQuitTest {
 
         verify(playerCache, times(1)).getAuth("bobby");
         verify(playerCache, never()).isAuthenticated(anyString());
-        verify(database, never()).invalidateCache("bobby");
+        verifyNoInteractions(database);
     }
 
     @Test
-    void shouldUnauthenticatePlayerEvenIfSessionUpdateFails() {
+    void shouldWriteAllQuitStateInOneDatasourceCall() {
+        Player player = mockLoggedInPlayer();
+        given(service.getProperty(PluginSettings.SESSIONS_ENABLED)).willReturn(false);
+        given(service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(true);
+        World world = mock(World.class);
+        given(world.getName()).willReturn("world");
+        given(spawnLoader.getPlayerLocationOrSpawn(player)).willReturn(new Location(world, 10.5, 64.0, -20.25));
+
+        asynchronousQuit.processQuit(player);
+
+        ArgumentCaptor<PlayerAuth> written = ArgumentCaptor.forClass(PlayerAuth.class);
+        verify(database, times(1)).updateOnQuit(written.capture());
+        verify(database, never()).updateSession(any(PlayerAuth.class));
+        verify(database, never()).updateQuitLoc(any(PlayerAuth.class));
+        verify(database, never()).setUnlogged("bobby");
+        verify(database, never()).revokeSession("bobby");
+        verify(database, times(1)).invalidateCache("bobby");
+        assertEquals("bobby", written.getValue().getNickname());
+        assertEquals("Bobby", written.getValue().getRealName());
+        assertEquals("203.0.113.5", written.getValue().getLastIp());
+        assertEquals(10.5, written.getValue().getQuitLocX());
+        assertEquals(64.0, written.getValue().getQuitLocY());
+        assertEquals(-20.25, written.getValue().getQuitLocZ());
+        assertEquals("world", written.getValue().getWorld());
+    }
+
+    @Test
+    void shouldPreserveSessionWhenSessionsEnabled() {
         Player player = mockLoggedInPlayer();
         given(service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(false);
-        doThrow(IllegalStateException.class).when(database).updateSession(any(PlayerAuth.class));
+
+        asynchronousQuit.processQuit(player);
+
+        verify(database).updateSession(any(PlayerAuth.class));
+        verify(database).setUnlogged("bobby");
+        verify(database, never()).updateOnQuit(any(PlayerAuth.class));
+        verify(database, never()).revokeSession("bobby");
+    }
+
+    @Test
+    void shouldUnauthenticatePlayerEvenIfQuitUpdateFails() {
+        Player player = mockLoggedInPlayer();
+        given(service.getProperty(PluginSettings.SESSIONS_ENABLED)).willReturn(false);
+        given(service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(false);
+        doThrow(IllegalStateException.class).when(database).updateOnQuit(any(PlayerAuth.class));
 
         assertThrows(IllegalStateException.class, () -> asynchronousQuit.processQuit(player));
 
         verify(playerCache).removePlayer("bobby");
-        verify(database).setUnlogged("bobby");
+        verify(database).invalidateCache("bobby");
     }
 
     @Test
@@ -147,6 +189,7 @@ class AsynchronousQuitTest {
 
         verify(database).updateSession(org.mockito.ArgumentMatchers.argThat(
             auth -> "203.0.113.5".equals(auth.getLastIp())));
+        verify(database, never()).revokeSession("bobby");
         verify(playerCache).removePlayer("bobby");
     }
 
@@ -176,7 +219,7 @@ class AsynchronousQuitTest {
 
         verify(playerCache).removePlayer("bobby");
         verify(database).invalidateCache("bobby");
-        verifyNoInteractions(sessionService);
+        verify(database, never()).updateOnQuit(any(PlayerAuth.class));
         assertFalse(ProcessSharedActions.isQuitting("Bobby"));
     }
 
