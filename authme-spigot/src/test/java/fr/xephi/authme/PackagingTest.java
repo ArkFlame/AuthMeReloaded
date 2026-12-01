@@ -83,12 +83,36 @@ public class PackagingTest {
         if (!Files.isDirectory(target)) {
             return null;
         }
+        // Lifecycle guard: the test phase runs before package, so any jar in target may be left
+        // over from an earlier build. Only inspect a jar newer than every packaging input;
+        // otherwise treat it as stale, as if it had not been built at all, and skip the test.
+        long inputsBuiltAt = newestInputTime();
         try (Stream<Path> files = Files.list(target)) {
             return files
                 .filter(path -> path.getFileName().toString().endsWith("-Spigot.jar"))
                 .filter(path -> !path.getFileName().toString().contains("-Spigot-1.8"))
+                .filter(path -> isNewerThan(path, inputsBuiltAt))
                 .findFirst()
                 .orElse(null);
+        }
+    }
+
+    /** Modification time of the most recently changed packaging input (pom.xml and main sources). */
+    private static long newestInputTime() throws IOException {
+        long newest = Files.getLastModifiedTime(Path.of("pom.xml")).toMillis();
+        try (Stream<Path> inputs = Files.walk(Path.of("src/main"))) {
+            for (Path input : (Iterable<Path>) inputs::iterator) {
+                newest = Math.max(newest, Files.getLastModifiedTime(input).toMillis());
+            }
+        }
+        return newest;
+    }
+
+    private static boolean isNewerThan(Path jar, long epochMillis) {
+        try {
+            return Files.getLastModifiedTime(jar).toMillis() > epochMillis;
+        } catch (IOException e) {
+            return false;
         }
     }
 }
