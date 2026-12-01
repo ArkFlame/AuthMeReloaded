@@ -1,15 +1,16 @@
 # Workstream registry
 
-Snapshot: verified code state `5d4ddf8cd` (WS-118 merge, 2026-12-01 03:13 -0300). Every hash below
-was checked with `git cat-file -t <hash>`; merged rows use the merge commit that first landed the
-change, unmerged rows use the verified branch tip. `n/a` means no own commit. Every commit after the
-reactor is docs-only (`5b6ce72a1`, `8e08421e6`, and later registry corrections), so the code evidence
-is unchanged.
+Snapshot: final code state `fe5c39dfe` (WS-157 merge, 2026-12-01 10:28 -0300). Every hash below
+was checked with `git cat-file -t <hash>`; merged rows use the merge/first-landing commit on `master`
+(fast-forwards use the tip itself), and the outcome names the branch tip where it differs. `n/a`
+means no own commit. Every commit after `fe5c39dfe` is docs-only (WS-158), so the code evidence is
+unchanged.
 
-Statuses: `verified` = merged and covered by the authoritative final reactor
-(`integration-final3.log`, FINAL3_EXIT=0, BUILD SUCCESS); `audit` = read-only report merged with the
-same coverage; `reported` = commit/report on a branch, never merged; `running` = commit on a branch,
-no report; `planned` = never opened; `n/a` = opened but produced no commit.
+Statuses: `verified` = merged and covered by the earlier authoritative reactor
+(`integration-final3.log`, FINAL3_EXIT=0); `merged` = landed before the final reactor at code state
+`fe5c39dfe` (`integration-final4.log`, `FINAL4_EXIT=0`, BUILD SUCCESS), including docs-only rows;
+`audit` = read-only report merged with the same coverage; `reported` = commit/report on a branch,
+never merged; `planned` = never opened; `n/a` = opened but produced no own commit.
 
 | ID | Scope (owned paths / theme) | Branch | Hash | Status | Outcome (one line) |
 |---|---|---|---|---|---|
@@ -123,7 +124,7 @@ no report; `planned` = never opened; `n/a` = opened but produced no commit.
 | WS-108 | command purge accuracy | ws/108-command-purge | 857ff9092 | verified | Duplicate labels warn once and purge logs counts it can actually prove. |
 | WS-109 | premium cleanup | ws/109-premium-cleanup | 8fedfb0cc | verified | Premium-name flush coalesced behind a dirty flag with at most one queued task. |
 | WS-110 | final review | ws/110-final-review | n/a | n/a | Read-only final review; branch has no own commit beyond the WS-101 merge. |
-| WS-111 | config/docs consistency audit | ws/111-config-docs-audit | b78680570 | reported | Ten config/doc findings on the branch (14 stale generated keys); unmerged. |
+| WS-111 | config/docs consistency audit | ws/111-config-docs-audit | 435bfb0e1 | audit | Tip `b78680570`: ten config/doc findings (14 stale generated keys) merged; WS-114 corrected the drift. |
 | WS-112 | final reactor fixes | ws/112-final-fixes | f9a7e72fe | verified | Four final reactor defects fixed; focused core tests green and final reactor green. |
 | WS-113 | docs: registry, sessions, integration, remaster guide | ws/113-docs-refresh | cc5b4a0cc | verified | Branch tips `258f749bd`/`c073154d6` merged; final docs refresh for WS-01..112. |
 | WS-114 | docs: config/build consistency | ws/114-docs-fix | 83bb073f7 | verified | Branch `781a6ad09` merged: regenerated config docs, fixed module counts, added empty-config defaults test. |
@@ -132,8 +133,48 @@ no report; `planned` = never opened; `n/a` = opened but produced no commit.
 | WS-117 | backup feedback thread | ws/117-backup-feedback | 9ea288cb2 | verified | Branch `496521264` merged: backup feedback runs on the main thread, not the backup executor. |
 | WS-118 | logger shutdown ordering | ws/118-logger-disable | 5d4ddf8cd | verified | Branch `ae3a72d51` merged: logger stays alive until core disable so the final disabled line is logged. |
 | WS-119 | docs: final registry, sessions, integration, remaster guide | ws/119-final-docs | 5b6ce72a1 | verified | Docs-only branch fast-forward merged at `5b6ce72a1`; reactor evidence is for code state `5d4ddf8cd`. |
+| WS-120 | deterministic AtomicIntervalCounter test | ws/120-test-determinism | faeeb75ea | merged | Fast-forward of tip `faeeb75ea`: injected clock seam replaces wall-clock dependence. |
+| WS-121 | command execution, second pass | ws/121-command-exec | 06b364dde | merged | Tip `6a8b8cbea`: null/blank-safe command arguments and one name snapshot per command. |
+| WS-122 | security core hardening | ws/122-security-core | 042d39445 | merged | Tip `d8c8a3cc5`: null/blank hash, HMAC and name inputs rejected; seven new cases. |
+| WS-123 | catch/resource reliability debt | ws/123-catch-resources | 96fde9eb2 | merged | Tip `a8555c765`: silent catches logged with context; SQLite connection closed on failed init. |
+| WS-124 | cached quit batching | ws/124-cache-batch | effa14ab7 | merged | Tip `b612aa5d3`: cached quit writes use one snapshot and one delegate call. |
+| WS-125 | recurring/background task audit | ws/125-task-cleanup | ce000f0f5 | merged | Tip `4501f8130`: per-handle failure isolation; `close()` cancels every registry handle. |
+| WS-126 | settings migration completeness | ws/126-settings-migration | abf77fdb0 | merged | Tip `dad5d58f0`: one comment snapshot; generated config covers every plugin property. |
+| WS-127 | proxy test deduplication | ws/127-proxy-tests | 213f897a8 | merged | Tip `7ef5f7019`: shared proxy fixtures; fixed-timeout waits removed. |
+| WS-128 | Spigot listener hot paths, second pass | ws/128-spigot-listeners | ef77fe00f | merged | Tip `421eab78a`: ViaVersion probe and chat predicate cached; blank spawn names guarded. |
+| WS-129 | read-only dead/duplicate code audit | ws/129-dead-code-audit | 21b41f11e | audit | Tip `1fc3104fb`: eight ranked findings; drove WS-154, WS-156 and WS-157. |
+| WS-130 | slow test setup/allocation cleanup | ws/130-slow-tests | 394ed63c8 | merged | Tip `3c85b453f`: static Ipb4/hash fixtures replace repeated slow setup. |
+| WS-131 | listener hot path, second deep pass | ws/131-listener-hotpath | a04cb0545 | merged | Tip `9a154de5d`: irrelevant events exit early; hot-path lookups cached. |
+| WS-132 | email recall lifecycle | ws/132-email-recall | f6f042141 | merged | Tip `48600f3cb`: keyed `PeriodicTaskRegistry`; recall failures isolated. |
+| WS-133 | read-only dependency/jar-size audit | ws/133-dependency-audit | 799c27448 | audit | Tip `f71ea4202`: ranked dependency and shaded-jar reduction candidates. |
+| WS-134 | read-only async executor audit | ws/134-executor-audit | 1bead59b3 | audit | Tip `5f85b709a`: executor leaks and shutdown hazards; drove WS-142 and WS-143. |
+| WS-135 | Bukkit hooks and capability caching | ws/135-bukkit-hooks | 6659a2407 | merged | Tip `16c461c6f`: server/PluginManager lookups cached; hook lifecycle synchronized. |
+| WS-136 | external-database converter hardening | ws/136-converters | 4f40d4f65 | merged | Tip `5529b233d`: per-row isolation with context; JDBC resources always closed. |
+| WS-137 | crypts parameter hardening | ws/137-crypts-hardening | 71aa5d4ec | merged | Tip `b1be3c079`: untrusted hash parameters bounded; blank passwords rejected. |
+| WS-138 | PacketEvents integration hardening | ws/138-packet-listener | 2fdad0ffc | merged | Tip `df94d31c6` (alias `ws/138-packet-deep`): environment probes cached; cheap listener exits. |
+| WS-139 | read-only review of WS-120..138 | ws/139-wave-review | 8fc6a97fb | audit | Tip `87fbd4ae8`: regression review; gaps restored by WS-150 and WS-151. |
+| WS-140 | read-only memory/lifecycle audit | ws/140-memory-audit | 784876112 | audit | Tip `fcbd41fe6`: retention and leak findings; drove WS-146 and WS-147. |
+| WS-141 | read-only test-quality audit | ws/141-test-quality | 51374edd8 | audit | Tip `069cad052`: inspected findings and XML timings; drove WS-152. |
+| WS-142 | Bungee premium futures on shutdown | ws/142-bungee-futures | ddc131be4 | merged | Tip `fb7f5de90`: bounded outstanding verifications; no login hang on shutdown. |
+| WS-143 | bounded cache reload executor | ws/143-cache-executor | d922161a6 | merged | Tip `e82cfcf42`: reloads serialized on one bounded executor; late refreshes guarded. |
+| WS-144 | premium-name disk I/O isolation | ws/144-premiumnames-io | 77b129f8f | merged | Tip `24b47ec7a`: flushes on a bounded daemon executor with idempotent `shutdown()`. |
+| WS-145 | packet cleanup on disable | ws/145-packet-cleanup | 5585f04bc | merged | Tip `907de64d0`: packet service captured before injector reset; log-once diagnostics re-armed. |
+| WS-146 | Paper pending teleport futures | ws/146-teleport-futures | 73b6e3c39 | merged | Fast-forward of merged tip `73b6e3c39`: pending teleports cleared on quit and disable. |
+| WS-147 | bounded pending cache and log-once reset | ws/147-pending-cache | ce2b945a5 | merged | Tip `16b98436d`: pending cache capped at 10,000; reset reload/disable-safe. |
+| WS-148 | SQLite runtime availability | ws/148-sqlite-runtime | be33933d9 | merged | Tip `1b08291e9`: SQLite JDBC delivered at runtime on all platforms. |
+| WS-149 | conditional cache removal findings | ws/149-cache-uuid | cf75b28f6 | merged | Tip `f08756d80`: conditional drops atomic; reloaded entries preserved. |
+| WS-150 | restore two coverage gaps | ws/150-test-coverage | 2c0e4d497 | merged | Tip `4dd0e2781`: late-dialog completion and shutdown handshake-retry tests restored. |
+| WS-151 | ViaVersion reset on unload/reload | ws/151-viaversion-reset | c00f7b39a | merged | Tip `02c162d0a`: cached accessor fails closed and clears both fields on reset. |
+| WS-152 | test isolation fixes | ws/152-test-isolation | d398ad52d | merged | Tip `1ce677680`: static globals snapshotted; shared `await` helper; worker latches bounded. |
+| WS-153 | proxy shutdown-order tests | ws/153-proxy-shutdown-tests | d5ff7681b | merged | Tip `82935b95d`: shutdown-ordering coverage consolidated into bridge test classes. |
+| WS-154 | verified dead-code audit redo | ws/154-dead-code-audit | 3a63ff305 | audit | Tip `aaf8fea14`: verified redo of WS-129 findings; read-only, no code change. |
+| WS-155 | geoip2 transitive HTTP exclusions | ws/155-geoip-deps | d204c0a23 | merged | Partial: tip `779584b63`; geoip2 exclusions shipped, googleauth HTTP exclusion BLOCKED (TOTP QR `URIBuilder`). |
+| WS-156 | verified dead-code cleanup | ws/156-dead-code-cleanup | 2b089d500 | merged | Fast-forward of tip `2b089d500`: unused accessor/imports/fixture removed; proxy doc refreshed. |
+| WS-157 | cross-module dedup | ws/157-cross-module-dedup | fe5c39dfe | merged | Tip `0fc44d0b4`: shared core HMAC secret migration; AES handler dedup skipped for readerIndex safety. |
 
 WS-119's hash is the fast-forward merge on `master`; the branch's own docs commits are `554713d079`
-and `5b6ce72a1`.
+and `5b6ce72a1`. WS-120, WS-146 and WS-156 were fast-forwarded; WS-155 is merged but only partial
+because the googleauth HTTP exclusion is unsafe for TOTP QR generation. `fe5c39dfe` is the final code
+state; WS-158 is docs-only. No `ws/*` branch is unmerged.
 Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
 [sessions.md](sessions.md).

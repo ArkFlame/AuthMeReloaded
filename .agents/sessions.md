@@ -1,17 +1,16 @@
 # Worker sessions
 
-Pool ceiling: 20 concurrent CODER workers; a finished worker's slot was refilled from the backlog.
-Verified-hash rule: before merge, the orchestrator confirmed the reported hash with
-`git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on the
-worker branch, and merged in dependency order. `verified` now means the workstream is included in the
-authoritative final reactor (`integration-final3.log`, FINAL3_EXIT=0, exit 0); a worker's scoped test
-result alone is evidence for its scope only. Verified code state: `5d4ddf8cd`; all later commits are
-docs-only and do not change the reactor evidence. Never run two Maven commands against the same
-`authme-core/target`.
+Pool ceiling was 20 concurrent CODER workers; the pool is now closed at 0 active and no unmerged
+`ws/*` branch remains. Verified-hash rule: before merge, the orchestrator confirmed the reported hash
+with `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on
+the worker branch, and merged in dependency order. `verified` means the workstream is included in the
+authoritative final reactor (`integration-final4.log`, `FINAL4_EXIT=0`, exit 0); a worker's scoped
+test result alone is evidence for its scope only. Final code state: `fe5c39dfe`; all later commits
+are docs-only (WS-158) and do not change the reactor evidence. Never run two Maven commands against
+the same `authme-core/target`.
 
 Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and
-are marked `not recorded`. "Done" rows are merged and covered by the final reactor; they are not
-pending work.
+are marked `not recorded`. Every row below is finished; no row is pending work.
 
 ## Waves 1 and 2 (all done and verified)
 
@@ -81,7 +80,7 @@ through `59e0ba4ee`.
 ## Final wave map (all merged and verified unless noted)
 
 Session IDs for these waves were not persisted. Hashes are the merge commits on `master`, verified
-with `git cat-file -t`; all are covered by `integration-final3.log`.
+with `git cat-file -t`; all are also covered by the final `integration-final4.log`.
 
 | ID | Branch | Hash | ID | Branch | Hash |
 |---|---|---|---|---|---|
@@ -114,13 +113,13 @@ with `git cat-file -t`; all are covered by `integration-final3.log`.
 | WS-82 | ws/82-test-audit | 99aa49fc9 | WS-109 | ws/109-premium-cleanup | 8fedfb0cc |
 | — | — | — | WS-112 | ws/112-final-fixes (direct commit) | f9a7e72fe |
 
-WS-110 (`ws/110-final-review`) produced no own commit; WS-111 (`ws/111-config-docs-audit`) has an
-unmerged audit commit `b78680570`. WS-34, WS-35 and WS-65 were never opened.
+WS-110 (`ws/110-final-review`) has only a read-only audit commit; WS-111's audit `b78680570` was
+merged at `435bfb0e1`. WS-34, WS-35 and WS-65 were never opened.
 
 ## Final wave: docs refresh and last fixes (WS-113..WS-119)
 
-Session IDs for this wave were not recorded; status reflects code state `5d4ddf8cd`, which current
-`master` `8e08421e6` still carries. Hashes are merge commits on `master` for merged rows.
+Session IDs for this wave were not recorded; these rows are historical merges before the final code
+state `fe5c39dfe`. Hashes are merge commits on `master` for merged rows.
 
 | ID | Branch | Worktree | Session | Hash | Status |
 |---|---|---|---|---|---|
@@ -133,11 +132,60 @@ Session IDs for this wave were not recorded; status reflects code state `5d4ddf8
 | WS-119 | ws/119-final-docs | ws-119 | not recorded | 5b6ce72a1 | docs-only, fast-forward merged; `integration-final3.log` still applies. |
 | WS-77 | ws/77-spigot18 | ws-77 | not recorded | 8e08421e6 | docs-only audit report merged; no source defects found. |
 
-## Outstanding work (only genuinely pending rows)
+## Wave 5: optimization and hardening (WS-120..138)
 
-| ID | Branch | Hash | State | What remains |
+Session IDs were not recorded. `Merge` is the first landing commit on `master` (a tip hash where the
+branch was fast-forwarded); every row is completed/merged. All are covered by the final reactor at
+`fe5c39dfe`.
+
+| ID | Branch | Tip | Merge | Status |
 |---|---|---|---|---|
-| WS-111 | ws/111-config-docs-audit | b78680570 | reported | Read-only config/docs audit on branch; never merged. |
+| WS-120 | ws/120-test-determinism | faeeb75ea | faeeb75ea | completed/merged |
+| WS-121 | ws/121-command-exec | 6a8b8cbea | 06b364dde | completed/merged |
+| WS-122 | ws/122-security-core | d8c8a3cc5 | 042d39445 | completed/merged |
+| WS-123 | ws/123-catch-resources | a8555c765 | 96fde9eb2 | completed/merged |
+| WS-124 | ws/124-cache-batch | b612aa5d3 | effa14ab7 | completed/merged |
+| WS-125 | ws/125-task-cleanup | 4501f8130 | ce000f0f5 | completed/merged |
+| WS-126 | ws/126-settings-migration | dad5d58f0 | abf77fdb0 | completed/merged |
+| WS-127 | ws/127-proxy-tests | 7ef5f7019 | 213f897a8 | completed/merged |
+| WS-128 | ws/128-spigot-listeners | 421eab78a | ef77fe00f | completed/merged |
+| WS-129 | ws/129-dead-code-audit | 1fc3104fb | 21b41f11e | completed/merged (audit) |
+| WS-130 | ws/130-slow-tests | 3c85b453f | 394ed63c8 | completed/merged |
+| WS-131 | ws/131-listener-hotpath | 9a154de5d | a04cb0545 | completed/merged |
+| WS-132 | ws/132-email-recall | 48600f3cb | f6f042141 | completed/merged |
+| WS-133 | ws/133-dependency-audit | f71ea4202 | 799c27448 | completed/merged (audit) |
+| WS-134 | ws/134-executor-audit | 5f85b709a | 1bead59b3 | completed/merged (audit) |
+| WS-135 | ws/135-bukkit-hooks | 16c461c6f | 6659a2407 | completed/merged |
+| WS-136 | ws/136-converters | 5529b233d | 4f40d4f65 | completed/merged |
+| WS-137 | ws/137-crypts-hardening | b1be3c079 | 71aa5d4ec | completed/merged |
+| WS-138 | ws/138-packet-listener | df94d31c6 | 2fdad0ffc | completed/merged |
 
-WS-110 was closed with no commit; nothing is pending there. WS-113..WS-119 and WS-77 were merged before
-or after the reactor and are done; no other workstream has an open branch commit.
+## Wave 6: review, reliability and final dedup (WS-139..157)
+
+Same hash convention as Wave 5. WS-155 is completed/merged but only partial: the googleauth HTTP
+exclusion is BLOCKED because TOTP QR generation needs `URIBuilder`.
+
+| ID | Branch | Tip | Merge | Status |
+|---|---|---|---|---|
+| WS-139 | ws/139-wave-review | 87fbd4ae8 | 8fc6a97fb | completed/merged (audit) |
+| WS-140 | ws/140-memory-audit | fcbd41fe6 | 784876112 | completed/merged (audit) |
+| WS-141 | ws/141-test-quality | 069cad052 | 51374edd8 | completed/merged (audit) |
+| WS-142 | ws/142-bungee-futures | fb7f5de90 | ddc131be4 | completed/merged |
+| WS-143 | ws/143-cache-executor | e82cfcf42 | d922161a6 | completed/merged |
+| WS-144 | ws/144-premiumnames-io | 24b47ec7a | 77b129f8f | completed/merged |
+| WS-145 | ws/145-packet-cleanup | 907de64d0 | 5585f04bc | completed/merged |
+| WS-146 | ws/146-teleport-futures | 73b6e3c39 | 73b6e3c39 | completed/merged (fast-forward) |
+| WS-147 | ws/147-pending-cache | 16b98436d | ce2b945a5 | completed/merged |
+| WS-148 | ws/148-sqlite-runtime | 1b08291e9 | be33933d9 | completed/merged |
+| WS-149 | ws/149-cache-uuid | f08756d80 | cf75b28f6 | completed/merged |
+| WS-150 | ws/150-test-coverage | 4dd0e2781 | 2c0e4d497 | completed/merged |
+| WS-151 | ws/151-viaversion-reset | 02c162d0a | c00f7b39a | completed/merged |
+| WS-152 | ws/152-test-isolation | 1ce677680 | d398ad52d | completed/merged |
+| WS-153 | ws/153-proxy-shutdown-tests | 82935b95d | d5ff7681b | completed/merged |
+| WS-154 | ws/154-dead-code-audit | aaf8fea14 | 3a63ff305 | completed/merged (audit) |
+| WS-155 | ws/155-geoip-deps | 779584b63 | d204c0a23 | completed/merged (partial) |
+| WS-156 | ws/156-dead-code-cleanup | 2b089d500 | 2b089d500 | completed/merged (fast-forward) |
+| WS-157 | ws/157-cross-module-dedup | 0fc44d0b4 | fe5c39dfe | completed/merged |
+
+The pool is closed at 0 active. Every local `ws/*` branch is an ancestor of `fe5c39dfe`; no unmerged
+workstream branch remains. WS-158 is the docs-only finalization on `ws/158-final-docs`.

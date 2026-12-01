@@ -136,3 +136,17 @@ the full final reactor above. No test was deleted.
   WS-117 moved backup feedback to the main thread; WS-118 kept the logger alive until core disable.
 - WS-119 and WS-77 are docs-only: no tests were run for them, and the reactor evidence above is for the
   unchanged code state `5d4ddf8cd` that current `master` still carries.
+
+## Final reactor: `integration-final4.log` (authoritative)
+
+- Code state `fe5c39dfe` (WS-157 merge, 2026-12-01 10:28 -0300). All WS-120..WS-157 merges landed
+  before the run; later commits (WS-158) are docs-only and leave this code state unchanged.
+- Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+- Result: `FINAL4_EXIT=0`, exit 0, BUILD SUCCESS, total time 01:39; all eight reactor modules SUCCESS;
+  0 failures and 0 errors.
+- Module test counts: API 59, core 2,248 (58 skipped), Bungee 68, Velocity 84, Spigot 157 —
+  2,616 tests total; the root, Tools and Spigot-1.8 modules have no tests.
+- Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/integration-final4.log`.
+- This supersedes `integration-final3.log` and is the final verification for every merged workstream.
+- WS-155 is merged but partial: the geoip2 exclusions shipped, while the googleauth HTTP exclusion is
+  BLOCKED because TOTP QR generation calls `URIBuilder`; the changes do not affect this reactor.

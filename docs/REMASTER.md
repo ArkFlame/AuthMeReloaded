@@ -11,12 +11,33 @@ permissions, plugin id/name and package names are part of that contract.
 
 ## Final metrics
 
-Recorded final delta from baseline `8c586db9f` (orchestrator snapshot at WS-112): 191 commits,
-564 files changed, +18,058/−3,353 lines. Main sources: 547 files / 51,378 LOC; tests: 482 files /
-53,281 LOC. The remaster ran 119 workstreams; 114 produced commits merged to `master`, three were
-never opened (WS-34, WS-35, WS-65), WS-110 produced no commit, and only the WS-111 audit remains an
-unmerged branch commit. See [.agents/registry.md](../.agents/registry.md) for the per-workstream
-record.
+Final verified delta from baseline `8c586db9f` at code state `fe5c39dfe`: 339 commits, 728 files
+changed, +28,744/−4,430 lines, 550 main Java files. Every opened workstream is merged into `master`;
+WS-34, WS-35 and WS-65 were never opened, and the WS-158 finalization is docs-only. See
+[.agents/registry.md](../.agents/registry.md) for the per-workstream record.
+
+The final performance and reliability systems are:
+
+- **Async backups and limbo persistence** — backups run on a bounded daemon executor with feedback on
+  the main thread (ws-44, ws-117); limbo state is persisted through serialized segment writes with a
+  bounded snapshot reader, and stale writes or in-flight verification codes cannot survive a reload
+  (ws-05, ws-46, ws-104, ws-116).
+- **Bounded caches** — player, GeoIP, message, pending-connection and TOTP replay caches are capped and
+  swept; cache reloads are serialized and late refreshes are guarded (ws-47, ws-57, ws-62, ws-100,
+  ws-143, ws-147).
+- **Database batching and indexes** — quit writes and auth lookups are batched, row mapping resolves
+  column indices once, and scanned `LAST_IP`, `LAST_LOGIN` and `EMAIL` columns are indexed (ws-69,
+  ws-94, ws-95, ws-101, ws-124).
+- **TOTP and cache locks** — replay codes are claimed atomically, the session monitor no longer spans
+  JDBC, and limbo locks are striped by segment (ws-09, ws-47, ws-93, ws-98).
+- **Proxy HMAC fail-closed** — blank HMAC/type/name inputs are rejected, secret migration is shared by
+  Bungee and Velocity, and retries, shutdown futures and channel teardown are bounded (ws-76, ws-102,
+  ws-142, ws-153, ws-157).
+- **SQLite runtime fix** — the JDBC driver is delivered at runtime on Spigot 1.8, Spigot, Bungee and
+  Velocity instead of relying on a compile-time classpath (ws-148).
+- **Deterministic tests** — injected clocks, isolated static globals, shared fixtures and bounded waits
+  replace wall-clock, sleep and fixed-timeout assertions (ws-60, ws-89, ws-120, ws-127, ws-130,
+  ws-150, ws-152, ws-153).
 
 ## Architecture
 
@@ -156,24 +177,24 @@ A worker writes only its own report under `.agents/reports/`.
 
 ## Final verification
 
-The authoritative full reactor ran at code state `5d4ddf8cd` (after WS-118). All later commits
-(`5b6ce72a1` WS-119 docs, `8e08421e6` WS-77 audit report, and registry wording corrections) changed
-only documentation, so the code evidence below still applies:
+The authoritative full reactor ran at final code state `fe5c39dfe` (after WS-157). All later commits
+(WS-158 finalization) change only documentation, so the code evidence below still applies:
 
 ```
 JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true
 ```
 
-`FINAL3_EXIT=0`, BUILD SUCCESS in 53.623 s, all eight reactor modules SUCCESS; API 59 tests,
-core 2155 (58 skipped), Bungee 63, Velocity 81, Spigot 139 — 2497 tests total, 0 failures and
-0 errors. Evidence: `integration-final3.log` in `/run/media/linsaftw/SDD/GitHub/ArkFlame/`; the
-history of the earlier runs, including the failed run and its four WS-112 fixes, is in
-[.agents/integration.md](../.agents/integration.md).
+`FINAL4_EXIT=0`, BUILD SUCCESS in 01:39, all eight reactor modules SUCCESS; API 59 tests,
+core 2,248 (58 skipped), Bungee 68, Velocity 84, Spigot 157 — 2,616 tests total, 0 failures and
+0 errors. Evidence: `integration-final4.log` in `/run/media/linsaftw/SDD/GitHub/ArkFlame/`; the
+history of earlier runs is in [.agents/integration.md](../.agents/integration.md).
 
 ## Current status
 
-Live workstream statuses, owners and evidence are recorded in
+Workstream statuses, owners and evidence are recorded in
 [.agents/registry.md](../.agents/registry.md); merge and verification results are in
 [.agents/integration.md](../.agents/integration.md). Final reactor totals are recorded above and are
-not repeated per workstream. The WS-77 Spigot 1.8 audit found no source defects; its report and the
-final docs refresh are the only merges after the reactor and are docs-only.
+not repeated per workstream. Every `ws/*` branch is merged, the worker pool is closed at 0 active, and
+no further code changes are pending. WS-155 is the one partial workstream: the geoip2 exclusions are
+merged, but excluding googleauth's HTTP stack is blocked because TOTP QR generation needs
+`URIBuilder`.
