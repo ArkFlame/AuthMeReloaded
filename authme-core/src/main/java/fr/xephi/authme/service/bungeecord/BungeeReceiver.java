@@ -9,6 +9,7 @@ import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.process.Management;
+import fr.xephi.authme.proxy.ProxyMessageType;
 import fr.xephi.authme.security.HashUtils;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.ProxyLoginRequestValidator;
@@ -52,11 +53,11 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
     static final int MAX_RECENT_HMAC_KEYS = 256;
 
     // Avoid cloning values() and wrapping an Optional on every incoming plugin message.
-    private static final Map<String, MessageType> MESSAGE_TYPES_BY_ID = createMessageTypeMap();
+    private static final Map<String, ProxyMessageType> MESSAGE_TYPES_BY_ID = createMessageTypeMap();
 
-    private static Map<String, MessageType> createMessageTypeMap() {
-        Map<String, MessageType> map = new HashMap<>();
-        for (MessageType type : MessageType.values()) {
+    private static Map<String, ProxyMessageType> createMessageTypeMap() {
+        Map<String, ProxyMessageType> map = new HashMap<>();
+        for (ProxyMessageType type : ProxyMessageType.values()) {
             map.put(type.getId(), type);
         }
         return Collections.unmodifiableMap(map);
@@ -110,17 +111,17 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         // Track our own registration rather than querying the channel: other listeners
         // (e.g. the Paper configuration-phase receiver) may register the same channel.
         if (this.isEnabled && !channelRegistered) {
-            messenger.registerIncomingPluginChannel(plugin, MessageType.CHANNEL, this);
+            messenger.registerIncomingPluginChannel(plugin, ProxyMessageType.CHANNEL, this);
             channelRegistered = true;
         } else if (!this.isEnabled && channelRegistered) {
-            messenger.unregisterIncomingPluginChannel(plugin, MessageType.CHANNEL, this);
+            messenger.unregisterIncomingPluginChannel(plugin, ProxyMessageType.CHANNEL, this);
             channelRegistered = false;
         }
     }
 
     @Override
     public void onPluginMessageReceived(String channel, Player player, byte[] data) {
-        if (!isEnabled || !channel.equals(MessageType.CHANNEL)) {
+        if (!isEnabled || !channel.equals(ProxyMessageType.CHANNEL)) {
             return;
         }
 
@@ -130,7 +131,7 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
             return;
         }
 
-        MessageType messageType = MESSAGE_TYPES_BY_ID.get(typeId);
+        ProxyMessageType messageType = MESSAGE_TYPES_BY_ID.get(typeId);
         if (messageType == null) {
             logger.debug("Received unsupported AuthMe plugin message type: {0}", typeId);
             return;
@@ -143,7 +144,7 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
             return;
         }
 
-        if (messageType == MessageType.PROXY_STARTED) {
+        if (messageType == ProxyMessageType.PROXY_STARTED) {
             logger.info("Proxy plugin '" + sanitizeForLog(argument) + "' has started and registered the authme:main channel");
             if (!premiumListInFlight.compareAndSet(false, true)) {
                 return;
@@ -161,7 +162,7 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
                 bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(
                     () -> sendPremiumList(player, argument, premiumNames));
             });
-        } else if (messageType == MessageType.PERFORM_LOGIN) {
+        } else if (messageType == ProxyMessageType.PERFORM_LOGIN) {
             VerifiedProxyLogin verified = parseAndVerifyPerformLogin(in, argument);
             if (verified != null) {
                 performLogin(verified.name, verified.verifiedPremiumUuid);
@@ -261,7 +262,7 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         }
         ByteArrayDataInput in = ByteStreams.newDataInput(data);
         String typeId = readField(in, null);
-        if (typeId == null || !MessageType.PERFORM_LOGIN.getId().equals(typeId)) {
+        if (typeId == null || !ProxyMessageType.PERFORM_LOGIN.getId().equals(typeId)) {
             return null;
         }
         String argument = readField(in, null);
@@ -387,7 +388,7 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         proxySessionManager.removeLoginRequest(player.getName());
         management.forceLoginFromProxy(player);
         logger.debug("Sending auto-login ACK for {0}", player.getName());
-        bungeeSender.sendAuthMeBungeecordMessage(player, MessageType.PERFORM_LOGIN_ACK);
+        bungeeSender.sendAuthMeBungeecordMessage(player, ProxyMessageType.PERFORM_LOGIN_ACK);
         logger.info(player.getName() + " has been automatically logged in via proxy request.");
     }
 

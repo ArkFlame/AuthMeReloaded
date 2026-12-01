@@ -11,11 +11,11 @@ import javax.crypto.Cipher;
  * Must be inserted BEFORE the length-prepender so the prepended length is part of the
  * encrypted stream (matching Minecraft's protocol: the length varint is also encrypted).
  */
-class AesCfb8Encoder extends MessageToByteEncoder<ByteBuf> {
+public class AesCfb8Encoder extends MessageToByteEncoder<ByteBuf> {
 
     private final Cipher cipher;
 
-    AesCfb8Encoder(Cipher cipher) {
+    public AesCfb8Encoder(Cipher cipher) {
         this.cipher = cipher;
     }
 

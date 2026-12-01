@@ -2,8 +2,8 @@ package fr.xephi.authme.service;
 
 import fr.xephi.authme.AuthMe;
 import fr.xephi.authme.initialization.SettingsDependent;
-import fr.xephi.authme.service.bungeecord.MessageType;
 import fr.xephi.authme.platform.SchedulingAdapter;
+import fr.xephi.authme.proxy.ProxyMessageType;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import org.bukkit.BanEntry;
@@ -370,7 +370,7 @@ public class BukkitService implements SettingsDependent {
      * @param bytes the message
      */
     public void sendBungeeMessage(Player player, byte[] bytes) {
-        player.sendPluginMessage(authMe, MessageType.BUNGEE_CHANNEL, bytes);
+        player.sendPluginMessage(authMe, ProxyMessageType.BUNGEE_CHANNEL, bytes);
     }
 
     /**
@@ -380,7 +380,7 @@ public class BukkitService implements SettingsDependent {
      * @param bytes the message
      */
     public void sendAuthMePluginMessage(Player player, byte[] bytes) {
-        player.sendPluginMessage(authMe, MessageType.CHANNEL, bytes);
+        player.sendPluginMessage(authMe, ProxyMessageType.CHANNEL, bytes);
     }
 
     /**

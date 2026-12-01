@@ -11,12 +11,12 @@ import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.process.AsynchronousProcess;
 import fr.xephi.authme.process.logout.LogoutActions;
+import fr.xephi.authme.proxy.ProxyMessageType;
 import fr.xephi.authme.security.PasswordSecurity;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.TeleportationService;
 import fr.xephi.authme.service.bungeecord.BungeeSender;
-import fr.xephi.authme.service.bungeecord.MessageType;
 import fr.xephi.authme.settings.commandconfig.CommandManager;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
@@ -118,7 +118,7 @@ public class AsynchronousUnregister implements AsynchronousProcess {
         if (player == null || !player.isOnline()) {
             if (sendBungeeLogout) {
                 bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player,
-                    () -> bungeeSender.sendAuthMeBungeecordMessage(player, MessageType.LOGOUT));
+                    () -> bungeeSender.sendAuthMeBungeecordMessage(player, ProxyMessageType.LOGOUT));
             }
             return;
         }
@@ -128,7 +128,7 @@ public class AsynchronousUnregister implements AsynchronousProcess {
         // Run all player-facing actions in a single hop on the player's thread
         bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player, () -> {
             if (sendBungeeLogout) {
-                bungeeSender.sendAuthMeBungeecordMessage(player, MessageType.LOGOUT);
+                bungeeSender.sendAuthMeBungeecordMessage(player, ProxyMessageType.LOGOUT);
             }
             if (force) {
                 teleportationService.teleportOnJoin(player);

@@ -12,11 +12,11 @@ import java.util.List;
  * Netty inbound handler that AES/CFB8-decrypts the raw byte stream from the client.
  * Must be inserted BEFORE the frame-splitter so the splitter sees plaintext frames.
  */
-class AesCfb8Decoder extends MessageToMessageDecoder<ByteBuf> {
+public class AesCfb8Decoder extends MessageToMessageDecoder<ByteBuf> {
 
     private final Cipher cipher;
 
-    AesCfb8Decoder(Cipher cipher) {
+    public AesCfb8Decoder(Cipher cipher) {
         this.cipher = cipher;
     }
 
