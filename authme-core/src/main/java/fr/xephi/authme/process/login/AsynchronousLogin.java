@@ -222,14 +222,14 @@ public class AsynchronousLogin implements AsynchronousProcess {
         tempbanManager.increaseCount(ip, lowerCaseName);
 
         if (!passwordSecurity.comparePassword(password, auth.getPassword(), name)) {
-            handleWrongPassword(player, name, auth, ip);
+            handleWrongPassword(player, name, lowerCaseName, auth, ip);
             return false;
         }
         return true;
     }
 
     /** Handles a login with wrong password. */
-    private void handleWrongPassword(Player player, String name, PlayerAuth auth, String ip) {
+    private void handleWrongPassword(Player player, String name, String lowerCaseName, PlayerAuth auth, String ip) {
         logger.fine(name + " used the wrong password");
 
         bukkitService.createAndCallEvent(isAsync -> new FailedLoginEvent(player, isAsync));
@@ -244,9 +244,10 @@ public class AsynchronousLogin implements AsynchronousProcess {
             service.send(player, MessageKey.WRONG_PASSWORD);
 
             // If the authentication fails check if Captcha is required and send a message to the player
-            if (loginCaptchaManager.isCaptchaRequired(name)) {
+            if (loginCaptchaManager.isCaptchaRequired(lowerCaseName)) {
                 limboService.muteMessageTask(player);
-                service.send(player, MessageKey.USAGE_CAPTCHA, loginCaptchaManager.getCaptchaCodeOrGenerateNew(name));
+                service.send(player, MessageKey.USAGE_CAPTCHA,
+                    loginCaptchaManager.getCaptchaCodeOrGenerateNew(lowerCaseName));
             } else if (emailService.hasAllInformation() && !Utils.isEmailEmpty(auth.getEmail())) {
                 service.send(player, MessageKey.FORGOT_PASSWORD_MESSAGE);
             }
@@ -301,20 +302,11 @@ public class AsynchronousLogin implements AsynchronousProcess {
         // TODO: send an update when a messaging service will be implemented (SESSION)
 
         // Successful login, so reset the captcha & temp ban count
-        loginCaptchaManager.resetLoginFailureCount(name);
-        tempbanManager.resetCount(ip, name);
+        loginCaptchaManager.resetLoginFailureCount(lowerCaseName);
+        tempbanManager.resetCount(ip, lowerCaseName);
 
-        service.send(player, MessageKey.LOGIN_SUCCESS);
-
-        // Other auths
+        // Look up other accounts before the quit recheck: the result is also needed by the sync task.
         List<String> auths = dataSource.getAllAuthsByIp(ip);
-        displayOtherAccounts(auths, name);
-
-        if (service.getProperty(EmailSettings.RECALL_PLAYERS) && Utils.isEmailEmpty(auth.getEmail())) {
-            service.send(player, MessageKey.ADD_EMAIL_MESSAGE);
-        }
-
-        logger.fine(name + " logged in " + ip);
 
         // makes player loggedin
         playerCache.updatePlayer(auth);
@@ -329,6 +321,14 @@ public class AsynchronousLogin implements AsynchronousProcess {
             logger.warning("Player '" + name + "' quit during the login process, login reverted");
             return;
         }
+
+        // Announce only a login that survived the quit recheck; a reverted login must not report success.
+        service.send(player, MessageKey.LOGIN_SUCCESS);
+        displayOtherAccounts(auths, name);
+        if (service.getProperty(EmailSettings.RECALL_PLAYERS) && Utils.isEmailEmpty(auth.getEmail())) {
+            service.send(player, MessageKey.ADD_EMAIL_MESSAGE);
+        }
+        logger.fine(name + " logged in " + ip);
 
         ProcessSharedActions.sendLoginMessageToProxy(bukkitService, bungeeSender, player);
         // Schedule the sync login task last so it runs after the current task
@@ -347,7 +347,7 @@ public class AsynchronousLogin implements AsynchronousProcess {
         }
 
         // Build the final message in one pass: no intermediate list, joined String or concatenated copies
-        StringBuilder builder = new StringBuilder().append(ChatColor.GRAY);
+        StringBuilder builder = new StringBuilder(16 + accountCount * 24).append(ChatColor.GRAY);
         boolean first = true;
         for (String currentName : auths) {
             if (!first) {
@@ -401,7 +401,7 @@ public class AsynchronousLogin implements AsynchronousProcess {
             // The caller's IP was already resolved; do not look its socket address up a second time
             if ((onlinePlayer == player || PlayerUtils.hasIp(onlinePlayer, ip))
                 && !onlineName.equals(name)
-                && dataSource.isLogged(onlineName.toLowerCase(Locale.ROOT))) {
+                && dataSource.isLogged(onlineName)) {
                 ++count;
             }
         }
