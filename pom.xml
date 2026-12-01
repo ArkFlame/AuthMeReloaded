@@ -607,6 +607,21 @@
             <artifactId>googleauth</artifactId>
             <version>${dependencies.googleauth.version}</version>
             <scope>provided</scope>
+            <exclusions>
+                <!-- Only the key/code API is used; the bundled QR helper was replaced by OtpAuthUrlBuilder. -->
+                <exclusion>
+                    <groupId>org.apache.httpcomponents</groupId>
+                    <artifactId>httpclient</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.httpcomponents</groupId>
+                    <artifactId>httpcore</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- ConfigMe -->

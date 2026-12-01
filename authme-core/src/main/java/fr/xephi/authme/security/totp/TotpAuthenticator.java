@@ -3,7 +3,6 @@ package fr.xephi.authme.security.totp;
 import com.google.common.primitives.Ints;
 import com.warrenstrange.googleauth.GoogleAuthenticator;
 import com.warrenstrange.googleauth.GoogleAuthenticatorKey;
-import com.warrenstrange.googleauth.GoogleAuthenticatorQRGenerator;
 import com.warrenstrange.googleauth.IGoogleAuthenticator;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.initialization.HasCleanup;
@@ -122,7 +121,7 @@ public class TotpAuthenticator implements HasCleanup {
         GoogleAuthenticatorKey credentials = authenticator.createCredentials();
         // The otpauth label is "issuer:account", so the issuer must not contain a colon
         String issuer = settings.getProperty(PluginSettings.SERVER_NAME).replace(':', '-');
-        String otpAuthUrl = GoogleAuthenticatorQRGenerator.getOtpAuthTotpURL(issuer, player.getName(), credentials);
+        String otpAuthUrl = OtpAuthUrlBuilder.buildTotpUrl(issuer, player.getName(), credentials);
         try {
             return new TotpGenerationResult(credentials.getKey(),
                 "https://api.qrserver.com/v1/create-qr-code/?data="
