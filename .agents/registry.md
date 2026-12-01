@@ -1,8 +1,10 @@
 # Workstream registry
 
-Snapshot: `master` = `5d4ddf8cd` (WS-118, 2026-12-01 03:13 -0300). Every hash below was checked with
-`git cat-file -t <hash>`; merged rows use the merge commit on `master` (the later of two merges where
-a branch was merged twice), unmerged rows use the verified branch tip. `n/a` means no own commit.
+Snapshot: `master` = `8e08421e6` (WS-77 audit report merge, 2026-12-01 03:37 -0300). Every hash below
+was checked with `git cat-file -t <hash>`; merged rows use the merge commit on `master` (the later of
+two merges where a branch was merged twice), unmerged rows use the verified branch tip. `n/a` means
+no own commit. The only master commits after the reactor (`5b6ce72a1`, `8e08421e6`) add docs reports,
+so the code evidence is unchanged.
 
 Statuses: `verified` = merged and covered by the authoritative final reactor
 (`integration-final3.log`, FINAL3_EXIT=0, BUILD SUCCESS); `audit` = read-only report merged with the
@@ -87,7 +89,7 @@ no report; `planned` = never opened; `n/a` = opened but produced no commit.
 | WS-74 | command tests | ws/74-command-tests | 94d28b740 | verified | CommandTestFixtures consolidates sender, permission and player mocks. |
 | WS-75 | verification semantics | ws/75-verification-semantics | f58dbb765 | verified | Public Result enum replaces ambiguous verification outcomes. |
 | WS-76 | proxy HMAC verification | ws/76-proxy-hmac | 2aa21c750 | verified | performLogin rejects blank type, name and HMAC before processing. |
-| WS-77 | Spigot 1.8 audit | ws/77-spigot18 | 3967319d8 | running | Legacy adapter audit commit exists on the branch; never merged and no report. |
+| WS-77 | Spigot 1.8 audit | ws/77-spigot18 | 8e08421e6 | verified | Branch `3967319d8` merged as a docs-only audit report at `8e08421e6`; no source defects found. |
 | WS-78 | docs: registry, sessions, integration, remaster guide | ws/78-docs-final | 07f7e78fd | verified | Registry rebuilt from verified branches, merges and report files. |
 | WS-79 | read-only remaining technical-debt audit | ws/79-debt-audit | 5b310d59f | audit | 19 findings (4 P1) catalogued; P1 items later fixed by WS-94..97 and WS-102. |
 | WS-80 | read-only concurrency and lifecycle audit | ws/80-concurrency-audit | 21b31a9cd | audit | Found session monitor, limbo lifecycle, shutdown waits and lock contention; drove WS-93..98. |
@@ -129,8 +131,9 @@ no report; `planned` = never opened; `n/a` = opened but produced no commit.
 | WS-116 | limbo/verification races | ws/116-limbo-verification | ed428aa3d | verified | Branch `f43ae3ab1` merged: stale limbo writes and in-flight verification codes cannot survive reload/unverify. |
 | WS-117 | backup feedback thread | ws/117-backup-feedback | 9ea288cb2 | verified | Branch `496521264` merged: backup feedback runs on the main thread, not the backup executor. |
 | WS-118 | logger shutdown ordering | ws/118-logger-disable | 5d4ddf8cd | verified | Branch `ae3a72d51` merged: logger stays alive until core disable so the final disabled line is logged. |
-| WS-119 | docs: final registry, sessions, integration, remaster guide | ws/119-final-docs | 554713d079 | reported | This docs-only branch commit; final reactor evidence is for `master` `5d4ddf8cd`. |
+| WS-119 | docs: final registry, sessions, integration, remaster guide | ws/119-final-docs | 5b6ce72a1 | verified | Docs-only branch fast-forward merged at `5b6ce72a1`; reactor evidence is for code state `5d4ddf8cd`. |
 
-WS-119's hash points at the first docs commit; a commit cannot contain its own hash.
+WS-119's hash is the fast-forward merge on `master`; the branch's own docs commits are `554713d079`
+and `5b6ce72a1`.
 Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
 [sessions.md](sessions.md).
