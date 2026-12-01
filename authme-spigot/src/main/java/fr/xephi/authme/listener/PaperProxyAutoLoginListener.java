@@ -79,8 +79,7 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        // Factory cache only. The writer/logger stay open until AuthMe.onDisable() emits its final line.
-        ConsoleLoggerFactoryReset.reset();
+        // AuthMe.onDisable() owns logger cleanup: it clears the factory after the final disable line.
         enabled = false;
         if (channelRegistered) {
             Messenger messenger = plugin.getServer().getMessenger();
