@@ -21,6 +21,7 @@ import org.bukkit.entity.Player;
 import javax.inject.Inject;
 import java.io.File;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.function.Function;
 
@@ -42,7 +43,8 @@ public class SpawnLoader implements Reloadable {
     private final TeleportAdapter teleportAdapter;
     private final BukkitCompatibilityAdapter compatibilityAdapter;
     private FileConfiguration authMeConfiguration;
-    private String[] spawnPriority;
+    /** Parsed once per reload: no case conversion or string switch on the spawn lookup path. */
+    private SpawnSource[] spawnSources;
     private Location essentialsSpawn;
     private Location cmiSpawn;
 
@@ -72,9 +74,25 @@ public class SpawnLoader implements Reloadable {
      */
     @Override
     public void reload() {
-        spawnPriority = settings.getProperty(RestrictionSettings.SPAWN_PRIORITY).split(",");
+        spawnSources = parseSources(settings.getProperty(RestrictionSettings.SPAWN_PRIORITY));
         authMeConfiguration = YamlConfiguration.loadConfiguration(authMeConfigurationFile);
         loadEssentialsSpawn();
+    }
+
+    private static SpawnSource[] parseSources(String prioritySetting) {
+        if (prioritySetting == null || prioritySetting.isEmpty()) {
+            return new SpawnSource[0];
+        }
+        String[] parts = prioritySetting.split(",");
+        SpawnSource[] sources = new SpawnSource[parts.length];
+        int size = 0;
+        for (String part : parts) {
+            SpawnSource source = SpawnSource.fromConfig(part);
+            if (source != null) {
+                sources[size++] = source;
+            }
+        }
+        return size == sources.length ? sources : Arrays.copyOf(sources, size);
     }
 
     /**
@@ -209,40 +227,42 @@ public class SpawnLoader implements Reloadable {
         }
 
         Location spawnLoc = null;
-        for (String priority : spawnPriority) {
-            String source = priority.toLowerCase(Locale.ROOT).trim();
+        for (SpawnSource source : spawnSources) {
             switch (source) {
-                case "default":
-                    if (world.getSpawnLocation() != null) {
-                        if (!isValidSpawnPoint(world.getSpawnLocation())) {
-                            World alternativeWorld = findValidSpawnWorld();
-                            if (alternativeWorld != null) {
-                                world = alternativeWorld;
-                            }
-                            logger.warning("Seems like AuthMe is unable to find a proper spawn location. "
-                                + "Set a location with the command '/authme setspawn'");
-                        }
-                        spawnLoc = world.getSpawnLocation();
+                case DEFAULT:
+                    Location worldSpawn = world.getSpawnLocation();
+                    if (worldSpawn == null) {
+                        continue;
                     }
+                    if (!isValidSpawnPoint(worldSpawn)) {
+                        World alternativeWorld = findValidSpawnWorld();
+                        if (alternativeWorld != null) {
+                            world = alternativeWorld;
+                            worldSpawn = world.getSpawnLocation();
+                        }
+                        logger.warning("Seems like AuthMe is unable to find a proper spawn location. "
+                            + "Set a location with the command '/authme setspawn'");
+                    }
+                    spawnLoc = worldSpawn;
                     break;
-                case "server":
+                case SERVER:
                     spawnLoc = getServerSpawnLocation(world);
                     break;
-                case "multiverse":
+                case MULTIVERSE:
                     spawnLoc = settings.getProperty(HooksSettings.MULTIVERSE)
                         ? pluginHookService.getMultiverseSpawn(world) : null;
                     break;
-                case "essentials":
+                case ESSENTIALS:
                     spawnLoc = essentialsSpawn;
                     break;
-                case "cmi":
+                case CMI:
                     spawnLoc = cmiSpawn;
                     break;
-                case "authme":
+                case AUTHME:
                     spawnLoc = getSpawn();
                     break;
                 default:
-                    break;
+                    continue;
             }
             if (spawnLoc != null) {
                 logger.debug("Spawn location determined as `{0}` for world `{1}`", spawnLoc, world.getName());
@@ -259,7 +279,7 @@ public class SpawnLoader implements Reloadable {
      */
     private World findValidSpawnWorld() {
         for (World spawnWorld : Bukkit.getWorlds()) {
-            if (isValidSpawnPoint(spawnWorld.getSpawnLocation())) {
+            if (spawnWorld != null && isValidSpawnPoint(spawnWorld.getSpawnLocation())) {
                 return spawnWorld;
             }
         }
@@ -276,6 +296,9 @@ public class SpawnLoader implements Reloadable {
      */
     private Location getServerSpawnLocation(World world) {
         Location worldSpawn = world.getSpawnLocation();
+        if (worldSpawn == null) {
+            return null;
+        }
         int radius = compatibilityAdapter.getSpawnRadius(world);
         if (radius <= 0) {
             return worldSpawn;
@@ -458,6 +481,30 @@ public class SpawnLoader implements Reloadable {
         Object value = configuration.get(path);
         // This behavior is consistent with FileConfiguration#getDouble
         return (value instanceof Number) ? ((Number) value).floatValue() : 0;
+    }
+
+    /** Sources in {@code settings.restrictions.spawnPriority}, parsed once per reload. */
+    private enum SpawnSource {
+        DEFAULT, SERVER, MULTIVERSE, ESSENTIALS, CMI, AUTHME;
+
+        private static SpawnSource fromConfig(String value) {
+            switch (value.toLowerCase(Locale.ROOT).trim()) {
+                case "default":
+                    return DEFAULT;
+                case "server":
+                    return SERVER;
+                case "multiverse":
+                    return MULTIVERSE;
+                case "essentials":
+                    return ESSENTIALS;
+                case "cmi":
+                    return CMI;
+                case "authme":
+                    return AUTHME;
+                default:
+                    return null;
+            }
+        }
     }
 
 }

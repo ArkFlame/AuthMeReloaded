@@ -21,10 +21,8 @@ public class Settings extends SettingsManagerImpl {
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(Settings.class);
     private final File pluginFolder;
-    private String passwordEmailMessage;
-    private String verificationEmailMessage;
-    private String recoveryCodeEmailMessage;
-    private String emailConfirmationMessage;
+    /** Immutable snapshot: readers see either all messages from before a reload or all from after it. */
+    private volatile EmailMessages emailMessages;
 
     /**
      * Constructor.
@@ -47,7 +45,7 @@ public class Settings extends SettingsManagerImpl {
      * @return The email message
      */
     public String getPasswordEmailMessage() {
-        return passwordEmailMessage;
+        return emailMessages.password;
     }
 
     /**
@@ -56,7 +54,7 @@ public class Settings extends SettingsManagerImpl {
      * @return The email message
      */
     public String getVerificationEmailMessage() {
-        return verificationEmailMessage;
+        return emailMessages.verification;
     }
 
     /**
@@ -65,7 +63,7 @@ public class Settings extends SettingsManagerImpl {
      * @return The email message
      */
     public String getRecoveryCodeEmailMessage() {
-        return recoveryCodeEmailMessage;
+        return emailMessages.recoveryCode;
     }
 
     /**
@@ -74,14 +72,12 @@ public class Settings extends SettingsManagerImpl {
      * @return The email message
      */
     public String getEmailConfirmationMessage() {
-        return emailConfirmationMessage;
+        return emailMessages.emailConfirmation;
     }
 
     private void loadSettingsFromFiles() {
-        passwordEmailMessage = readFile("email.html");
-        verificationEmailMessage = readFile("verification_code_email.html");
-        recoveryCodeEmailMessage = readFile("recovery_code_email.html");
-        emailConfirmationMessage = readFile("email_confirmation_email.html");
+        emailMessages = new EmailMessages(readFile("email.html"), readFile("verification_code_email.html"),
+            readFile("recovery_code_email.html"), readFile("email_confirmation_email.html"));
     }
 
     @Override
@@ -108,5 +104,19 @@ public class Settings extends SettingsManagerImpl {
             logger.logException("Failed to read file '" + filename + "':", e);
         }
         return "";
+    }
+
+    private static final class EmailMessages {
+        private final String password;
+        private final String verification;
+        private final String recoveryCode;
+        private final String emailConfirmation;
+
+        private EmailMessages(String password, String verification, String recoveryCode, String emailConfirmation) {
+            this.password = password;
+            this.verification = verification;
+            this.recoveryCode = recoveryCode;
+            this.emailConfirmation = emailConfirmation;
+        }
     }
 }

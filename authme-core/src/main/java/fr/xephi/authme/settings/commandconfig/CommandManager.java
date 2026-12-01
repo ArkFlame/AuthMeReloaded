@@ -38,13 +38,8 @@ public class CommandManager implements Reloadable {
     private final List<Tag<Player>> availableTags = buildAvailableTags();
     private final Set<String> playersWithLoginCommands = ConcurrentHashMap.newKeySet();
 
-    private WrappedTagReplacer<Command, Player> onJoinCommands;
-    private WrappedTagReplacer<OnLoginCommand, Player> onLoginCommands;
-    private WrappedTagReplacer<Command, Player> onSessionLoginCommands;
-    private WrappedTagReplacer<OnLoginCommand, Player> onFirstLoginCommands;
-    private WrappedTagReplacer<Command, Player> onRegisterCommands;
-    private WrappedTagReplacer<Command, Player> onUnregisterCommands;
-    private WrappedTagReplacer<Command, Player> onLogoutCommands;
+    /** Single volatile snapshot so a reload never exposes a mix of old and new command sets. */
+    private volatile Replacers replacers;
 
     @Inject
     CommandManager(@DataFolder File dataFolder, BukkitService bukkitService, GeoIpService geoIpService,
@@ -62,7 +57,7 @@ public class CommandManager implements Reloadable {
      * @param player the joining player
      */
     public void runCommandsOnJoin(Player player) {
-        runCommands(player, onJoinCommands);
+        runCommands(player, replacers.onJoin);
     }
 
     /**
@@ -71,7 +66,7 @@ public class CommandManager implements Reloadable {
      * @param player the player who has registered
      */
     public void runCommandsOnRegister(Player player) {
-        runCommands(player, onRegisterCommands);
+        runCommands(player, replacers.onRegister);
     }
 
     /**
@@ -84,7 +79,7 @@ public class CommandManager implements Reloadable {
         if (!playersWithLoginCommands.add(loginKey(player))) {
             return;
         }
-        runLoginCommands(player, onLoginCommands, otherAccounts);
+        runLoginCommands(player, replacers.onLogin, otherAccounts);
     }
 
     /**
@@ -93,7 +88,7 @@ public class CommandManager implements Reloadable {
      * @param player the player that logged in
      */
     public void runCommandsOnSessionLogin(Player player) {
-        runCommands(player, onSessionLoginCommands);
+        runCommands(player, replacers.onSessionLogin);
     }
 
     /**
@@ -103,7 +98,7 @@ public class CommandManager implements Reloadable {
      * @param otherAccounts account names whose IP is the same as the player's
      */
     public void runCommandsOnFirstLogin(Player player, List<String> otherAccounts) {
-        runLoginCommands(player, onFirstLoginCommands, otherAccounts);
+        runLoginCommands(player, replacers.onFirstLogin, otherAccounts);
     }
 
     /**
@@ -112,7 +107,7 @@ public class CommandManager implements Reloadable {
      * @param player the player that has been unregistered
      */
     public void runCommandsOnUnregister(Player player) {
-        clearLoginStateAndRunCommands(player, onUnregisterCommands);
+        clearLoginStateAndRunCommands(player, replacers.onUnregister);
     }
 
     /**
@@ -121,7 +116,7 @@ public class CommandManager implements Reloadable {
      * @param player the player that is no longer logged in
      */
     public void runCommandsOnLogout(Player player) {
-        clearLoginStateAndRunCommands(player, onLogoutCommands);
+        clearLoginStateAndRunCommands(player, replacers.onLogout);
     }
 
     private static String loginKey(Player player) {
@@ -187,13 +182,15 @@ public class CommandManager implements Reloadable {
             .migrationService(commandMigrationService)
             .create();
         CommandConfig commandConfig = settingsManager.getProperty(CommandSettingsHolder.COMMANDS);
-        onJoinCommands = newReplacer(commandConfig.getOnJoin(), Command::copyWithCommand);
-        onLoginCommands = newReplacer(commandConfig.getOnLogin(), OnLoginCommand::copyWithCommand);
-        onFirstLoginCommands = newReplacer(commandConfig.getOnFirstLogin(), OnLoginCommand::copyWithCommand);
-        onSessionLoginCommands = newReplacer(commandConfig.getOnSessionLogin(), Command::copyWithCommand);
-        onRegisterCommands = newReplacer(commandConfig.getOnRegister(), Command::copyWithCommand);
-        onUnregisterCommands = newReplacer(commandConfig.getOnUnregister(), Command::copyWithCommand);
-        onLogoutCommands = newReplacer(commandConfig.getOnLogout(), Command::copyWithCommand);
+        // Build everything first, then publish in one assignment to keep readers on a consistent set
+        replacers = new Replacers(
+            newReplacer(commandConfig.getOnJoin(), Command::copyWithCommand),
+            newReplacer(commandConfig.getOnLogin(), OnLoginCommand::copyWithCommand),
+            newReplacer(commandConfig.getOnFirstLogin(), OnLoginCommand::copyWithCommand),
+            newReplacer(commandConfig.getOnSessionLogin(), Command::copyWithCommand),
+            newReplacer(commandConfig.getOnRegister(), Command::copyWithCommand),
+            newReplacer(commandConfig.getOnUnregister(), Command::copyWithCommand),
+            newReplacer(commandConfig.getOnLogout(), Command::copyWithCommand));
     }
 
     private <T extends Command> WrappedTagReplacer<T, Player> newReplacer(
@@ -207,5 +204,31 @@ public class CommandManager implements Reloadable {
             createTag("%nick",    Player::getDisplayName),
             createTag("%ip",      PlayerUtils::getPlayerIp),
             createTag("%country", pl -> geoIpService.getCountryName(PlayerUtils.getPlayerIp(pl))));
+    }
+
+    private static final class Replacers {
+        private final WrappedTagReplacer<Command, Player> onJoin;
+        private final WrappedTagReplacer<OnLoginCommand, Player> onLogin;
+        private final WrappedTagReplacer<OnLoginCommand, Player> onFirstLogin;
+        private final WrappedTagReplacer<Command, Player> onSessionLogin;
+        private final WrappedTagReplacer<Command, Player> onRegister;
+        private final WrappedTagReplacer<Command, Player> onUnregister;
+        private final WrappedTagReplacer<Command, Player> onLogout;
+
+        private Replacers(WrappedTagReplacer<Command, Player> onJoin,
+                          WrappedTagReplacer<OnLoginCommand, Player> onLogin,
+                          WrappedTagReplacer<OnLoginCommand, Player> onFirstLogin,
+                          WrappedTagReplacer<Command, Player> onSessionLogin,
+                          WrappedTagReplacer<Command, Player> onRegister,
+                          WrappedTagReplacer<Command, Player> onUnregister,
+                          WrappedTagReplacer<Command, Player> onLogout) {
+            this.onJoin = onJoin;
+            this.onLogin = onLogin;
+            this.onFirstLogin = onFirstLogin;
+            this.onSessionLogin = onSessionLogin;
+            this.onRegister = onRegister;
+            this.onUnregister = onUnregister;
+            this.onLogout = onLogout;
+        }
     }
 }
