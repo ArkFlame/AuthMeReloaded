@@ -722,7 +722,7 @@ class PlayerListenerTest extends PlayerListenerMocks {
         Player player = mockInline(Player.class);
         mockLeaveMessagesDisabled();
         given(listenerService.shouldCancelEvent(player)).willReturn(false);
-        given(player.getServer()).willThrow(new UnsupportedOperationException("cross-region access"));
+        given(player.getWorld()).willThrow(new UnsupportedOperationException("cross-region access"));
         PlayerQuitEvent event = new PlayerQuitEvent(player, "quit");
 
         assertThrows(UnsupportedOperationException.class, () -> listener.onPlayerQuit(event));
@@ -735,14 +735,12 @@ class PlayerListenerTest extends PlayerListenerMocks {
     @SuppressWarnings("unchecked")
     void shouldSaveOnlyEnderPearlsOwnedByCurrentRegion(boolean ownedByCurrentThread) {
         Player player = mockInline(Player.class);
-        Server server = mockInline(Server.class);
         World world = mockInline(World.class);
         EnderPearl pearl = mockInline(EnderPearl.class);
 
         mockLeaveMessagesDisabled();
         given(listenerService.shouldCancelEvent(player)).willReturn(false);
-        given(player.getServer()).willReturn(server);
-        given(server.getWorlds()).willReturn(Collections.singletonList(world));
+        given(player.getWorld()).willReturn(world);
         given(world.getEntitiesByClass(EnderPearl.class)).willReturn(Collections.singletonList(pearl));
         given(bukkitService.isOwnedByCurrentThread(pearl)).willReturn(ownedByCurrentThread);
 
@@ -773,6 +771,24 @@ class PlayerListenerTest extends PlayerListenerMocks {
             verify(pearl, never()).getShooter();
             verify(limboService, never()).saveEnderPearlsForPlayer(eq(player), any(Collection.class));
         }
+        verify(management).performQuit(player);
+    }
+
+    @Test
+    void shouldUseOnlyThePlayersWorldForQuitEntities() {
+        Player player = mockInline(Player.class);
+        World world = mockInline(World.class);
+
+        mockLeaveMessagesDisabled();
+        given(listenerService.shouldCancelEvent(player)).willReturn(false);
+        given(player.getWorld()).willReturn(world);
+        given(world.getEntitiesByClass(EnderPearl.class)).willReturn(Collections.emptyList());
+
+        listener.onPlayerQuit(new PlayerQuitEvent(player, "quit"));
+
+        verify(player, never()).getServer();
+        verify(world, only()).getEntitiesByClass(EnderPearl.class);
+        verify(limboService, never()).saveEnderPearlsForPlayer(eq(player), any(Collection.class));
         verify(management).performQuit(player);
     }
 

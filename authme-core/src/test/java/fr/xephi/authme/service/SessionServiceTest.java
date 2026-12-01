@@ -30,6 +30,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -62,6 +63,7 @@ class SessionServiceTest {
     @BeforeEach
     void createSessionService() {
         given(commonService.getProperty(PluginSettings.SESSIONS_ENABLED)).willReturn(true);
+        given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(8);
         sessionService = new SessionService(commonService, bukkitService, dataSource, permissionsManager, null);
     }
 
@@ -93,14 +95,28 @@ class SessionServiceTest {
         // then
         assertThat(result, equalTo(false));
         verify(commonService).getProperty(PluginSettings.SESSIONS_ENABLED);
+        verify(commonService).getProperty(PluginSettings.SESSIONS_TIMEOUT);
         verifyNoMoreInteractions(commonService);
         verify(dataSource, only()).hasSession(NAME);
     }
 
     @Test
+    void shouldCacheSessionTimeoutAcrossChecks() {
+        given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(100);
+        sessionService.reload();
+        Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
+        given(bukkitService.createAndCallEvent(any(Function.class))).willReturn(new RestoreSessionEvent(player, false));
+
+        assertThat(sessionService.canResumeSession(player), equalTo(true));
+        assertThat(sessionService.canResumeSession(player), equalTo(true));
+
+        // Read only on construction and reload, not on every resume attempt.
+        verify(commonService, times(2)).getProperty(PluginSettings.SESSIONS_TIMEOUT);
+    }
+
+    @Test
     void shouldCheckLastLoginDate() {
         Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 10 * 60 * 1000, IP));
-        given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(8);
 
         assertSessionRefused(player, NAME);
     }
@@ -116,7 +132,6 @@ class SessionServiceTest {
     @Test
     void shouldCheckLastLoginIp() {
         Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 7 * 60 * 1000, "8.8.8.8"));
-        given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(8);
 
         assertSessionRefused(player, NAME);
         verify(commonService).send(player, MessageKey.SESSION_EXPIRED);
@@ -126,7 +141,6 @@ class SessionServiceTest {
     void shouldEmitEventForValidSession() {
         // given
         Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 7 * 60 * 1000, IP));
-        given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(8);
         RestoreSessionEvent event = spy(new RestoreSessionEvent(player, false));
         given(bukkitService.createAndCallEvent(any(Function.class))).willReturn(event);
 
@@ -147,7 +161,6 @@ class SessionServiceTest {
     void shouldHandlePlayerAuthWithNullLastIp() {
         Player player = givenSession("Charles", "144.117.118.145",
             playerAuth("Charles", System.currentTimeMillis() - 2, null));
-        given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(8);
 
         assertSessionRefused(player, "Charles");
     }
@@ -175,6 +188,7 @@ class SessionServiceTest {
         // given
         Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
         given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(sessionsTimeout);
+        sessionService.reload();
         given(bukkitService.createAndCallEvent(any(Function.class))).willReturn(new RestoreSessionEvent(player, false));
 
         // when
@@ -192,7 +206,6 @@ class SessionServiceTest {
             given(permissionsManager.hasPermissionOffline(NAME, PlayerStatePermission.DISABLE_SESSION))
                 .willReturn(true);
         } else {
-            given(commonService.getProperty(PluginSettings.SESSIONS_TIMEOUT)).willReturn(8);
             given(dataSource.getAuth(NAME)).willReturn(playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
         }
 

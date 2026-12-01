@@ -291,9 +291,10 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
     }
 
     private void saveStateBeforeQuit(Player player) {
-        // Imperative scan: no per-quit stream, capturing filter/map lambdas or collector allocation.
+        // In-flight pearls belong to the player's own world: no server-wide world iteration on every quit.
+        World world = player.getWorld();
         Set<EnderPearlRestoreData> pearls = new HashSet<>();
-        for (World world : player.getServer().getWorlds()) {
+        if (world != null) {
             for (EnderPearl pearl : world.getEntitiesByClass(EnderPearl.class)) {
                 // Folia: check region ownership before touching the pearl's data.
                 if (bukkitService.isOwnedByCurrentThread(pearl) && player.equals(pearl.getShooter())) {
@@ -305,6 +306,7 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
             limboService.saveEnderPearlsForPlayer(player, pearls);
         }
 
+        // Direct lookup from the player rather than a scan for the vehicle entity.
         if (player.isInsideVehicle()) {
             Entity vehicle = player.getVehicle();
             if (vehicle != null) {
