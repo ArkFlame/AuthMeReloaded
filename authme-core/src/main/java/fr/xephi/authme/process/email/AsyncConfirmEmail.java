@@ -62,12 +62,11 @@ public class AsyncConfirmEmail implements AsynchronousProcess {
             return;
         }
 
-        if (EmailProcessHelper.persistEmail(service, dataSource, playerCache, auth, player, entry.email(),
+        // Only consume the code once the address is actually saved; on any failure the entry stays
+        // in place so the same code can be retried.
+        if (EmailProcessHelper.persistEmail(service, dataSource, playerCache, logger, auth, player, entry.email(),
                 MessageKey.EMAIL_CONFIRM_SUCCESS)) {
             pendingEmailVerificationCache.removePending(playerName);
-        } else {
-            // Leave the pending entry in place so the code can be retried after a failed save.
-            logger.warning("Could not save confirmed email for player '" + playerName + "'");
         }
     }
 }

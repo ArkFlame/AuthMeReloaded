@@ -29,9 +29,11 @@ import java.util.function.Function;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -168,6 +170,61 @@ class AsyncRegisterTest {
 
         verify(commonService).send(player, MessageKey.MAX_REGISTER_EXCEEDED, "1", "1", "other");
         verifyNoInteractions(registrationExecutorStore);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldIgnoreDuplicateRegistrationWhileOneIsInProgress() {
+        String name = "dupbert";
+        Player player = createPlayerWithEnabledRegistration(name);
+        given(commonService.getProperty(RestrictionSettings.MAX_REGISTRATION_PER_IP)).willReturn(0);
+        given(bukkitService.createAndCallEvent(any(Function.class)))
+            .willReturn(new AuthMeAsyncPreRegisterEvent(player, false));
+        RegistrationExecutor executor = mock(RegistrationExecutor.class);
+        PasswordRegisterParams params = PasswordRegisterParams.of(player, "abc", null);
+        given(executor.isRegistrationAdmitted(params)).willReturn(true);
+        given(executor.buildPlayerAuth(params)).willAnswer(invocation -> {
+            // A second request arrives while the first one has not finished persisting.
+            asyncRegister.register(RegistrationMethod.PASSWORD_REGISTRATION, params);
+            return PlayerAuth.builder().name(name).build();
+        });
+        given(dataSource.saveAuth(any(PlayerAuth.class))).willReturn(true);
+        singletonStoreWillReturn(registrationExecutorStore, executor);
+
+        asyncRegister.register(RegistrationMethod.PASSWORD_REGISTRATION, params);
+
+        verify(registrationExecutorStore, times(1)).getSingleton(any(Class.class));
+        verify(dataSource, times(1)).saveAuth(any(PlayerAuth.class));
+        verify(executor, times(1)).executePostPersistAction(params);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldReportHashFailureAndAllowRetry() {
+        TestHelper.setupLogger();
+        String name = "hashbert";
+        Player player = createPlayerWithEnabledRegistration(name);
+        given(commonService.getProperty(RestrictionSettings.MAX_REGISTRATION_PER_IP)).willReturn(0);
+        given(bukkitService.createAndCallEvent(any(Function.class)))
+            .willReturn(new AuthMeAsyncPreRegisterEvent(player, false));
+        RegistrationExecutor executor = mock(RegistrationExecutor.class);
+        PasswordRegisterParams params = PasswordRegisterParams.of(player, "abc", null);
+        given(executor.isRegistrationAdmitted(params)).willReturn(true);
+        given(executor.buildPlayerAuth(params)).willThrow(new IllegalStateException("hash failure"));
+        singletonStoreWillReturn(registrationExecutorStore, executor);
+
+        asyncRegister.register(RegistrationMethod.PASSWORD_REGISTRATION, params);
+
+        verify(commonService).send(player, MessageKey.ERROR);
+        verify(dataSource, never()).saveAuth(any(PlayerAuth.class));
+
+        // The failed attempt must not leave the name marked as still registering.
+        doReturn(PlayerAuth.builder().name(name).build()).when(executor).buildPlayerAuth(params);
+        given(dataSource.saveAuth(any(PlayerAuth.class))).willReturn(true);
+        asyncRegister.register(RegistrationMethod.PASSWORD_REGISTRATION, params);
+
+        verify(dataSource, times(1)).saveAuth(any(PlayerAuth.class));
+        verify(executor).executePostPersistAction(params);
     }
 
     private Player createPlayerWithEnabledRegistration(String name) {

@@ -21,22 +21,43 @@ final class EmailProcessHelper {
     static void sendConfirmationCode(CommonService service, EmailService emailService,
                                      PendingEmailVerificationCache pendingCache, ConsoleLogger logger,
                                      Player player, String email) {
+        String playerName = player.getName();
         String code = RandomStringUtils.generateNum(6);
-        if (emailService.sendEmailConfirmationMail(player.getName(), email, code)) {
-            pendingCache.addPending(player.getName(), email, code);
+        boolean sent;
+        try {
+            sent = emailService.sendEmailConfirmationMail(playerName, email, code);
+        } catch (RuntimeException e) {
+            logger.logException("Could not send confirmation email for player '" + playerName + "':", e);
+            sent = false;
+        }
+        if (sent) {
+            pendingCache.addPending(playerName, email, code);
             service.send(player, MessageKey.EMAIL_CONFIRM_CODE_SENT, email);
         } else {
-            logger.warning("Could not send confirmation email for player '" + player.getName() + "'");
+            // No pending entry was stored, so the player can request another code without being locked out.
             service.send(player, MessageKey.EMAIL_SEND_FAILURE);
         }
     }
 
-    /** Persists the new address and informs the player; returns true if it was saved successfully. */
+    /**
+     * Persists the new address and informs the player; returns true if it was saved successfully.
+     * Any failure restores the auth object so the shared cache never holds an unpersisted address.
+     */
     static boolean persistEmail(CommonService service, DataSource dataSource, PlayerCache playerCache,
-                                PlayerAuth auth, Player player, String email, MessageKey successKey) {
+                                ConsoleLogger logger, PlayerAuth auth, Player player, String email,
+                                MessageKey successKey) {
         String previousEmail = auth.getEmail();
         auth.setEmail(email);
-        if (!dataSource.updateEmail(auth)) {
+        boolean saved;
+        try {
+            saved = dataSource.updateEmail(auth);
+        } catch (RuntimeException e) {
+            logger.logException("Could not save email for player '" + player.getName() + "':", e);
+            auth.setEmail(previousEmail);
+            service.send(player, MessageKey.ERROR);
+            return false;
+        }
+        if (!saved) {
             // auth usually is the instance held by the player cache, so undo the change that was not persisted.
             auth.setEmail(previousEmail);
             service.send(player, MessageKey.ERROR);
