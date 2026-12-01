@@ -1,0 +1,217 @@
+package fr.xephi.authme;
+
+import ch.jalu.injector.Injector;
+import fr.xephi.authme.command.CommandHandler;
+import fr.xephi.authme.datasource.DataSource;
+import fr.xephi.authme.initialization.OnShutdownPlayerSaver;
+import fr.xephi.authme.initialization.Reloadable;
+import fr.xephi.authme.initialization.SettingsDependent;
+import fr.xephi.authme.listener.BlockListener;
+import fr.xephi.authme.listener.EntityListener;
+import fr.xephi.authme.listener.PlayerListener;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
+import fr.xephi.authme.platform.EventRegistrationAdapter;
+import fr.xephi.authme.service.BackupService;
+import fr.xephi.authme.service.CancellableTask;
+import fr.xephi.authme.settings.Settings;
+import fr.xephi.authme.settings.SettingsWarner;
+import fr.xephi.authme.settings.properties.SecuritySettings;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.plugin.PluginDescriptionFile;
+import org.bukkit.plugin.PluginManager;
+import org.bukkit.plugin.java.JavaPluginLoader;
+import org.bukkit.scheduler.BukkitScheduler;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.io.File;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+/**
+ * Lifecycle tests for plugin reload and shutdown: no live server, no sleeps.
+ */
+@ExtendWith(MockitoExtension.class)
+class AuthMeReloadTest {
+
+    @Mock
+    private Server server;
+
+    @Mock
+    private PluginManager pluginManager;
+
+    @Mock
+    private BukkitScheduler scheduler;
+
+    private AuthMe authMe;
+
+    @TempDir
+    static File dataFolder;
+
+    @BeforeEach
+    void initAuthMe() {
+        lenient().when(server.getLogger()).thenReturn(Logger.getAnonymousLogger());
+        JavaPluginLoader pluginLoader = new JavaPluginLoader(server);
+        ReflectionTestUtils.setField(Bukkit.class, null, "server", server);
+        PluginDescriptionFile descriptionFile = new PluginDescriptionFile(
+            "AuthMe", "N/A", AuthMe.class.getCanonicalName());
+        authMe = new AuthMe(pluginLoader, descriptionFile, dataFolder, null);
+        TestHelper.setupLogger();
+    }
+
+    @AfterEach
+    void clearLoggerSettings() {
+        // Reload changes the static settings used by ConsoleLogger; do not leak a mock into other tests.
+        ReflectionTestUtils.setField(ConsoleLoggerFactory.class, null, "settings", null);
+    }
+
+    @Test
+    void shouldReleaseResourcesOnlyOnceOnDoubleDisable() {
+        given(server.getScheduler()).willReturn(scheduler);
+        DataSource dataSource = mock(DataSource.class);
+        BackupService backup = mock(BackupService.class);
+        OnShutdownPlayerSaver saver = mock(OnShutdownPlayerSaver.class);
+        CancellableTask cleanupHandle = mock(CancellableTask.class);
+        CancellableTask recallHandle = mock(CancellableTask.class);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "injector", mock(Injector.class));
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "database", dataSource);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "backupService", backup);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "shutdownPlayerSaver", saver);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "cleanupTaskHandle", cleanupHandle);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "recallEmailTaskHandle", recallHandle);
+
+        authMe.onDisable();
+        authMe.onDisable();
+
+        verify(cleanupHandle, times(1)).cancel();
+        verify(recallHandle, times(1)).cancel();
+        verify(saver, times(1)).saveAllPlayers();
+        verify(backup, times(1)).doBackup(BackupService.BackupCause.STOP);
+        verify(backup, times(1)).shutdown();
+        verify(dataSource, times(1)).closeConnection();
+        verify(scheduler, times(1)).getActiveWorkers();
+    }
+
+    @Test
+    void shouldIgnoreOverlappingReloads() throws Exception {
+        Injector injector = mock(Injector.class);
+        Settings settings = mock(Settings.class);
+        prepareReload(injector, settings);
+
+        CountDownLatch reloadEntered = new CountDownLatch(1);
+        CountDownLatch releaseReload = new CountDownLatch(1);
+        Reloadable blocking = mock(Reloadable.class);
+        doAnswer(invocation -> {
+            reloadEntered.countDown();
+            releaseReload.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(blocking).reload();
+        Reloadable other = mock(Reloadable.class);
+        SettingsDependent dependent = mock(SettingsDependent.class);
+        given(injector.retrieveAllOfType(Reloadable.class)).willReturn(List.of(blocking, other));
+        given(injector.retrieveAllOfType(SettingsDependent.class)).willReturn(List.of(dependent));
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> first = executor.submit(authMe::reloadPlugin);
+            assertTrue(reloadEntered.await(5, TimeUnit.SECONDS));
+
+            // The second call must return immediately without reloading the config or the services.
+            authMe.reloadPlugin();
+            verify(settings, times(1)).reload();
+            verify(other, times(0)).reload();
+
+            releaseReload.countDown();
+            first.get(5, TimeUnit.SECONDS);
+            verify(blocking, times(1)).reload();
+            verify(other, times(1)).reload();
+            verify(dependent, times(1)).reload(settings);
+
+            // A reload after the first one finished is allowed again.
+            authMe.reloadPlugin();
+            verify(settings, times(2)).reload();
+        } finally {
+            releaseReload.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldRegisterOnlyNewListenersAcrossRepeatedCalls() {
+        Injector injector = mock(Injector.class);
+        EventRegistrationAdapter adapter = mock(EventRegistrationAdapter.class);
+        PlayerListener playerListener = mock(PlayerListener.class);
+        BlockListener blockListener = mock(BlockListener.class);
+        EntityListener entityListener = mock(EntityListener.class);
+        given(server.getPluginManager()).willReturn(pluginManager);
+        given(injector.getSingleton(EventRegistrationAdapter.class)).willReturn(adapter);
+        given(adapter.getListeners()).willReturn(
+            List.of(PlayerListener.class, BlockListener.class, PlayerListener.class));
+        given(injector.getSingleton(PlayerListener.class)).willReturn(playerListener);
+        given(injector.getSingleton(BlockListener.class)).willReturn(blockListener);
+        given(injector.getSingleton(EntityListener.class)).willReturn(entityListener);
+
+        authMe.registerEventListeners(injector);
+        authMe.registerEventListeners(injector);
+        verify(pluginManager, times(1)).registerEvents(playerListener, authMe);
+        verify(pluginManager, times(1)).registerEvents(blockListener, authMe);
+
+        // Only the newly added listener is registered; existing ones are left alone.
+        given(adapter.getListeners()).willReturn(List.of(PlayerListener.class, EntityListener.class));
+        authMe.registerEventListeners(injector);
+        verify(pluginManager, times(1)).registerEvents(entityListener, authMe);
+        verify(pluginManager, times(1)).registerEvents(playerListener, authMe);
+        verify(pluginManager, times(1)).registerEvents(blockListener, authMe);
+    }
+
+    @Test
+    void shouldKeepCommandsAvailableAfterReload() {
+        Injector injector = mock(Injector.class);
+        Settings settings = mock(Settings.class);
+        prepareReload(injector, settings);
+        CommandHandler commandHandler = mock(CommandHandler.class);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "commandHandler", commandHandler);
+        CommandSender sender = mock(CommandSender.class);
+        Command command = mock(Command.class);
+        String[] args = {"reload"};
+        given(commandHandler.processCommand(sender, "authme", args)).willReturn(true);
+
+        authMe.reloadPlugin();
+
+        assertTrue(authMe.onCommand(sender, command, "authme", args));
+        verify(commandHandler, times(1)).processCommand(sender, "authme", args);
+    }
+
+    private void prepareReload(Injector injector, Settings settings) {
+        given(settings.getProperty(SecuritySettings.USE_LOGGING)).willReturn(false);
+        EventRegistrationAdapter adapter = mock(EventRegistrationAdapter.class);
+        given(server.getPluginManager()).willReturn(pluginManager);
+        given(injector.getSingleton(SettingsWarner.class)).willReturn(mock(SettingsWarner.class));
+        given(injector.getSingleton(EventRegistrationAdapter.class)).willReturn(adapter);
+        given(adapter.getListeners()).willReturn(Collections.emptyList());
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "injector", injector);
+        ReflectionTestUtils.setField(AuthMe.class, authMe, "settings", settings);
+    }
+}
