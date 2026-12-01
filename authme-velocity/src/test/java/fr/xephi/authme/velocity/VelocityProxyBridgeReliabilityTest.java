@@ -13,7 +13,6 @@ import com.velocitypowered.api.proxy.server.ServerInfo;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 
-import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -54,10 +53,10 @@ class VelocityProxyBridgeReliabilityTest {
     @Test
     void shouldClearAllPendingStateOnShutdown() throws Exception {
         VelocityProxyBridge bridge = newBridge();
-        Map<String, AtomicInteger> autoLogins = state(bridge, "pendingAutoLogins");
-        Set<String> premium = state(bridge, "pendingPremiumUsernames");
-        Set<String> notified = state(bridge, "notifiedAuthServers");
-        Map<String, AtomicInteger> retries = state(bridge, "handshakeRetriesPending");
+        Map<String, AtomicInteger> autoLogins = ProxyTestFixtures.state(bridge, "pendingAutoLogins");
+        Set<String> premium = ProxyTestFixtures.state(bridge, "pendingPremiumUsernames");
+        Set<String> notified = ProxyTestFixtures.state(bridge, "notifiedAuthServers");
+        Map<String, AtomicInteger> retries = ProxyTestFixtures.state(bridge, "handshakeRetriesPending");
         for (int i = 0; i < 300; ++i) {
             autoLogins.put("player" + i, new AtomicInteger());
             premium.add("player" + i);
@@ -141,7 +140,7 @@ class VelocityProxyBridgeReliabilityTest {
         given(event.getSource()).willReturn(mock(ServerConnection.class));
         given(event.getData()).willReturn(ProxyTestFixtures.message("premium.pending.set", "Alice"));
         VelocityProxyBridge bridge = newBridge();
-        Set<String> pending = state(bridge, "pendingPremiumUsernames");
+        Set<String> pending = ProxyTestFixtures.state(bridge, "pendingPremiumUsernames");
         for (int i = 0; i < 256; ++i) {
             pending.add("player" + i);
         }
@@ -153,10 +152,4 @@ class VelocityProxyBridgeReliabilityTest {
         bridge.shutdown();
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> T state(VelocityProxyBridge bridge, String fieldName) throws Exception {
-        Field field = VelocityProxyBridge.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        return (T) field.get(bridge);
-    }
 }

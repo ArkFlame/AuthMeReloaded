@@ -4,11 +4,9 @@ import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.Server;
 import net.md_5.bungee.api.event.PluginMessageEvent;
-import net.md_5.bungee.api.plugin.Plugin;
 import net.md_5.bungee.api.plugin.PluginManager;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Map;
@@ -51,10 +49,10 @@ class BungeeProxyBridgeReliabilityTest {
     @Test
     void shouldClearAllPendingStateOnShutdown() throws Exception {
         BungeeProxyBridge bridge = newBridge();
-        Map<String, AtomicInteger> autoLogins = state(bridge, "pendingAutoLogins");
-        Set<String> premium = state(bridge, "pendingPremiumUsernames");
-        Set<String> notified = state(bridge, "notifiedAuthServers");
-        Map<String, AtomicInteger> retries = state(bridge, "handshakeRetriesPending");
+        Map<String, AtomicInteger> autoLogins = ProxyTestFixtures.state(bridge, "pendingAutoLogins");
+        Set<String> premium = ProxyTestFixtures.state(bridge, "pendingPremiumUsernames");
+        Set<String> notified = ProxyTestFixtures.state(bridge, "notifiedAuthServers");
+        Map<String, AtomicInteger> retries = ProxyTestFixtures.state(bridge, "handshakeRetriesPending");
         for (int i = 0; i < 300; ++i) {
             autoLogins.put("player" + i, new AtomicInteger());
             premium.add("player" + i);
@@ -73,7 +71,7 @@ class BungeeProxyBridgeReliabilityTest {
     @Test
     void shouldNotExceedPendingAutoLoginBound() throws Exception {
         BungeeProxyBridge bridge = newBridge();
-        Map<String, AtomicInteger> autoLogins = state(bridge, "pendingAutoLogins");
+        Map<String, AtomicInteger> autoLogins = ProxyTestFixtures.state(bridge, "pendingAutoLogins");
         for (int i = 0; i < 256; ++i) {
             autoLogins.put("player" + i, new AtomicInteger());
         }
@@ -92,8 +90,8 @@ class BungeeProxyBridgeReliabilityTest {
     @Test
     void shouldPruneStaleHandshakeStateOnReload() throws Exception {
         BungeeProxyBridge bridge = newBridge();
-        Set<String> notified = state(bridge, "notifiedAuthServers");
-        Map<String, AtomicInteger> retries = state(bridge, "handshakeRetriesPending");
+        Set<String> notified = ProxyTestFixtures.state(bridge, "notifiedAuthServers");
+        Map<String, AtomicInteger> retries = ProxyTestFixtures.state(bridge, "handshakeRetriesPending");
         notified.add("removed");
         retries.put("removed", new AtomicInteger());
 
@@ -125,10 +123,4 @@ class BungeeProxyBridgeReliabilityTest {
         bridge.shutdown();
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> T state(BungeeProxyBridge bridge, String fieldName) throws Exception {
-        Field field = BungeeProxyBridge.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        return (T) field.get(bridge);
-    }
 }

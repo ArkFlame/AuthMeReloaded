@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -127,17 +128,10 @@ class BungeeProxyBridgeHandshakeRetryTest {
     }
 
     private Map<String, AtomicInteger> retries() throws Exception {
-        return state("handshakeRetriesPending");
+        return ProxyTestFixtures.state(bridge, "handshakeRetriesPending");
     }
 
     private Set<String> notified() throws Exception {
-        return state("notifiedAuthServers");
-    }
-
-    @SuppressWarnings("unchecked")
-    private <T> T state(String fieldName) throws Exception {
-        Field field = BungeeProxyBridge.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        return (T) field.get(bridge);
+        return ProxyTestFixtures.state(bridge, "notifiedAuthServers");
     }
 }
