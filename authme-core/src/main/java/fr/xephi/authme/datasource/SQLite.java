@@ -359,6 +359,11 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     @Override
+    public synchronized boolean updateOnQuit(PlayerAuth auth) {
+        return super.updateOnQuit(auth);
+    }
+
+    @Override
     public synchronized boolean updateQuitLoc(PlayerAuth auth) {
         return super.updateQuitLoc(auth);
     }
