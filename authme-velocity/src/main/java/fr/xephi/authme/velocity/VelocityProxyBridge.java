@@ -49,6 +49,7 @@ final class VelocityProxyBridge {
 
     private static final String PROXY_IDENTITY = "velocity";
     private static final int MAX_RETRIES = 3;
+    private static final int MAX_HANDSHAKE_RETRIES = 10;
     private static final int MAX_PENDING_AUTO_LOGINS = 256;
     private static final int MAX_TRACKED_AUTH_SERVERS = 256;
     private static final int MAX_PENDING_PREMIUM_USERS = 256;
@@ -65,7 +66,9 @@ final class VelocityProxyBridge {
     private final VelocityAuthenticationStore authenticationStore;
     private final Map<String, AtomicInteger> pendingAutoLogins = new ConcurrentHashMap<>();
     private final Set<String> notifiedAuthServers = ConcurrentHashMap.newKeySet();
-    private final Set<String> handshakeRetriesPending = ConcurrentHashMap.newKeySet();
+    // One owner per auth server: the value is the next background retry number for that owner.
+    private final Map<String, AtomicInteger> handshakeRetriesPending = new ConcurrentHashMap<>();
+    private final AtomicInteger handshakeGeneration = new AtomicInteger();
     private final PremiumNames premiumNames;
     // Players with a pending premium verification (ran /premium but not yet confirmed via reconnect)
     private final Set<String> pendingPremiumUsernames = ConcurrentHashMap.newKeySet();
@@ -96,9 +99,16 @@ final class VelocityProxyBridge {
         if (!configuration.allServersAreAuthServers()) {
             Set<String> authServerNames = configuration.authServers();
             notifiedAuthServers.removeIf(name -> !authServerNames.contains(name));
-            handshakeRetriesPending.removeIf(name -> !authServerNames.contains(name));
+            handshakeRetriesPending.keySet().removeIf(name -> !authServerNames.contains(name));
         }
+        cancelHandshakeRetries();
         logger.info("Configuration reloaded");
+    }
+
+    /** Invalidates in-flight retries so a reload or shutdown cannot leave a handshaking task behind. */
+    private void cancelHandshakeRetries() {
+        handshakeGeneration.incrementAndGet();
+        handshakeRetriesPending.clear();
     }
 
     void registerChannels() {
@@ -139,8 +149,10 @@ final class VelocityProxyBridge {
                 continue;
             }
             String serverName = server.getServerInfo().getName();
-            if (notifiedAuthServers.size() >= MAX_TRACKED_AUTH_SERVERS
-                && !notifiedAuthServers.contains(serverName)) {
+            if (notifiedAuthServers.contains(serverName)) {
+                continue;
+            }
+            if (notifiedAuthServers.size() >= MAX_TRACKED_AUTH_SERVERS) {
                 logger.warn("Too many tracked auth servers; skipping handshake for '{}'", serverName);
                 continue;
             }
@@ -152,7 +164,7 @@ final class VelocityProxyBridge {
                 deferred++;
                 logger.info("Proxy.started handshake for '{}' could not be sent yet; retrying in background",
                     serverName);
-                scheduleHandshakeRetry(server);
+                scheduleHandshakeRetry(server, new AtomicInteger(1));
             }
         }
         if (notified > 0 || deferred > 0) {
@@ -161,12 +173,10 @@ final class VelocityProxyBridge {
         }
     }
 
-    private void scheduleHandshakeRetry(RegisteredServer server) {
-        if (shutdown) {
-            return;
-        }
+    private void scheduleHandshakeRetry(RegisteredServer server, AtomicInteger retry) {
+        int generation = handshakeGeneration.get();
         String serverName = server.getServerInfo().getName();
-        if (!handshakeRetriesPending.add(serverName)) {
+        if (shutdown || handshakeRetriesPending.putIfAbsent(serverName, retry) != null) {
             return;
         }
         if (handshakeRetriesPending.size() > MAX_TRACKED_AUTH_SERVERS) {
@@ -175,10 +185,22 @@ final class VelocityProxyBridge {
             return;
         }
         retryScheduler.schedule(() -> {
-            handshakeRetriesPending.remove(serverName);
-            if (!shutdown && !notifiedAuthServers.contains(serverName)) {
-                sendProxyStartedHandshakeIfPending(server, null);
+            if (shutdown || handshakeGeneration.get() != generation
+                || handshakeRetriesPending.get(serverName) != retry) {
+                return;
             }
+            handshakeRetriesPending.remove(serverName);
+            if (notifiedAuthServers.contains(serverName)
+                || sendProxyStartedHandshakeIfPending(server, null)) {
+                return;
+            }
+            int next = retry.get() + 1;
+            if (next > MAX_HANDSHAKE_RETRIES) {
+                logger.warn("Gave up sending proxy.started handshake to auth server '" + serverName
+                    + "' after " + MAX_HANDSHAKE_RETRIES + " retries; check that AuthMe is available there");
+                return;
+            }
+            scheduleHandshakeRetry(server, new AtomicInteger(next));
         }, 1, TimeUnit.SECONDS);
     }
 
@@ -397,7 +419,9 @@ final class VelocityProxyBridge {
             .map(s -> s.getServerInfo().getName()).orElse("(none)");
         logger.debug("ServerConnected: {} moved from '{}' to '{}'", playerName, prevServer, newServer);
 
-        sendProxyStartedHandshakeIfPending(event.getServer(), player.getCurrentServer().orElse(null));
+        if (!sendProxyStartedHandshakeIfPending(event.getServer(), player.getCurrentServer().orElse(null))) {
+            scheduleHandshakeRetry(event.getServer(), new AtomicInteger(1));
+        }
 
         if (!configuration.autoLoginEnabled()) {
             logger.debug("autoLogin is disabled, skipping auto-login for {}", playerName);
@@ -540,7 +564,7 @@ final class VelocityProxyBridge {
         pendingAutoLogins.clear();
         pendingPremiumUsernames.clear();
         notifiedAuthServers.clear();
-        handshakeRetriesPending.clear();
+        cancelHandshakeRetries();
         premiumVerificationManager.shutdown();
         retryScheduler.shutdownNow();
         if (channelsRegistered) {
@@ -585,13 +609,15 @@ final class VelocityProxyBridge {
         }
     }
 
-    private void sendProxyStartedHandshakeIfPending(RegisteredServer server, ServerConnection triggeringConnection) {
+    /** @return true if the handshake is handled (sent or already sent), false if it must be retried */
+    private boolean sendProxyStartedHandshakeIfPending(RegisteredServer server,
+                                                      ServerConnection triggeringConnection) {
         if (!configuration.isAuthServer(server)) {
-            return;
+            return true;
         }
         String serverName = server.getServerInfo().getName();
         if (!notifiedAuthServers.add(serverName)) {
-            return;
+            return true;
         }
         byte[] payload = PROXY_STARTED_PAYLOAD;
         // Try via the specific triggering connection first to avoid the race condition where
@@ -603,14 +629,14 @@ final class VelocityProxyBridge {
         }
         if (sent) {
             logger.info("Sent deferred proxy.started handshake to auth server '{}'", serverName);
-        } else {
-            notifiedAuthServers.remove(serverName);
-            // Velocity cannot send to a backend with no player connected, but the retry must not
-            // depend on a player event: a player kicked before joining would leave the premium
-            // list unsynced forever. Keep retrying in the background until the send succeeds.
-            logger.info("Failed to send deferred proxy.started handshake to '{}'; scheduling retry", serverName);
-            scheduleHandshakeRetry(server);
+            return true;
         }
+        notifiedAuthServers.remove(serverName);
+        // Velocity cannot send to a backend with no player connected, but the retry must not
+        // depend on a player event: a player kicked before joining would leave the premium
+        // list unsynced forever. Retry in the background up to a bounded number of attempts.
+        logger.info("Failed to send deferred proxy.started handshake to '{}'; scheduling retry", serverName);
+        return false;
     }
 
     /** Starts the single pending login for a player and returns true only for the winning caller. */

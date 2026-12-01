@@ -57,12 +57,12 @@ class VelocityProxyBridgeReliabilityTest {
         Map<String, AtomicInteger> autoLogins = state(bridge, "pendingAutoLogins");
         Set<String> premium = state(bridge, "pendingPremiumUsernames");
         Set<String> notified = state(bridge, "notifiedAuthServers");
-        Set<String> retries = state(bridge, "handshakeRetriesPending");
+        Map<String, AtomicInteger> retries = state(bridge, "handshakeRetriesPending");
         for (int i = 0; i < 300; ++i) {
             autoLogins.put("player" + i, new AtomicInteger());
             premium.add("player" + i);
             notified.add("server" + i);
-            retries.add("server" + i);
+            retries.put("server" + i, new AtomicInteger());
         }
 
         bridge.shutdown();
