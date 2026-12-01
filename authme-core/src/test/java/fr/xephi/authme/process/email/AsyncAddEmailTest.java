@@ -102,7 +102,7 @@ class AsyncAddEmailTest {
 
         asyncAddEmail.addEmail(player, email);
 
-        verify(dataSource).updateEmail(auth);
+        verify(dataSource).updateEmail(any(PlayerAuth.class));
         verify(service).send(player, expectedMessage);
         if (saveSuccessful) {
             verify(auth).setEmail(email);
@@ -212,7 +212,7 @@ class AsyncAddEmailTest {
         given(emailService.hasAllInformation()).willReturn(true);
         given(service.getProperty(RegistrationSettings.REGISTER_SECOND_ARGUMENT)).willReturn(argument);
         if (argument == RegisterSecondaryArgument.EMAIL_OPTIONAL) {
-            given(dataSource.updateEmail(auth)).willReturn(true);
+            given(dataSource.updateEmail(any(PlayerAuth.class))).willReturn(true);
         } else {
             given(emailService.sendEmailConfirmationMail(any(), any(), any())).willReturn(true);
         }
@@ -222,7 +222,7 @@ class AsyncAddEmailTest {
 
         if (argument == RegisterSecondaryArgument.EMAIL_OPTIONAL) {
             verify(auth).setEmail(email);
-            verify(dataSource).updateEmail(auth);
+            verify(dataSource).updateEmail(any(PlayerAuth.class));
             verify(playerCache).updatePlayerIfPresent(auth);
             verify(service).send(player, MessageKey.EMAIL_ADDED_SUCCESS);
             verify(emailService, never()).sendEmailConfirmationMail(any(), any(), any());

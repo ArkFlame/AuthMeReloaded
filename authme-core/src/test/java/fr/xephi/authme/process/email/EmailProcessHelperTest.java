@@ -17,8 +17,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -49,7 +52,7 @@ class EmailProcessHelperTest {
     @CsvSource({"true, new@example.org, EMAIL_CHANGED_SUCCESS", "false, old@example.org, ERROR"})
     void shouldPersistEmail(boolean saveSuccessful, String expectedEmail, MessageKey expectedMessage) {
         PlayerAuth auth = PlayerAuth.builder().name("bobby").email("old@example.org").build();
-        given(dataSource.updateEmail(auth)).willReturn(saveSuccessful);
+        given(dataSource.updateEmail(any(PlayerAuth.class))).willReturn(saveSuccessful);
 
         boolean result = EmailProcessHelper.persistEmail(service, dataSource, playerCache, logger, auth, player,
             "new@example.org", MessageKey.EMAIL_CHANGED_SUCCESS);
@@ -65,9 +68,31 @@ class EmailProcessHelperTest {
     }
 
     @Test
+    void shouldPersistThroughDetachedCopySoCachedAuthNeverHoldsAFailedAddress() {
+        PlayerAuth auth = PlayerAuth.builder().name("bobby").email("old@example.org").build();
+        AtomicReference<PlayerAuth> written = new AtomicReference<>();
+        given(dataSource.updateEmail(any(PlayerAuth.class))).willAnswer(invocation -> {
+            PlayerAuth persisted = invocation.getArgument(0);
+            written.set(persisted);
+            // The shared cached instance must still carry the old address during the DB write.
+            assertThat(auth.getEmail(), equalTo("old@example.org"));
+            return false;
+        });
+
+        boolean result = EmailProcessHelper.persistEmail(service, dataSource, playerCache, logger, auth, player,
+            "new@example.org", MessageKey.EMAIL_CHANGED_SUCCESS);
+
+        assertThat(result, equalTo(false));
+        assertThat(written.get().getNickname(), equalTo("bobby"));
+        assertThat(written.get().getEmail(), equalTo("new@example.org"));
+        assertThat(auth.getEmail(), equalTo("old@example.org"));
+        verifyNoInteractions(playerCache);
+    }
+
+    @Test
     void shouldRestoreEmailAndReportErrorWhenSaveThrows() {
         PlayerAuth auth = PlayerAuth.builder().name("bobby").email("old@example.org").build();
-        given(dataSource.updateEmail(auth)).willThrow(new IllegalStateException("db down"));
+        given(dataSource.updateEmail(any(PlayerAuth.class))).willThrow(new IllegalStateException("db down"));
 
         boolean result = EmailProcessHelper.persistEmail(service, dataSource, playerCache, logger, auth, player,
             "new@example.org", MessageKey.EMAIL_CHANGED_SUCCESS);

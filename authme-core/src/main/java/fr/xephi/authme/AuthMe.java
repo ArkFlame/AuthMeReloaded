@@ -21,6 +21,7 @@ import fr.xephi.authme.listener.packetevents.PacketEventsService;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.SchedulingAdapter;
 import fr.xephi.authme.process.ProcessSharedActions;
+import fr.xephi.authme.process.join.AsynchronousJoin;
 import fr.xephi.authme.security.crypts.Sha256;
 import fr.xephi.authme.service.BackupService;
 import fr.xephi.authme.service.BukkitService;
@@ -512,6 +513,13 @@ public class AuthMe extends JavaPlugin {
         // the injector is nulled so cleanup can run even if an earlier disable step throws.
         PacketEventsService packetEventsService = currentInjector == null ? null
             : currentInjector.getIfAvailable(PacketEventsService.class);
+        // Cancel join retries scheduled by a join task: a cancelled retry would otherwise leave the
+        // player's name claimed in AsynchronousJoin for the rest of the JVM's lifetime.
+        AsynchronousJoin joinProcess = currentInjector == null ? null
+            : currentInjector.getIfAvailable(AsynchronousJoin.class);
+        if (joinProcess != null) {
+            joinProcess.clearJoining();
+        }
         injector = null;
         settings = null;
         database = null;

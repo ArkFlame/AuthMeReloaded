@@ -106,21 +106,28 @@ public class AsynchronousLogin implements AsynchronousProcess {
 
     /** Processes a player's login request. */
     public void login(Player player, String password) {
-        login(player, password, false);
+        login(player, password, false, false);
     }
 
     /** Logs a player in without requiring a password. */
     public void forceLogin(Player player) {
-        login(player, null, false);
+        login(player, null, false, false);
     }
 
     /** Logs a player in without a password, initiated by the proxy: quiet and no BungeeCord redirect. */
     public void forceLoginFromProxy(Player player) {
-        login(player, null, true);
+        login(player, null, true, true);
     }
 
-    /** Shared login implementation; a null password forces the login without password or TOTP checks. */
-    private void login(Player player, String password, boolean quiet) {
+    /**
+     * Shared login implementation; a null password forces the login without password or TOTP checks.
+     *
+     * @param quiet suppresses player messages
+     * @param proxyInitiated the login came from the proxy, so no BungeeCord redirect is sent;
+     *                       deliberately separate from {@code quiet} so a future quiet non-proxy
+     *                       path still redirects the player back to the correct backend
+     */
+    void login(Player player, String password, boolean quiet, boolean proxyInitiated) {
         String name = player.getName();
         String lowerCaseName = name.toLowerCase(Locale.ROOT);
         // A quit already in progress owns the auth state; do not log a departing player back in.
@@ -154,7 +161,7 @@ public class AsynchronousLogin implements AsynchronousProcess {
                 limbo.setState(LimboPlayerState.TOTP_REQUIRED);
                 showTotpDialogIfEnabled(player, lowerCaseName);
             } else {
-                doPerformLogin(player, name, lowerCaseName, ip, auth, quiet);
+                doPerformLogin(player, name, lowerCaseName, ip, auth, proxyInitiated);
             }
         } finally {
             loginsInProgress.remove(lowerCaseName);
@@ -296,6 +303,9 @@ public class AsynchronousLogin implements AsynchronousProcess {
         auth.setRealName(name);
         auth.setLastLogin(System.currentTimeMillis());
         auth.setLastIp(ip);
+        // DataSource only exposes updateSession (IP, last login, real name) and a separate setLogged;
+        // there is no combined login write to fold them into (only updateOnQuit batches). Adding one
+        // would change the public DataSource contract, so the two round trips stay.
         dataSource.updateSession(auth);
 
         // Successful login, so reset the captcha & temp ban count
@@ -390,7 +400,9 @@ public class AsynchronousLogin implements AsynchronousProcess {
             return false;
         }
 
-        // Count logged in players with same IP address
+        // Count logged in players with same IP address. The logged flag lives in the (possibly shared)
+        // database, so the local player cache is not authoritative for it; stop querying as soon as
+        // the limit is reached instead of checking every remaining online player.
         String name = player.getName();
         int count = 0;
         for (Player onlinePlayer : bukkitService.getOnlinePlayers()) {
@@ -399,9 +411,11 @@ public class AsynchronousLogin implements AsynchronousProcess {
             if ((onlinePlayer == player || PlayerUtils.hasIp(onlinePlayer, ip))
                 && !onlineName.equals(name)
                 && dataSource.isLogged(onlineName)) {
-                ++count;
+                if (++count >= maxLoggedInPerIp) {
+                    return true;
+                }
             }
         }
-        return count >= maxLoggedInPerIp;
+        return false;
     }
 }

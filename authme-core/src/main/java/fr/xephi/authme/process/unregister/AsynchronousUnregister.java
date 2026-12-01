@@ -74,7 +74,12 @@ public class AsynchronousUnregister implements AsynchronousProcess {
         } else {
             performPostUnregisterActions(name, player);
             logger.info(name + " unregistered himself");
-            bukkitService.createAndCallEvent(isAsync -> new UnregisterByPlayerEvent(player, isAsync));
+            try {
+                bukkitService.createAndCallEvent(isAsync -> new UnregisterByPlayerEvent(player, isAsync));
+            } catch (RuntimeException e) {
+                // The account is already removed; a throwing listener must not abort the task.
+                logger.logException("Error while calling UnregisterByPlayerEvent for '" + name + "':", e);
+            }
         }
     }
 

@@ -62,11 +62,11 @@ class AsyncConfirmEmailTest {
         givenMatchingPendingEntry("123456");
         PlayerAuth auth = mock(PlayerAuth.class);
         given(playerCache.getAuth("tester")).willReturn(auth);
-        given(dataSource.updateEmail(auth)).willReturn(saveSuccessful);
+        given(dataSource.updateEmail(any(PlayerAuth.class))).willReturn(saveSuccessful);
 
         asyncConfirmEmail.confirmEmail(player, "123456");
 
-        verify(dataSource).updateEmail(auth);
+        verify(dataSource).updateEmail(any(PlayerAuth.class));
         verify(service).send(player, expectedMessage);
         if (saveSuccessful) {
             verify(auth).setEmail("new@mail.example");
@@ -114,12 +114,12 @@ class AsyncConfirmEmailTest {
         given(pendingEmailVerificationCache.getEntry("TestEr")).willReturn(entry, null);
         PlayerAuth auth = mock(PlayerAuth.class);
         given(playerCache.getAuth("tester")).willReturn(auth);
-        given(dataSource.updateEmail(auth)).willReturn(true);
+        given(dataSource.updateEmail(any(PlayerAuth.class))).willReturn(true);
 
         asyncConfirmEmail.confirmEmail(player, "123456");
         asyncConfirmEmail.confirmEmail(player, "123456");
 
-        verify(dataSource, times(1)).updateEmail(auth);
+        verify(dataSource, times(1)).updateEmail(any(PlayerAuth.class));
         verify(pendingEmailVerificationCache, times(1)).removePending("TestEr");
         verify(service).send(player, MessageKey.EMAIL_CONFIRM_SUCCESS);
         verify(service).send(player, MessageKey.EMAIL_CONFIRM_CODE_EXPIRED);
@@ -133,12 +133,12 @@ class AsyncConfirmEmailTest {
         given(pendingEmailVerificationCache.getEntry("TestEr")).willReturn(entry);
         PlayerAuth auth = mock(PlayerAuth.class);
         given(playerCache.getAuth("tester")).willReturn(auth);
-        given(dataSource.updateEmail(auth)).willThrow(new IllegalStateException("db down"));
+        given(dataSource.updateEmail(any(PlayerAuth.class))).willThrow(new IllegalStateException("db down"));
 
         asyncConfirmEmail.confirmEmail(player, "123456");
 
-        verify(auth).setEmail("new@mail.example");
-        verify(auth).setEmail(null);
+        // The cached auth is never mutated before a successful write.
+        verify(auth, never()).setEmail(any());
         verify(service).send(player, MessageKey.ERROR);
         verify(pendingEmailVerificationCache, never()).removePending("TestEr");
     }

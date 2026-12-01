@@ -11,6 +11,8 @@ import fr.xephi.authme.service.PendingEmailVerificationCache;
 import fr.xephi.authme.util.RandomStringUtils;
 import org.bukkit.entity.Player;
 
+import java.util.Locale;
+
 /** Steps shared by the email-related asynchronous processes. */
 final class EmailProcessHelper {
 
@@ -46,23 +48,24 @@ final class EmailProcessHelper {
     static boolean persistEmail(CommonService service, DataSource dataSource, PlayerCache playerCache,
                                 ConsoleLogger logger, PlayerAuth auth, Player player, String email,
                                 MessageKey successKey) {
-        String previousEmail = auth.getEmail();
-        auth.setEmail(email);
+        // Persist through a detached copy: the shared cached auth keeps the old address until the
+        // write succeeded, so a concurrent reader never observes an address that is rolled back.
+        String nickname = auth.getNickname() == null
+            ? player.getName().toLowerCase(Locale.ROOT) : auth.getNickname();
+        PlayerAuth emailUpdate = PlayerAuth.builder().name(nickname).email(email).build();
         boolean saved;
         try {
-            saved = dataSource.updateEmail(auth);
+            saved = dataSource.updateEmail(emailUpdate);
         } catch (RuntimeException e) {
             logger.logException("Could not save email for player '" + player.getName() + "':", e);
-            auth.setEmail(previousEmail);
             service.send(player, MessageKey.ERROR);
             return false;
         }
         if (!saved) {
-            // auth usually is the instance held by the player cache, so undo the change that was not persisted.
-            auth.setEmail(previousEmail);
             service.send(player, MessageKey.ERROR);
             return false;
         }
+        auth.setEmail(email);
         playerCache.updatePlayerIfPresent(auth);
         service.send(player, successKey);
         return true;
