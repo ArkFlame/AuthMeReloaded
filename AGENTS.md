@@ -79,7 +79,7 @@ Key core packages under `authme-core/src/main/java/fr/xephi/authme/`:
 13. **Scoped JUnit 5 only.** No live server tests, no network, no long benchmarks. Never run two Maven
     commands against the same checkout's `target/`, including the main checkout.
 14. **Docs-only is not code verification.** A docs-only commit inherits the reactor evidence from
-    `115639860` (`integration-final7.log`); it must not claim a new test run.
+    `fdc1c9c6b` (`integration-final10.log`); it must not claim a new test run.
 
 ## Quality bar
 
@@ -99,15 +99,17 @@ as PASS. A worker's own test result is evidence for its scope, not for the whole
 
 ## Final verified state
 
-- Code snapshot `115639860` (WS-169 merge, 2026-12-01 11:42 -0300); earlier code baseline before the
-  remaster is `8c586db9f`. Final7 ran at docs-only HEAD `f8209173e`; test-only and docs-only commits
-  after the snapshot inherit this evidence.
-- Authoritative reactor `integration-final7.log` in the repository parent
+- Code snapshot `fdc1c9c6bdc5f06207ca1eebc36e0c9fb911b1c6` (WS-184 fast-forward); earlier code
+  baseline before the remaster is `8c586db9f`. `integration-final10.log` ran at this code state; the
+  WS-185 docs-only finalization inherits it.
+- Authoritative reactor `integration-final10.log` in the repository parent
   (`/run/media/linsaftw/SDD/GitHub/ArkFlame/`) covers 8 reactor projects (root aggregator + 7
-  modules): 2,639 tests, 0 failures, 0 errors, 58 skipped, all projects SUCCESS, BUILD SUCCESS in
-  56.372 s. Per module: API 59, Core 2,271 (58 skipped), Bungee 68, Velocity 84, Spigot 157; root,
-  Tools and Spigot-1.8 have no tests. The earlier `integration-final6.log` ran on the same code
-  snapshot and reported identical counts.
+  modules): 2,664 tests, 0 failures, 0 errors, 58 skipped, all projects SUCCESS, `FINAL10_EXIT=0`,
+  BUILD SUCCESS in 01:05 min. Per module: API 59, Core 2,276 (58 skipped), Bungee 72, Velocity 89,
+  Spigot 168 (0 skipped); root, Tools and Spigot-1.8 have no tests.
+- Package verification on the final code state: `package-final10.log` with `PKG10_EXIT=0`; the shaded
+  Spigot jar still bundles relocated ConfigMe/Hikari/SLF4J, the SQLite/MySQL/MariaDB/PostgreSQL
+  drivers, bcprov and geoip2, and no test libraries.
 - A docs-only commit does not re-run tests and must say so; it inherits this evidence unchanged.
 - Verification checklist for these claims:
   [.agents/skills/remaster-verification/SKILL.md](.agents/skills/remaster-verification/SKILL.md).

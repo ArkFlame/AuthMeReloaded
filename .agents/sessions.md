@@ -7,10 +7,10 @@ worker finishes. The pool is now closed at 0 active and no unmerged `ws/*` branc
 Verified-hash rule: before merge, the orchestrator confirmed the reported hash
 with `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on
 the worker branch, and merged in dependency order. `verified` means the workstream is included in the
-authoritative final reactor (`integration-final7.log`, BUILD SUCCESS, exit 0); a worker's scoped
-test result alone is evidence for its scope only. Final code state: `115639860`, current docs-only
-HEAD `f8209173e`, covered by `integration-final7.log`; later commits are test-only or docs-only and inherit that
-evidence. Never run two Maven commands against the same `authme-core/target`.
+authoritative final reactor (`integration-final10.log`, BUILD SUCCESS, exit 0); a worker's scoped
+test result alone is evidence for its scope only. Final code state: `fdc1c9c6b`, covered by
+`integration-final10.log`; the WS-185 docs-only finalization inherits that evidence. Never run two
+Maven commands against the same `authme-core/target`.
 
 Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and
 are marked `not recorded`. Every row below is finished; no row is pending work.
@@ -83,7 +83,7 @@ through `59e0ba4ee`.
 ## Final wave map (all merged and verified unless noted)
 
 Session IDs for these waves were not persisted. Hashes are the merge commits on `master`, verified
-with `git cat-file -t`; all are also covered by the current `integration-final7.log`.
+with `git cat-file -t`; all are also covered by the current `integration-final10.log`.
 
 | ID | Branch | Hash | ID | Branch | Hash |
 |---|---|---|---|---|---|
@@ -122,7 +122,7 @@ merged at `435bfb0e1`. WS-34, WS-35 and WS-65 were never opened.
 ## Final wave: docs refresh and last fixes (WS-113..WS-119)
 
 Session IDs for this wave were not recorded; these rows are historical merges before the final code
-state `115639860`. Hashes are merge commits on `master` for merged rows.
+state `fdc1c9c6b`. Hashes are merge commits on `master` for merged rows.
 
 | ID | Branch | Worktree | Session | Hash | Status |
 |---|---|---|---|---|---|
@@ -139,7 +139,7 @@ state `115639860`. Hashes are merge commits on `master` for merged rows.
 
 Session IDs were not recorded. `Merge` is the first landing commit on `master` (a tip hash where the
 branch was fast-forwarded); every row is completed/merged. All are covered by the current reactor
-`integration-final7.log` at docs-only HEAD `f8209173e` (code snapshot `115639860`).
+`integration-final10.log` at code state `fdc1c9c6b`.
 
 | ID | Branch | Tip | Merge | Status |
 |---|---|---|---|---|
@@ -190,8 +190,8 @@ exclusion is BLOCKED because TOTP QR generation needs `URIBuilder`.
 | WS-156 | ws/156-dead-code-cleanup | 2b089d500 | 2b089d500 | completed/merged (fast-forward) |
 | WS-157 | ws/157-cross-module-dedup | 0fc44d0b4 | fe5c39dfe | completed/merged |
 
-The pool is closed at 0 active. Every local `ws/*` branch through WS-169 is an ancestor of
-`f8209173e` (code snapshot `115639860`); no unmerged workstream branch remains. WS-158 is the docs-only finalization on
+The pool is closed at 0 active. Every local `ws/*` branch through WS-184 is an ancestor of
+`fdc1c9c6b`; no unmerged workstream branch remains. WS-158 is the docs-only finalization on
 `ws/158-final-docs`.
 
 ## Wave 7: post-remaster fixes, speed and audit (WS-159..169)
@@ -212,5 +212,29 @@ WS-164 was never opened.
 | WS-168 | ws/168-limbo-backpressure | cda574127 | a7cf59dac | completed/merged |
 | WS-169 | ws/169-static-config-polish | dfe9c4c28 | 115639860 | completed/merged |
 
-The pool is closed at 0 active and the final reactor `integration-final7.log` ran at docs-only HEAD
-`f8209173e` (code snapshot `115639860`).
+The pool is closed at 0 active and the final reactor `integration-final10.log` ran at code state
+`fdc1c9c6b`. WS-185 is the docs-only finalization on `ws/185-final-docs` and inherits that evidence.
+
+## Wave 8: post-remaster audits and platform fixes (WS-171..184)
+
+Same hash convention as Wave 7. WS-175 and WS-164 were never opened; session IDs were not recorded
+except where listed. All rows are completed/merged and covered by `integration-final10.log`.
+
+| ID | Branch | Tip | Merge | Session | Status |
+|---|---|---|---|---|---|
+| WS-171 | ws/171-security-audit | 78d7415d3 | 78d7415d3 | not recorded | completed/merged (audit, direct) |
+| WS-172 | ws/172-packaging-audit | 1974795ae | 8945924da | not recorded | completed/merged (audit) |
+| WS-173 | ws/173-proxy-trust | 149cf1581 | 9260d6dfb | not recorded | completed/merged |
+| WS-174 | ws/174-password-reset | 195d69963 | 939a65977 | not recorded | completed/merged |
+| WS-176 | ws/176-command-test-dedup | f162a8bd8 | bbc4dd0ae | not recorded | completed/merged |
+| WS-177 | ws/177-spigot-shade | 177081042 | 344d1a166 | not recorded | completed/merged |
+| WS-178 | ws/178-bungee-audit | 6ba50bfea | 4efdf129c | ses_dcd1f3744ffemG91UCARIt1bBh | completed/merged (audit) |
+| WS-179 | ws/179-velocity-audit | f287b6785 | 65e0ff454 | ses_dcd1f3744ffemqQzvZiH6s8MdB | completed/merged (audit) |
+| WS-180 | ws/180-spigot-audit | dc3ff30a2 | e869f658f | not recorded | completed/merged (audit) |
+| WS-181 | ws/181-folia-dialog | 6910161b6 | f5fc311cf | ses_dcd18135dffekoyd3lf5ZKlAQx | completed/merged |
+| WS-182 | ws/182-prejoin-forwarding | 1083918bf | d7eff7171 | ses_dcd181359ffeDsdWfJS9sbsR3a | completed/merged |
+| WS-183 | ws/183-velocity-trust | c50b9281f | 158212496 | ses_dcd13d8a0ffeBrxl54aEMf4D6f | completed/merged |
+| WS-184 | ws/184-bungee-trust | fdc1c9c6b | fdc1c9c6b | ses_dcd09e1d1ffethIRBsYKb29FLO | completed/merged (fast-forward) |
+
+WS-171 landed directly on `master`; WS-184 was fast-forwarded. The pool is closed at 0 active, and
+no unmerged `ws/*` branch remains.

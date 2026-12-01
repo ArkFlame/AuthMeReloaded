@@ -151,7 +151,25 @@ the full final reactor above. No test was deleted.
 - WS-155 is merged but partial: the geoip2 exclusions shipped, while the googleauth HTTP exclusion is
   BLOCKED because TOTP QR generation calls `URIBuilder`; the changes do not affect this reactor.
 
-## Fresh reactor: `integration-final7.log` (current)
+## Fresh reactor: `integration-final10.log` (current)
+
+- Code state `fdc1c9c6bdc5f06207ca1eebc36e0c9fb911b1c6` (WS-184 fast-forward). All WS-171..WS-184
+  merges landed before the run; WS-175 and WS-164 were never opened, and the WS-185 docs-only
+  finalization inherits this evidence.
+- Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+- Result: `FINAL10_EXIT=0`, exit 0, BUILD SUCCESS, total time 01:05 min; all eight reactor projects
+  SUCCESS; 0 failures and 0 errors.
+- Module test counts: API 59, Core 2,276 (58 skipped), Bungee 72, Velocity 89, Spigot 168 (0
+  skipped) — 2,664 tests total; the root, Tools and Spigot-1.8 modules have no tests.
+- Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/integration-final10.log`.
+- Package verification: `package-final10.log`, `PKG10_EXIT=0`; the shaded Spigot jar still bundles
+  relocated ConfigMe/Hikari/SLF4J, the SQLite/MySQL/MariaDB/PostgreSQL drivers, bcprov and geoip2,
+  and no test libraries.
+- Wave summary: read-only audits WS-171/172/178/179/180 drove the trust and packaging fixes
+  WS-173/174/177/181/182/183/184; WS-176 deduplicated the command test fixtures.
+
+## Prior code-state reactor: `integration-final7.log`
+
 - HEAD `f8209173e` (docs-only after code snapshot `115639860`).
 - Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
 - Result: BUILD SUCCESS, total time 56.372 s; all eight reactor projects SUCCESS; 0 failures and

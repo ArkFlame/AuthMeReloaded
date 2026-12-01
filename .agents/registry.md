@@ -1,16 +1,17 @@
 # Workstream registry
 
-Snapshot: final code state `115639860` (WS-169 merge, 2026-12-01 11:42 -0300); current docs-only
-HEAD `f8209173e`, verified by `integration-final7.log` (2,639 tests, 0 failures/errors, 58 skipped).
+Snapshot: final code state `fdc1c9c6b` (WS-184 fast-forward); verified by `integration-final10.log`
+(2,664 tests, 0 failures/errors, 58 skipped). This registry is current for the WS-185 docs-only
+finalization, which inherits that reactor.
 Every hash below
 was checked with `git cat-file -t <hash>`; merged rows use the merge/first-landing commit on `master`
 (fast-forwards use the tip itself), and the outcome names the branch tip where it differs. `n/a`
-means no own commit. WS-158 and WS-170 are docs-only, so the code evidence is unchanged.
+means no own commit. WS-158, WS-170 and WS-185 are docs-only, so the code evidence is unchanged.
 
 Statuses: `verified` = merged and covered by the earlier authoritative reactor
 (`integration-final3.log`, FINAL3_EXIT=0); `merged` = landed and covered by an authoritative reactor
-(`integration-final4.log` for rows through WS-157, `integration-final7.log` at `f8209173e` for
-WS-159..169), including docs-only rows; `audit` = read-only report merged with the same coverage;
+(`integration-final4.log` for rows through WS-157, `integration-final10.log` at `fdc1c9c6b` for
+WS-159..WS-184), including docs-only rows; `audit` = read-only report merged with the same coverage;
 `reported` = commit/report on a branch, never merged; `planned` = never opened; `n/a` = opened but
 produced no own commit.
 
@@ -183,12 +184,27 @@ produced no own commit.
 | WS-167 | per-result-set column indexes | ws/167-column-indexes | 263122157 | merged | Tip `daf04c6d9`: global synchronized `WeakHashMap` removed; indexes resolved once per result set. |
 | WS-168 | limbo write backpressure | ws/168-limbo-backpressure | a7cf59dac | merged | Tip `cda574127`: abort policy classifies load/write/delete, rejected writes retained, load wait 10 s→500 ms. |
 | WS-169 | static/config state polish | ws/169-static-config-polish | 115639860 | merged | Merge of tip `dfe9c4c28`: `blankItems` instance field, config headers, `cachedAuthSize()` for statistics. |
+| WS-171 | security trust-boundary audit | ws/171-security-audit | 78d7415d3 | audit | Direct landing of tip `78d7415d3`: read-only trust-boundary audit, no code change. |
+| WS-172 | packaging/runtime audit | ws/172-packaging-audit | 8945924da | audit | Tip `1974795ae`: read-only packaging/runtime audit, no code change. |
+| WS-173 | proxy login trust hardening | ws/173-proxy-trust | 9260d6dfb | merged | Tip `149cf1581`: proxy login trust-boundary hardening. |
+| WS-174 | password-reset revocation | ws/174-password-reset | 939a65977 | merged | Tip `195d69963`: password reset revokes sessions and refreshes the cache. |
+| WS-176 | command test fixture dedup | ws/176-command-test-dedup | bbc4dd0ae | merged | Tip `f162a8bd8`: shared executable-command test fixtures. |
+| WS-177 | Spigot runtime shading | ws/177-spigot-shade | 344d1a166 | merged | Tip `177081042`: runtime libraries shaded into the Spigot jar; PackagingTest skips a stale jar. |
+| WS-178 | Bungee runtime audit | ws/178-bungee-audit | 4efdf129c | audit | Tip `6ba50bfea`: read-only Bungee audit (4 findings). |
+| WS-179 | Velocity runtime audit | ws/179-velocity-audit | 65e0ff454 | audit | Tip `f287b6785`: read-only Velocity audit (5 findings). |
+| WS-180 | Spigot runtime audit | ws/180-spigot-audit | e869f658f | audit | Tip `dc3ff30a2`: read-only Spigot audit. |
+| WS-181 | Folia task and dialog shutdown | ws/181-folia-dialog | f5fc311cf | merged | Tip `6910161b6`: Folia one-shot task retention; dialog disable completes pending futures. |
+| WS-182 | pre-join claim and forwarding | ws/182-prejoin-forwarding | d7eff7171 | merged | Tip `1083918bf`: pre-join double-click claim, forwarding probe retry, off-thread IP limit query, expired claim pruning. |
+| WS-183 | Velocity login trust | ws/183-velocity-trust | 158212496 | merged | Tip `c50b9281f`: pending premium across enrollment kick, logout clears verified premium, stale ACK ignored, reload-disabled autoLogin, malformed reload keeps the bridge usable. |
+| WS-184 | Bungee login trust | ws/184-bungee-trust | fdc1c9c6b | merged | Fast-forward of tip `fdc1c9c6b`: verified premium UUID reused on every auto-login retry, no auth mark for offline login message, handshake retry token released, reload reports success only when applied. |
 
 WS-119's hash is the fast-forward merge on `master`; the branch's own docs commits are `554713d079`
 and `5b6ce72a1`. WS-120, WS-146 and WS-156 were fast-forwarded; WS-160 and WS-166 landed directly on
 `master` without a merge commit. WS-155 is merged but only partial because the googleauth HTTP
 exclusion is unsafe for TOTP QR generation (WS-159 then removed that dependency path instead).
-`115639860` is the final code state; WS-158 and WS-170 are docs-only, and WS-164 was never opened.
-No `ws/*` branch is unmerged.
+`fdc1c9c6b` is the final code state; the WS-185 docs-only finalization on `ws/185-final-docs`
+inherits `integration-final10.log`. WS-158 and WS-170 are docs-only, WS-175 and WS-164 were never
+opened, WS-184 landed by fast-forward, WS-171 landed directly on `master`, and no `ws/*` branch is
+unmerged.
 Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
 [sessions.md](sessions.md).

@@ -35,7 +35,7 @@ Create `.agents/reports/<WS-ID>.md` (max 40 lines): scope, changes, evidence (co
 codes), risks, skipped items. Reply with: status PASS/UNVERIFIED/BLOCKED, `git rev-parse HEAD`,
 `git status --short`, real test exit codes, and the 3 most important changes. Never report an
 unverified hash. Docs-only changes must state that no code tests ran and must not claim code
-verification; they inherit the reactor evidence at `f8209173e` (`integration-final7.log`).
+verification; they inherit the reactor evidence at `fdc1c9c6b` (`integration-final10.log`).
 
 ## Stop rule
 Stop when the brief is done and checks ran once. Do not chase unrelated improvements, do not
