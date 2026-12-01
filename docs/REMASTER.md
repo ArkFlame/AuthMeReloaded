@@ -11,10 +11,11 @@ permissions, plugin id/name and package names are part of that contract.
 
 ## Final metrics
 
-Final verified delta from baseline `8c586db9f` at code state `fe5c39dfe`: 339 commits, 728 files
-changed, +28,744/−4,430 lines, 550 main Java files. Every opened workstream is merged into `master`;
-WS-34, WS-35 and WS-65 were never opened, and the WS-158 finalization is docs-only. See
-[.agents/registry.md](../.agents/registry.md) for the per-workstream record.
+Final verified delta from baseline `8c586db9f` at code state `115639860`: 358 commits, 746 files
+changed, +30,057/−4,455 lines, 551 main Java files. Every opened workstream is merged into `master`;
+WS-34, WS-35, WS-65 and WS-164 were never opened, and the WS-158 and WS-170 finalizations are
+docs-only. See [.agents/registry.md](../.agents/registry.md) for the per-workstream
+record.
 
 The final performance and reliability systems are:
 
@@ -177,16 +178,16 @@ A worker writes only its own report under `.agents/reports/`.
 
 ## Final verification
 
-The authoritative full reactor ran at final code state `fe5c39dfe` (after WS-157). All later commits
-(WS-158 finalization) change only documentation, so the code evidence below still applies:
+The authoritative full reactor ran at final code state `115639860` (after WS-169). WS-170 changes
+only documentation, so the code evidence below still applies:
 
 ```
 JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true
 ```
 
-`FINAL4_EXIT=0`, BUILD SUCCESS in 01:39, all eight reactor modules SUCCESS; API 59 tests,
-core 2,248 (58 skipped), Bungee 68, Velocity 84, Spigot 157 — 2,616 tests total, 0 failures and
-0 errors. Evidence: `integration-final4.log` in `/run/media/linsaftw/SDD/GitHub/ArkFlame/`; the
+`FINAL6_EXIT=0`, BUILD SUCCESS in 01:53, all eight reactor projects SUCCESS; API 59 tests,
+core 2,271 (58 skipped), Bungee 68, Velocity 84, Spigot 157 — 2,639 tests total, 0 failures and
+0 errors. Evidence: `integration-final6.log` in `/run/media/linsaftw/SDD/GitHub/ArkFlame/`; the
 history of earlier runs is in [.agents/integration.md](../.agents/integration.md).
 
 ## Current status
@@ -197,4 +198,5 @@ Workstream statuses, owners and evidence are recorded in
 not repeated per workstream. Every `ws/*` branch is merged, the worker pool is closed at 0 active, and
 no further code changes are pending. WS-155 is the one partial workstream: the geoip2 exclusions are
 merged, but excluding googleauth's HTTP stack is blocked because TOTP QR generation needs
-`URIBuilder`.
+`URIBuilder`; WS-159 later replaced that QR path with a JDK-only URL builder, so the dependency no
+longer ships.

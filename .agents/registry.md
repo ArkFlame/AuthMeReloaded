@@ -1,16 +1,16 @@
 # Workstream registry
 
-Snapshot: final code state `fe5c39dfe` (WS-157 merge, 2026-12-01 10:28 -0300). Every hash below
+Snapshot: final code state `115639860` (WS-169 merge, 2026-12-01 11:42 -0300). Every hash below
 was checked with `git cat-file -t <hash>`; merged rows use the merge/first-landing commit on `master`
 (fast-forwards use the tip itself), and the outcome names the branch tip where it differs. `n/a`
-means no own commit. Every commit after `fe5c39dfe` is docs-only (WS-158), so the code evidence is
-unchanged.
+means no own commit. WS-158 and WS-170 are docs-only, so the code evidence is unchanged.
 
 Statuses: `verified` = merged and covered by the earlier authoritative reactor
-(`integration-final3.log`, FINAL3_EXIT=0); `merged` = landed before the final reactor at code state
-`fe5c39dfe` (`integration-final4.log`, `FINAL4_EXIT=0`, BUILD SUCCESS), including docs-only rows;
-`audit` = read-only report merged with the same coverage; `reported` = commit/report on a branch,
-never merged; `planned` = never opened; `n/a` = opened but produced no own commit.
+(`integration-final3.log`, FINAL3_EXIT=0); `merged` = landed and covered by an authoritative reactor
+(`integration-final4.log` for rows through WS-157, `integration-final6.log` at `115639860` for
+WS-159..169), including docs-only rows; `audit` = read-only report merged with the same coverage;
+`reported` = commit/report on a branch, never merged; `planned` = never opened; `n/a` = opened but
+produced no own commit.
 
 | ID | Scope (owned paths / theme) | Branch | Hash | Status | Outcome (one line) |
 |---|---|---|---|---|---|
@@ -171,10 +171,22 @@ never merged; `planned` = never opened; `n/a` = opened but produced no own commi
 | WS-155 | geoip2 transitive HTTP exclusions | ws/155-geoip-deps | d204c0a23 | merged | Partial: tip `779584b63`; geoip2 exclusions shipped, googleauth HTTP exclusion BLOCKED (TOTP QR `URIBuilder`). |
 | WS-156 | verified dead-code cleanup | ws/156-dead-code-cleanup | 2b089d500 | merged | Fast-forward of tip `2b089d500`: unused accessor/imports/fixture removed; proxy doc refreshed. |
 | WS-157 | cross-module dedup | ws/157-cross-module-dedup | fe5c39dfe | merged | Tip `0fc44d0b4`: shared core HMAC secret migration; AES handler dedup skipped for readerIndex safety. |
+| WS-159 | TOTP QR URL without Apache HTTP | ws/159-otp-url | a45a6722e | merged | Tip `28a96b6ea`: JDK-only `OtpAuthUrlBuilder`; `httpclient`/`httpcore`/`commons-logging` excluded, Spigot-1.8 jar 34,751,735→33,618,195 bytes. |
+| WS-160 | Paper dialog test speed | ws/160-dialog-test-speed | 553c51fc2 | merged | Direct landing of tip `553c51fc2`: late-answer delay 1200→75 ms; PaperDialog class 7.5→4.3 s. |
+| WS-161 | IPB4/hash test speed | ws/161-hash-test-speed | 975fb525f | merged | Tip `0926063d5`: same-salt and case assertions once per class; Ipb4 15.6→10.1 s, every-password generation kept. |
+| WS-162 | read-only final performance/reliability audit | ws/162-final-audit | d39fe79af | audit | Tip `0b3f5c565`: ranked P0–P3 findings; drove WS-165..WS-169, no code change. |
+| WS-163 | binding agent contract after remaster | ws/163-agent-contract | d657b98cd | merged | Tip `d7576e2b6`: DeepSeek-only model policy, hash-verification and docs-only rules, remaster-verification skill. |
+| WS-165 | SQLite `updateOnQuit` lock | ws/165-sqlite-lock | 82244c401 | merged | Tip `5f498cbd6`: synchronized override delegating to super closes the async-quit interleave on the single connection. |
+| WS-166 | O(1) cache eviction and flush latch | ws/166-cache-eviction | 4ca7c2b2b | merged | Direct landing of tip `4ca7c2b2b`: `evictOne` O(1), no insertion-order scan; `flushScheduled` cleared on rejection. |
+| WS-167 | per-result-set column indexes | ws/167-column-indexes | 263122157 | merged | Tip `daf04c6d9`: global synchronized `WeakHashMap` removed; indexes resolved once per result set. |
+| WS-168 | limbo write backpressure | ws/168-limbo-backpressure | a7cf59dac | merged | Tip `cda574127`: abort policy classifies load/write/delete, rejected writes retained, load wait 10 s→500 ms. |
+| WS-169 | static/config state polish | ws/169-static-config-polish | 115639860 | merged | Merge of tip `dfe9c4c28`: `blankItems` instance field, config headers, `cachedAuthSize()` for statistics. |
 
 WS-119's hash is the fast-forward merge on `master`; the branch's own docs commits are `554713d079`
-and `5b6ce72a1`. WS-120, WS-146 and WS-156 were fast-forwarded; WS-155 is merged but only partial
-because the googleauth HTTP exclusion is unsafe for TOTP QR generation. `fe5c39dfe` is the final code
-state; WS-158 is docs-only. No `ws/*` branch is unmerged.
+and `5b6ce72a1`. WS-120, WS-146 and WS-156 were fast-forwarded; WS-160 and WS-166 landed directly on
+`master` without a merge commit. WS-155 is merged but only partial because the googleauth HTTP
+exclusion is unsafe for TOTP QR generation (WS-159 then removed that dependency path instead).
+`115639860` is the final code state; WS-158 and WS-170 are docs-only, and WS-164 was never opened.
+No `ws/*` branch is unmerged.
 Merges and verification evidence are in [integration.md](integration.md); worker sessions are in
 [sessions.md](sessions.md).

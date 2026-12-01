@@ -150,3 +150,19 @@ the full final reactor above. No test was deleted.
 - This supersedes `integration-final3.log` and is the final verification for every merged workstream.
 - WS-155 is merged but partial: the geoip2 exclusions shipped, while the googleauth HTTP exclusion is
   BLOCKED because TOTP QR generation calls `URIBuilder`; the changes do not affect this reactor.
+
+## Final reactor: `integration-final6.log` (authoritative)
+
+- Code state `115639860` (WS-169 merge, 2026-12-01 11:42 -0300). All WS-159..WS-169 merges landed
+  before the run; WS-164 was never opened and later commits (WS-170) are docs-only.
+- Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+- Result: `FINAL6_EXIT=0`, exit 0, BUILD SUCCESS, total time 01:53; all eight reactor projects
+  SUCCESS; 0 failures and 0 errors.
+- Module test counts: API 59, core 2,271 (58 skipped), Bungee 68, Velocity 84, Spigot 157 —
+  2,639 tests total; the root, Tools and Spigot-1.8 modules have no tests.
+- Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/integration-final6.log`.
+- This supersedes `integration-final4.log` and is the final verification for every merged workstream.
+- WS-159 removed Apache HTTPClient from the TOTP QR path with a JDK-only URL builder; WS-160 and
+  WS-161 cut test wall time; WS-162 is the read-only audit that drove WS-165..WS-169 (SQLite
+  `updateOnQuit` lock, O(1) cache eviction, per-result-set column indexes, limbo write rejection,
+  static/config state cleanup). WS-163 updated the binding agent contract only.

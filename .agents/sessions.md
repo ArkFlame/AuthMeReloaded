@@ -8,9 +8,9 @@ Verified-hash rule: before merge, the orchestrator confirmed the reported hash
 with `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on
 the worker branch, and merged in dependency order. `verified` means the workstream is included in the
 authoritative final reactor (`integration-final4.log`, `FINAL4_EXIT=0`, exit 0); a worker's scoped
-test result alone is evidence for its scope only. Final code state: `fe5c39dfe`; all later commits
-are docs-only (WS-158) and do not change the reactor evidence. Never run two Maven commands against
-the same `authme-core/target`.
+test result alone is evidence for its scope only. Final code state: `115639860`, covered by
+`integration-final6.log` (`FINAL6_EXIT=0`); later commits are test-only or docs-only and inherit that
+evidence. Never run two Maven commands against the same `authme-core/target`.
 
 Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and
 are marked `not recorded`. Every row below is finished; no row is pending work.
@@ -190,5 +190,26 @@ exclusion is BLOCKED because TOTP QR generation needs `URIBuilder`.
 | WS-156 | ws/156-dead-code-cleanup | 2b089d500 | 2b089d500 | completed/merged (fast-forward) |
 | WS-157 | ws/157-cross-module-dedup | 0fc44d0b4 | fe5c39dfe | completed/merged |
 
-The pool is closed at 0 active. Every local `ws/*` branch is an ancestor of `fe5c39dfe`; no unmerged
-workstream branch remains. WS-158 is the docs-only finalization on `ws/158-final-docs`.
+The pool is closed at 0 active. Every local `ws/*` branch through WS-169 is an ancestor of
+`115639860`; no unmerged workstream branch remains. WS-158 is the docs-only finalization on
+`ws/158-final-docs`.
+
+## Wave 7: post-remaster fixes, speed and audit (WS-159..169)
+
+Same hash convention as Wave 6. Session IDs were not recorded for this wave. WS-162 is read-only;
+WS-164 was never opened.
+
+| ID | Branch | Tip | Merge | Status |
+|---|---|---|---|---|
+| WS-159 | ws/159-otp-url | 28a96b6ea | a45a6722e | completed/merged |
+| WS-160 | ws/160-dialog-test-speed | 553c51fc2 | 553c51fc2 | completed/merged (direct) |
+| WS-161 | ws/161-hash-test-speed | 0926063d5 | 975fb525f | completed/merged |
+| WS-162 | ws/162-final-audit | 0b3f5c565 | d39fe79af | completed/merged (audit) |
+| WS-163 | ws/163-agent-contract | d7576e2b6 | d657b98cd | completed/merged |
+| WS-165 | ws/165-sqlite-lock | 5f498cbd6 | 82244c401 | completed/merged |
+| WS-166 | ws/166-cache-eviction | 4ca7c2b2b | 4ca7c2b2b | completed/merged (direct) |
+| WS-167 | ws/167-column-indexes | daf04c6d9 | 263122157 | completed/merged |
+| WS-168 | ws/168-limbo-backpressure | cda574127 | a7cf59dac | completed/merged |
+| WS-169 | ws/169-static-config-polish | dfe9c4c28 | 115639860 | completed/merged |
+
+The pool is closed at 0 active and the final reactor `integration-final6.log` ran at `115639860`.

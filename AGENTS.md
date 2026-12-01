@@ -99,11 +99,13 @@ as PASS. A worker's own test result is evidence for its scope, not for the whole
 
 ## Final verified state
 
-- Code snapshot `fe5c39dfe`; all later commits are docs-only through `a26ede51d`. Baseline before the
-  remaster is `8c586db9f`.
-- Authoritative reactor `integration-final4.log` in the repository parent
+- Code snapshot `115639860` (WS-169 merge, 2026-12-01 11:42 -0300); earlier code baseline before the
+  remaster is `8c586db9f`. Test-only and docs-only commits after the snapshot inherit this evidence.
+- Authoritative reactor `integration-final6.log` in the repository parent
   (`/run/media/linsaftw/SDD/GitHub/ArkFlame/`) covers 8 reactor projects (root aggregator + 7
-  modules): 2,616 tests, 0 failures, 0 errors, 58 skipped, BUILD SUCCESS at `FINAL4_EXIT=0`.
+  modules): 2,639 tests, 0 failures, 0 errors, 58 skipped, all projects SUCCESS, BUILD SUCCESS at
+  `FINAL6_EXIT=0` (01:53). Per module: API 59, Core 2,271 (58 skipped), Bungee 68, Velocity 84,
+  Spigot 157; root, Tools and Spigot-1.8 have no tests.
 - A docs-only commit does not re-run tests and must say so; it inherits this evidence unchanged.
 - Verification checklist for these claims:
   [.agents/skills/remaster-verification/SKILL.md](.agents/skills/remaster-verification/SKILL.md).
