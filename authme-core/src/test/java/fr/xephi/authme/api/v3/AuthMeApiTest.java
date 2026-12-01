@@ -17,6 +17,8 @@ import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -78,6 +80,22 @@ class AuthMeApiTest {
     private AuthMe authMe;
     @Mock
     private GeoIpService geoIpService;
+
+    private static Object previousServer;
+    private static AuthMeApi previousSingleton;
+
+    // Snapshot before MockitoExtension constructs the @InjectMocks instance, which itself overwrites the singleton.
+    @BeforeAll
+    static void snapshotStatics() {
+        previousServer = ReflectionTestUtils.getFieldValue(Bukkit.class, null, "server");
+        previousSingleton = AuthMeApi.getInstance();
+    }
+
+    @AfterEach
+    void restoreStatics() {
+        ReflectionTestUtils.setField(Bukkit.class, null, "server", previousServer);
+        ReflectionTestUtils.setField(AuthMeApi.class, null, "singleton", previousSingleton);
+    }
 
     @Test
     void shouldReturnInstanceOrNull() {

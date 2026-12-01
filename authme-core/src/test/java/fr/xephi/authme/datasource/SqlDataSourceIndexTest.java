@@ -23,7 +23,7 @@ class SqlDataSourceIndexTest {
 
     @BeforeEach
     void createTable() throws SQLException {
-        connection = DriverManager.getConnection("jdbc:h2:mem:index_test;DB_CLOSE_DELAY=-1", "sa", "sa");
+        connection = DriverManager.getConnection("jdbc:h2:mem:index_test;DB_CLOSE_DELAY=0", "sa", "sa");
         try (Statement st = connection.createStatement()) {
             st.execute("DROP TABLE IF EXISTS authme");
             st.execute("CREATE TABLE authme (id INT PRIMARY KEY, username VARCHAR(255) NOT NULL UNIQUE, "

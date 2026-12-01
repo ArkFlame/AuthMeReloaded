@@ -15,6 +15,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -58,6 +59,7 @@ class PurgeTaskTest {
     private static final PermissionNode BYPASS_NODE = PlayerStatePermission.BYPASS_PURGE;
 
     private Map<OfflinePlayer, Boolean> playerBypassAssignments = new HashMap<>();
+    private Object previousServer;
 
     @Mock
     private PermissionsManager permissionsManager;
@@ -71,9 +73,14 @@ class PurgeTaskTest {
     @Captor
     private ArgumentCaptor<Collection<String>> namesCaptor;
 
+    @BeforeEach
+    void snapshotBukkitServer() {
+        previousServer = ReflectionTestUtils.getFieldValue(Bukkit.class, null, "server");
+    }
+
     @AfterEach
     void resetBukkitServer() {
-        ReflectionTestUtils.setField(Bukkit.class, null, "server", null);
+        ReflectionTestUtils.setField(Bukkit.class, null, "server", previousServer);
     }
 
     @Test

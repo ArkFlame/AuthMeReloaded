@@ -29,6 +29,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static fr.xephi.authme.TestHelper.PROJECT_ROOT;
+import static fr.xephi.authme.TestHelper.await;
 import static fr.xephi.authme.TestHelper.TEST_RESOURCES_FOLDER;
 import static fr.xephi.authme.data.limbo.LimboPlayerMatchers.hasLocation;
 import static fr.xephi.authme.data.limbo.LimboPlayerMatchers.isLimbo;
@@ -237,16 +238,6 @@ class DistributedFilesPersistenceHandlerTest {
         assertThat(second.isAlive(), is(false));
         assertThat(persistenceHandler.getLimboPlayer(staff), isLimbo(staffLimbo));
         assertThat(persistenceHandler.getLimboPlayer(other), isLimbo(otherLimbo));
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(5, TimeUnit.SECONDS)) {
-                Thread.currentThread().interrupt();
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private void assertExistingLimboPlayers() {

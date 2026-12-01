@@ -47,6 +47,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
@@ -322,7 +323,7 @@ class GeoIpServiceTest {
         try {
             for (int i = 0; i < threads; i++) {
                 results.add(pool.submit(() -> {
-                    start.await();
+                    assertTrue(start.await(5, TimeUnit.SECONDS), "lookup worker did not start");
                     return service.getCountryCode("24.45.167.89");
                 }));
             }

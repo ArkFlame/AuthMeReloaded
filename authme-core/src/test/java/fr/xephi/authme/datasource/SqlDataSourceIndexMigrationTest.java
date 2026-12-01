@@ -50,7 +50,7 @@ class SqlDataSourceIndexMigrationTest {
     void createTable() throws SQLException {
         logger = TestHelper.setupLogger();
         consoleLogger = ConsoleLoggerFactory.get(getClass());
-        connection = DriverManager.getConnection("jdbc:h2:mem:index_migration;DB_CLOSE_DELAY=-1", "sa", "sa");
+        connection = DriverManager.getConnection("jdbc:h2:mem:index_migration;DB_CLOSE_DELAY=0", "sa", "sa");
         col = new Columns(mockSettings());
         dataSource = mock(AbstractSqlDataSource.class, Answers.CALLS_REAL_METHODS);
         dataSource.tableName = "authme";

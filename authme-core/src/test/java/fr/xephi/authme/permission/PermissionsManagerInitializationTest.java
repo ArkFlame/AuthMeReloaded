@@ -17,6 +17,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicesManager;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,7 @@ class PermissionsManagerInitializationTest {
     private Server server = mock(Server.class);
     private PluginManager pluginManager = mock(PluginManager.class);
     private PermissionsManager permissionsManager = new PermissionsManager(server, pluginManager, settings);
+    private Object previousServer;
 
     @BeforeAll
     static void setUpLogger() {
@@ -57,8 +59,14 @@ class PermissionsManagerInitializationTest {
 
     @BeforeEach
     void setUp() {
+        previousServer = ReflectionTestUtils.getFieldValue(Bukkit.class, null, "server");
         ReflectionTestUtils.setField(Bukkit.class, null, "server", server);
         given(server.getServicesManager()).willReturn(servicesManager);
+    }
+
+    @AfterEach
+    void restoreBukkitServer() {
+        ReflectionTestUtils.setField(Bukkit.class, null, "server", previousServer);
     }
 
     @ParameterizedTest(name = "{0}")

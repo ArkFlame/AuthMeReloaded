@@ -1,6 +1,8 @@
 package fr.xephi.authme;
 
 import ch.jalu.configme.properties.Property;
+import fr.xephi.authme.data.auth.PlayerAuth;
+import fr.xephi.authme.security.crypts.HashedPassword;
 import fr.xephi.authme.settings.Settings;
 import org.bukkit.entity.Player;
 import org.mockito.Mockito;
@@ -16,6 +18,8 @@ import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -146,5 +150,35 @@ public final class TestHelper {
             throw new IllegalStateException("Could not create file '" + filename + "' in " + folder);
         }
         return file;
+    }
+
+    /**
+     * Waits up to five seconds for the latch, restoring the interrupt flag on timeout or interruption.
+     * Used by worker threads that must not wait forever for their test to release them.
+     *
+     * @param latch the latch to await
+     */
+    public static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                Thread.currentThread().interrupt();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Creates a player auth fixture with a fixed password hash.
+     *
+     * @param name the player name
+     * @return the fixture
+     */
+    public static PlayerAuth auth(String name) {
+        return PlayerAuth.builder()
+            .name(name)
+            .realName(name)
+            .password(new HashedPassword("hash", "salt"))
+            .build();
     }
 }

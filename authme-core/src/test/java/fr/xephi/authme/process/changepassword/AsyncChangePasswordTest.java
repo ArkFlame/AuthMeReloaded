@@ -176,7 +176,7 @@ class AsyncChangePasswordTest {
         given(passwordSecurity.computeHash("newPass", name)).willReturn(newHash);
         given(dataSource.updatePassword(name, newHash)).willAnswer(inv -> {
             writeStarted.countDown();
-            releaseWrite.await();
+            assertTrue(releaseWrite.await(5, TimeUnit.SECONDS), "DB write was not released");
             return true;
         });
 
