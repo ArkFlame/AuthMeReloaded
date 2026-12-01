@@ -50,7 +50,7 @@ abstract class AbstractLibrePremiumConverter implements Converter {
             return;
         }
 
-        ResultSetImporter importer = rs -> ConverterUtils.importRows(rs, dataSource, sender, pluginName,
+        ResultSetImporter importer = rs -> ConverterUtils.importRows(rs, dataSource, sender, pluginName, logger,
             row -> ConverterUtils.toLowerCaseOrNull(row.getString("last_nickname")), this::buildAuth);
         String dbType = ConverterUtils.readHoconValue(configFile, "type", typePrefix + "sqlite");
         if ((typePrefix + "sqlite").equals(dbType)) {

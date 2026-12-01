@@ -97,22 +97,28 @@ public class LoginSecurityConverter implements Converter {
         List<String> skippedPlayers = new ArrayList<>();
         long successfulSaves = 0;
         while (resultSet.next()) {
-            String name = resultSet.getString("last_name");
-            // A row without a usable name cannot be imported; PlayerAuth rejects a null nickname
-            // and an empty one would create an account no player can log in with.
-            if (name == null || name.isEmpty()) {
-                continue;
-            }
-            if (dataSource.isAuthAvailable(name)) {
-                skippedPlayers.add(name);
-            } else {
-                PlayerAuth auth = buildAuthFromLoginSecurity(name, resultSet);
-                if (dataSource.saveAuth(auth)) {
-                    dataSource.updateSession(auth);
-                    ++successfulSaves;
-                } else {
-                    logAndSendMessage(sender, "LoginSecurity conversion: could not save account '" + name + "'");
+            String name = null;
+            try {
+                name = resultSet.getString("last_name");
+                // A row without a usable name cannot be imported; PlayerAuth rejects a null nickname
+                // and an empty one would create an account no player can log in with.
+                if (name == null || name.isEmpty()) {
+                    continue;
                 }
+                if (dataSource.isAuthAvailable(name)) {
+                    skippedPlayers.add(name);
+                } else {
+                    PlayerAuth auth = buildAuthFromLoginSecurity(name, resultSet);
+                    if (dataSource.saveAuth(auth)) {
+                        dataSource.updateSession(auth);
+                        ++successfulSaves;
+                    } else {
+                        logAndSendMessage(sender, "LoginSecurity conversion: could not save account '" + name + "'");
+                    }
+                }
+            } catch (RuntimeException e) {
+                logger.logException("LoginSecurity conversion: could not import account '" + name
+                    + "', skipping", e);
             }
         }
 

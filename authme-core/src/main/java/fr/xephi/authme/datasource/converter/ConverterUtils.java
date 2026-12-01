@@ -135,32 +135,49 @@ final class ConverterUtils {
 
     /**
      * Imports all rows, skipping unnamed accounts, accounts already in AuthMe and rows that
-     * cannot be converted, then reports the outcome.
+     * cannot be converted, then reports the outcome. A runtime failure while reading or building
+     * one account is logged and isolated to that row; SQL failures still abort the conversion
+     * because they indicate an unusable schema or connection.
      */
     static void importRows(ResultSet rs, DataSource dataSource, CommandSender sender, String pluginName,
-                           RowNameReader nameReader, RowAuthBuilder authBuilder) throws SQLException {
+                           ConsoleLogger logger, RowNameReader nameReader, RowAuthBuilder authBuilder)
+            throws SQLException {
         long imported = 0;
         long skipped = 0;
+        long failed = 0;
+        int rowNumber = 0;
         while (rs.next()) {
-            String name = nameReader.read(rs);
-            if (name == null || name.isEmpty()) {
-                continue;
-            }
-            if (dataSource.isAuthAvailable(name)) {
-                ++skipped;
-                continue;
-            }
-            PlayerAuth auth = authBuilder.build(rs, name);
-            if (auth == null) {
-                continue;
-            }
-            if (dataSource.saveAuth(auth)) {
-                ++imported;
-            } else {
-                logAndSendMessage(sender, pluginName + " conversion: could not save account '" + name + "'");
+            ++rowNumber;
+            String name = null;
+            try {
+                name = nameReader.read(rs);
+                if (name == null || name.isEmpty()) {
+                    continue;
+                }
+                if (dataSource.isAuthAvailable(name)) {
+                    ++skipped;
+                    continue;
+                }
+                PlayerAuth auth = authBuilder.build(rs, name);
+                if (auth == null) {
+                    continue;
+                }
+                if (dataSource.saveAuth(auth)) {
+                    ++imported;
+                } else {
+                    ++failed;
+                    logAndSendMessage(sender, pluginName + " conversion: could not save account '" + name + "'");
+                }
+            } catch (RuntimeException e) {
+                ++failed;
+                logger.logException(pluginName + " conversion: could not import row " + rowNumber
+                    + (name == null ? "" : " ('" + name + "')") + ", skipping", e);
             }
         }
         logImportResult(sender, pluginName, imported, skipped);
+        if (failed > 0) {
+            logAndSendMessage(sender, pluginName + " conversion: " + failed + " row(s) could not be imported");
+        }
     }
 
     /** Reports how many accounts a conversion imported and how many it skipped. */
