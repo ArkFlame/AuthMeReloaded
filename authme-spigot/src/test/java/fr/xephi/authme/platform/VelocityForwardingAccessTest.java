@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
@@ -25,10 +26,12 @@ class VelocityForwardingAccessTest {
     }
 
     @Test
-    void failingProbeIsCachedAndWarnedOnce() {
+    void failingProbeRetriesAndWarnsOnce() {
+        AtomicInteger loads = new AtomicInteger();
         ClassLoader failing = new ClassLoader(null) {
             @Override
             public Class<?> loadClass(String name) throws ClassNotFoundException {
+                loads.incrementAndGet();
                 throw new ClassNotFoundException(name);
             }
         };
@@ -39,10 +42,31 @@ class VelocityForwardingAccessTest {
             VelocityForwardingAccess access = new VelocityForwardingAccess(failing);
             assertThat(access.check(), is(false));
             assertThat(access.check(), is(false));
+            assertThat(loads.get(), is(2));
             assertThat(handler.records.size(), is(1));
         } finally {
             logger.removeHandler(handler);
         }
+    }
+
+    @Test
+    void laterProbeSucceedsAfterFailedProbe() {
+        AtomicInteger attempts = new AtomicInteger();
+        ClassLoader flaky = new ClassLoader(VelocityForwardingAccessTest.class.getClassLoader()) {
+            @Override
+            public Class<?> loadClass(String name) throws ClassNotFoundException {
+                if (ProxyConfig.class.getName().equals(name) && attempts.incrementAndGet() == 1) {
+                    throw new ClassNotFoundException(name);
+                }
+                return super.loadClass(name);
+            }
+        };
+        VelocityForwardingAccess access = new VelocityForwardingAccess(flaky, ProxyConfig.class.getName());
+
+        assertThat(access.check(), is(false));
+        assertThat(access.check(), is(true));
+        assertThat(access.check(), is(true));
+        assertThat(attempts.get(), is(2));
     }
 
     /** Mirrors the shape of Paper's GlobalConfiguration.proxies.velocity.enabled chain. */

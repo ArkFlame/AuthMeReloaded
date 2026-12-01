@@ -299,7 +299,8 @@ public class PaperDialogFlowListener implements Listener {
                 processor = cachedRegisterProcessor;
                 if (processor == null) {
                     processor = new PreJoinRegisterProcessor(commonService, messages, dataSource, validationService,
-                        registrationCaptchaManager, preJoinDialogService, dialogWindowService, pendingRegisterResponses);
+                        registrationCaptchaManager, preJoinDialogService, dialogWindowService, bukkitService,
+                        pendingRegisterResponses);
                     cachedRegisterProcessor = processor;
                 }
             }
