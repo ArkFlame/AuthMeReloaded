@@ -1,8 +1,10 @@
 package fr.xephi.authme.proxy;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Function;
 
 /**
@@ -21,6 +23,10 @@ final class PremiumNamesFixture {
 
     PremiumNames newNames(Function<String, String> normalizer) {
         return new PremiumNames(null, logger, null, normalizer);
+    }
+
+    PremiumNames newNames(Path dataDirectory, ScheduledExecutorService executor) {
+        return new PremiumNames(dataDirectory, logger, executor, LOWER_CASE);
     }
 
     List<String> warnings() {

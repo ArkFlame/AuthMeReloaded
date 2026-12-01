@@ -8,10 +8,10 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 /**
@@ -35,6 +35,8 @@ public class PremiumNames {
     private volatile Set<String> names = ConcurrentHashMap.newKeySet();
     private Set<String> listBuffer = ConcurrentHashMap.newKeySet();
     private int expectedChunk = -1;
+    private final AtomicBoolean flushRequested = new AtomicBoolean();
+    private final AtomicBoolean flushScheduled = new AtomicBoolean();
 
     public PremiumNames(Path dataDirectory, LoggerAdapter logger, ScheduledExecutorService executor,
                         Function<String, String> nameNormalizer) {
@@ -134,22 +136,56 @@ public class PremiumNames {
         }
     }
 
+    /**
+     * Marks the cache dirty and schedules at most one flush at a time. Membership changes are O(1)
+     * on the concurrent set; the file rewrite is coalesced instead of one task per name.
+     */
     private void saveAsync() {
         if (cacheFile == null) {
             return;
         }
-        Set<String> snapshot = new HashSet<>(names);
-        executor.execute(() -> {
-            Path tmp = cacheFile.resolveSibling(cacheFile.getFileName() + ".tmp");
-            try (BufferedWriter writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-                for (String name : snapshot) {
-                    writer.write(name);
-                    writer.newLine();
-                }
-                Files.move(tmp, cacheFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException e) {
-                logger.warning("Failed to save premium names cache: " + e.getMessage());
+        flushRequested.set(true);
+        if (flushScheduled.compareAndSet(false, true)) {
+            scheduleFlush();
+        }
+    }
+
+    private void scheduleFlush() {
+        try {
+            executor.execute(this::flushLoop);
+        } catch (RuntimeException e) {
+            flushScheduled.set(false);
+            logger.warning("Failed to schedule premium names cache save: " + e.getMessage());
+        }
+    }
+
+    private void flushLoop() {
+        try {
+            // A single task drains every change that arrived while it was running. Capture the
+            // volatile set reference, not a copy: the concurrent set is safe to iterate while
+            // add/remove mutate it, and replace() publishes a fresh set that the next pass sees.
+            while (flushRequested.getAndSet(false)) {
+                writeSnapshot(names);
             }
-        });
+        } finally {
+            // A mutation arriving between the last getAndSet and this reset must not be lost.
+            flushScheduled.set(false);
+            if (flushRequested.get() && flushScheduled.compareAndSet(false, true)) {
+                scheduleFlush();
+            }
+        }
+    }
+
+    private void writeSnapshot(Set<String> snapshot) {
+        Path tmp = cacheFile.resolveSibling(cacheFile.getFileName() + ".tmp");
+        try (BufferedWriter writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
+            for (String name : snapshot) {
+                writer.write(name);
+                writer.newLine();
+            }
+            Files.move(tmp, cacheFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            logger.warning("Failed to save premium names cache: " + e.getMessage());
+        }
     }
 }
