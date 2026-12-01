@@ -9,7 +9,7 @@ process. The binding contract for scope, commands and quality rules is [AGENTS.m
 
 - Every delegated worker runs on `opencode-go/deepseek-v4.1-flash`; HY4 Flash is retired. The pool
   ceiling stays at 20 concurrent workers and a freed slot is refilled when a worker finishes.
-- Final code snapshot `115639860`; current docs-only HEAD `f8209173e`; baseline `8c586db9f`. The
+- Final code snapshot `115639860`; final7 ran at docs-only HEAD `f8209173e`; baseline `8c586db9f`. The
   authoritative reactor is `integration-final7.log` (8 reactor projects, 2,639 tests, 0
   failures/errors, 58 skipped, BUILD SUCCESS in 56.372 s). See [../AGENTS.md](../AGENTS.md) and
   [skills/remaster-verification/SKILL.md](skills/remaster-verification/SKILL.md).

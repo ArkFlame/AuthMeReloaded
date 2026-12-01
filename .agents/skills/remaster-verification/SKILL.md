@@ -10,7 +10,7 @@ Use before reporting a remaster result or citing the final state. Binding rules 
 JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true
 ```
 
-Expected at code snapshot `115639860`, current docs-only HEAD `f8209173e` (log: `integration-final7.log` in the repository parent):
+Expected at code snapshot `115639860`; final7 ran at docs-only HEAD `f8209173e` (log: `integration-final7.log` in the repository parent):
 
 - 8 reactor projects SUCCESS: root aggregator + `api`, `core`, `bungee`, `velocity`, `tools`,
   `spigot-1.8`, `spigot`.

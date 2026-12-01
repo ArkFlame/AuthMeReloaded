@@ -11,7 +11,7 @@ permissions, plugin id/name and package names are part of that contract.
 
 ## Final metrics
 
-Final verified delta from baseline `8c586db9f` at code state `115639860` (current docs-only HEAD
+Final verified delta from baseline `8c586db9f` at code state `115639860` (final7 ran at docs-only HEAD
 `f8209173e`): 360 commits, 747 files changed, +30,140/−4,455 lines, 551 main Java files. Every
 opened workstream is merged into `master`; WS-34, WS-35, WS-65 and WS-164 were never opened, and
 the WS-158 and WS-170 finalizations are docs-only. See

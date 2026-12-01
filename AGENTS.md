@@ -100,7 +100,7 @@ as PASS. A worker's own test result is evidence for its scope, not for the whole
 ## Final verified state
 
 - Code snapshot `115639860` (WS-169 merge, 2026-12-01 11:42 -0300); earlier code baseline before the
-  remaster is `8c586db9f`. Current docs-only HEAD is `f8209173e`; test-only and docs-only commits
+  remaster is `8c586db9f`. Final7 ran at docs-only HEAD `f8209173e`; test-only and docs-only commits
   after the snapshot inherit this evidence.
 - Authoritative reactor `integration-final7.log` in the repository parent
   (`/run/media/linsaftw/SDD/GitHub/ArkFlame/`) covers 8 reactor projects (root aggregator + 7
