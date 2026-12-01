@@ -1,7 +1,5 @@
 package fr.xephi.authme.security.totp;
 
-import com.google.common.collect.HashBasedTable;
-import com.google.common.collect.Table;
 import com.google.common.primitives.Ints;
 import com.warrenstrange.googleauth.GoogleAuthenticator;
 import com.warrenstrange.googleauth.GoogleAuthenticatorKey;
@@ -17,7 +15,13 @@ import javax.inject.Inject;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 import static fr.xephi.authme.util.Utils.MILLIS_PER_MINUTE;
 
@@ -26,10 +30,11 @@ import static fr.xephi.authme.util.Utils.MILLIS_PER_MINUTE;
  */
 public class TotpAuthenticator implements HasCleanup {
 
+    private static final int MAX_USED_CODES = 10_000;
+
     private final IGoogleAuthenticator authenticator;
     private final Settings settings;
-    // All access (contains/put and cleanup) is guarded by this table's monitor.
-    private final Table<String, Integer, Long> usedCodes = HashBasedTable.create();
+    private final ReplayCache usedCodes = new ReplayCache(MAX_USED_CODES, 5 * MILLIS_PER_MINUTE);
 
     @Inject
     TotpAuthenticator(Settings settings) {
@@ -75,24 +80,15 @@ public class TotpAuthenticator implements HasCleanup {
             return false;
         }
         String nameLower = normalizePlayerName(playerName);
-        // Fast reject before the expensive HMAC; cleanup is guarded by the same monitor.
-        synchronized (usedCodes) {
-            if (usedCodes.contains(nameLower, totpCode)) {
-                return false;
-            }
+        // Fast reject before the expensive HMAC; both checks use explicit expiry.
+        if (usedCodes.contains(nameLower, totpCode)) {
+            return false;
         }
         if (!authenticator.authorize(totpKey, totpCode)) {
             return false;
         }
-        // Re-check under the lock so two concurrent checks can never both accept the same code,
-        // while the slow authorize call stays outside the critical section.
-        synchronized (usedCodes) {
-            if (usedCodes.contains(nameLower, totpCode)) {
-                return false;
-            }
-            usedCodes.put(nameLower, totpCode, System.currentTimeMillis());
-            return true;
-        }
+        // Atomic claim: concurrent checks may run the HMAC in parallel, but only one may accept.
+        return usedCodes.claim(nameLower, totpCode);
     }
     /**
      * Parses a numeric TOTP code, returning null for absent/invalid input or a missing key.
@@ -139,9 +135,120 @@ public class TotpAuthenticator implements HasCleanup {
 
     @Override
     public void performCleanup() {
-        long threshold = System.currentTimeMillis() - 5 * MILLIS_PER_MINUTE;
-        synchronized (usedCodes) {
-            usedCodes.values().removeIf(value -> value < threshold);
+        usedCodes.removeExpiredEntries();
+    }
+
+    /**
+     * Bounded thread-safe cache of accepted codes. Entries carry an absolute expiry, so a code
+     * recorded long ago can never block a new attempt, and the cache cannot grow without limit.
+     */
+    static final class ReplayCache {
+
+        private final ConcurrentMap<CodeKey, CacheEntry> entries = new ConcurrentHashMap<>();
+        private final AtomicLong sequence = new AtomicLong();
+        private final int maxEntries;
+        private final long expirationMillis;
+        private final LongSupplier clock;
+
+        ReplayCache(int maxEntries, long expirationMillis) {
+            this(maxEntries, expirationMillis, System::currentTimeMillis);
+        }
+
+        ReplayCache(int maxEntries, long expirationMillis, LongSupplier clock) {
+            this.maxEntries = maxEntries;
+            this.expirationMillis = expirationMillis;
+            this.clock = clock;
+        }
+
+        boolean contains(String playerName, int code) {
+            CacheEntry entry = entries.get(new CodeKey(playerName, code));
+            return entry != null && entry.expiration > clock.getAsLong();
+        }
+
+        /**
+         * Records the code unless it is still within its replay window. The computation is atomic
+         * for a given player and code, so exactly one concurrent caller may claim it.
+         *
+         * @return true if the code was recorded by this call
+         */
+        boolean claim(String playerName, int code) {
+            long now = clock.getAsLong();
+            evictIfNeeded(now);
+            boolean[] claimed = new boolean[1];
+            entries.compute(new CodeKey(playerName, code), (key, existing) -> {
+                if (existing != null && existing.expiration > now) {
+                    return existing;
+                }
+                claimed[0] = true;
+                return new CacheEntry(now + expirationMillis, sequence.getAndIncrement());
+            });
+            return claimed[0];
+        }
+
+        void removeExpiredEntries() {
+            long now = clock.getAsLong();
+            entries.entrySet().removeIf(entry -> entry.getValue().expiration <= now);
+        }
+
+        int size() {
+            return entries.size();
+        }
+
+        private void evictIfNeeded(long now) {
+            if (entries.size() < maxEntries) {
+                return;
+            }
+            removeExpiredEntries();
+            if (entries.size() < maxEntries) {
+                return;
+            }
+            // At capacity, discard the oldest entry (earliest expiry, then earliest insertion),
+            // which minimizes the chance of a still-valid code being accepted twice.
+            entries.entrySet().stream()
+                .min(Comparator
+                    .comparingLong((Map.Entry<CodeKey, CacheEntry> entry) -> entry.getValue().expiration)
+                    .thenComparingLong(entry -> entry.getValue().sequence))
+                .map(Map.Entry::getKey)
+                .ifPresent(entries::remove);
+        }
+
+        private static final class CacheEntry {
+
+            private final long expiration;
+            private final long sequence;
+
+            CacheEntry(long expiration, long sequence) {
+                this.expiration = expiration;
+                this.sequence = sequence;
+            }
+        }
+    }
+
+    private static final class CodeKey {
+
+        private final String playerName;
+        private final int code;
+
+        CodeKey(String playerName, int code) {
+            this.playerName = playerName;
+            this.code = code;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            if (!(other instanceof CodeKey)) {
+                return false;
+            }
+            CodeKey that = (CodeKey) other;
+            return code == that.code && playerName.equals(that.playerName);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * playerName.hashCode() + code;
         }
     }
 
