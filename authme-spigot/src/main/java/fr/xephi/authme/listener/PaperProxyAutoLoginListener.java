@@ -1,7 +1,10 @@
 package fr.xephi.authme.listener;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import fr.xephi.authme.AuthMe;
+import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.initialization.SettingsDependent;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.AbstractPaperPlatformAdapter;
 import fr.xephi.authme.platform.TeleportAdapter;
 import fr.xephi.authme.service.PreJoinDialogService;
@@ -37,6 +40,7 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
 
     private static final String AUTHME_CHANNEL = "authme:main";
 
+    private final ConsoleLogger logger = ConsoleLoggerFactory.get(PaperProxyAutoLoginListener.class);
     private final AuthMe plugin;
     private final BungeeReceiver bungeeReceiver;
     private final PreJoinDialogService preJoinDialogService;
@@ -130,14 +134,26 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
     @Override
     public void onPluginMessageReceived(String channel, PlayerConnection connection, byte[] message) {
         if (!enabled || !AUTHME_CHANNEL.equals(channel) || message == null || message.length == 0
-            || !(connection instanceof PlayerConfigurationConnection)) {
+            || !(connection instanceof PlayerConfigurationConnection configurationConnection)) {
             return;
         }
         String name = bungeeReceiver.handleConfigPhasePerformLogin(message);
-        if (name != null) {
-            // Dismiss an already-shown dialog; otherwise the queued proxy session makes
-            // shouldSkipDialogs() skip it (PaperDialogFlowListener re-checks that queue too).
-            preJoinDialogService.approvePreJoinForceLogin(name);
+        if (name == null) {
+            return;
         }
+        // The signed message carries the proxy-asserted name. Bind it to the profile of the
+        // connection that is actually being configured so a valid message cannot approve a
+        // different player's dialog.
+        PlayerProfile profile = configurationConnection.getProfile();
+        String profileName = profile == null ? null : profile.getName();
+        if (profileName == null || !profileName.equalsIgnoreCase(name)) {
+            logger.warning("Rejected proxy perform.login for '" + BungeeReceiver.sanitizeForLog(name)
+                + "': does not match connecting profile '"
+                + BungeeReceiver.sanitizeForLog(String.valueOf(profileName)) + "'");
+            return;
+        }
+        // Dismiss an already-shown dialog; otherwise the queued proxy session makes
+        // shouldSkipDialogs() skip it (PaperDialogFlowListener re-checks that queue too).
+        preJoinDialogService.approvePreJoinForceLogin(name);
     }
 }

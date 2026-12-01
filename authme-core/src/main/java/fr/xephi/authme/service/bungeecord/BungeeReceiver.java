@@ -23,11 +23,14 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
 import javax.inject.Inject;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongSupplier;
 
 public class BungeeReceiver implements PluginMessageListener, SettingsDependent {
 
@@ -43,6 +46,10 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
 
     private static final long MAX_AGE_MILLIS = 30_000L;
     private static final long REJECTION_LOG_INTERVAL_MILLIS = 1_000L;
+    // Signed perform.login messages can be replayed within MAX_AGE_MILLIS. Remember recently accepted
+    // signatures slightly longer than that window and bound the map so hostile traffic cannot grow it.
+    static final long REPLAY_WINDOW_MILLIS = MAX_AGE_MILLIS + 5_000L;
+    static final int MAX_RECENT_HMAC_KEYS = 256;
 
     // Avoid cloning values() and wrapping an Optional on every incoming plugin message.
     private static final Map<String, MessageType> MESSAGE_TYPES_BY_ID = createMessageTypeMap();
@@ -63,10 +70,23 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
     private final AtomicBoolean premiumListInFlight = new AtomicBoolean();
     private volatile long lastRejectionLogMillis;
 
+    // Insertion-ordered so eviction drops the oldest accepted signature. Guarded by itself.
+    private final Map<String, Long> recentHmacKeys = new LinkedHashMap<>();
+    private final LongSupplier clockMillis;
+
     @Inject
     BungeeReceiver(AuthMe plugin, BukkitService bukkitService, ProxySessionManager proxySessionManager,
                    Management management, BungeeSender bungeeSender, DataSource dataSource,
                    ProxyLoginRequestValidator proxyLoginRequestValidator, Settings settings) {
+        this(plugin, bukkitService, proxySessionManager, management, bungeeSender, dataSource,
+            proxyLoginRequestValidator, settings, System::currentTimeMillis);
+    }
+
+    /** Test seam so replay-window expiry can be exercised without sleeping. */
+    BungeeReceiver(AuthMe plugin, BukkitService bukkitService, ProxySessionManager proxySessionManager,
+                   Management management, BungeeSender bungeeSender, DataSource dataSource,
+                   ProxyLoginRequestValidator proxyLoginRequestValidator, Settings settings,
+                   LongSupplier clockMillis) {
         this.plugin = plugin;
         this.bukkitService = bukkitService;
         this.proxySessionManager = proxySessionManager;
@@ -74,6 +94,7 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         this.bungeeSender = bungeeSender;
         this.dataSource = dataSource;
         this.proxyLoginRequestValidator = proxyLoginRequestValidator;
+        this.clockMillis = clockMillis;
         reload(settings);
     }
 
@@ -123,7 +144,7 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         }
 
         if (messageType == MessageType.PROXY_STARTED) {
-            logger.info("Proxy plugin '" + argument + "' has started and registered the authme:main channel");
+            logger.info("Proxy plugin '" + sanitizeForLog(argument) + "' has started and registered the authme:main channel");
             if (!premiumListInFlight.compareAndSet(false, true)) {
                 return;
             }
@@ -159,12 +180,13 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
             break;
         }
         if (carrier == null) {
-            logger.warning("Cannot send premium list to proxy '" + proxyName
+            logger.warning("Cannot send premium list to proxy '" + sanitizeForLog(proxyName)
                 + "': no online player available as carrier.");
             return;
         }
         bungeeSender.sendPremiumList(carrier, premiumNames);
-        logger.info("Sent premium list (" + premiumNames.size() + " player(s)) to proxy '" + proxyName + "'");
+        logger.info("Sent premium list (" + premiumNames.size() + " player(s)) to proxy '"
+            + sanitizeForLog(proxyName) + "'");
     }
 
     /**
@@ -216,6 +238,10 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         if (!verifyHmac(playerName, timestamp, premiumUuid, hmac)) {
             return null;
         }
+        if (!recordAndCheckReplay(playerName, timestamp, hmac)) {
+            warnThrottled("Rejected replayed perform.login for " + sanitizeForLog(playerName));
+            return null;
+        }
         return new VerifiedProxyLogin(playerName, premiumUuid);
     }
 
@@ -255,7 +281,7 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         String rejectionReason;
         if (proxySharedSecret.isEmpty()) {
             rejectionReason = "Hooks.proxySharedSecret is not configured — set the same secret on all backend servers and the proxy";
-        } else if (Math.abs(System.currentTimeMillis() - timestamp) > MAX_AGE_MILLIS) {
+        } else if (Math.abs(clockMillis.getAsLong() - timestamp) > MAX_AGE_MILLIS) {
             rejectionReason = "message has expired";
         } else {
             String expectedHmac = HashUtils.hmacSha256(proxySharedSecret,
@@ -271,7 +297,7 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
 
     /** Any client can send these messages: warn at most once per interval and keep the rest at debug level. */
     private void warnThrottled(String message) {
-        long now = System.currentTimeMillis();
+        long now = clockMillis.getAsLong();
         if (now - lastRejectionLogMillis >= REJECTION_LOG_INTERVAL_MILLIS) {
             lastRejectionLogMillis = now;
             logger.warning(message);
@@ -280,8 +306,40 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         }
     }
 
+    /**
+     * Records an accepted HMAC signature and reports whether it is fresh. A second identical
+     * {@code perform.login} (same name, timestamp and HMAC) inside the window is a replay.
+     *
+     * @return {@code true} for the first sighting, {@code false} for a replay within the window
+     */
+    boolean recordAndCheckReplay(String playerName, long timestamp, String hmac) {
+        String key = playerName + '\u0000' + timestamp + '\u0000' + hmac;
+        long now = clockMillis.getAsLong();
+        synchronized (recentHmacKeys) {
+            recentHmacKeys.values().removeIf(seenAt -> now - seenAt > REPLAY_WINDOW_MILLIS);
+            Long seenAt = recentHmacKeys.get(key);
+            if (seenAt != null) {
+                return false;
+            }
+            recentHmacKeys.put(key, now);
+            while (recentHmacKeys.size() > MAX_RECENT_HMAC_KEYS) {
+                Iterator<String> oldest = recentHmacKeys.keySet().iterator();
+                oldest.next();
+                oldest.remove();
+            }
+            return true;
+        }
+    }
+
+    /** Number of signatures currently remembered; bounded by {@link #MAX_RECENT_HMAC_KEYS}. */
+    int recentHmacKeyCount() {
+        synchronized (recentHmacKeys) {
+            return recentHmacKeys.size();
+        }
+    }
+
     /** Replaces control characters and caps the length of client-supplied text before it is logged. */
-    static String sanitizeForLog(String text) {
+    public static String sanitizeForLog(String text) {
         int length = Math.min(text.length(), 32);
         StringBuilder sb = new StringBuilder(length);
         for (int i = 0; i < length; i++) {
