@@ -8,7 +8,7 @@ import fr.xephi.authme.command.help.HelpMessage;
 import fr.xephi.authme.command.help.HelpSection;
 import org.bukkit.configuration.MemorySection;
 import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
+import tools.utils.YamlFileLoader;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -27,6 +27,9 @@ import static com.google.common.collect.Lists.newArrayList;
  */
 public class HelpTranslationVerifier {
 
+    /** Prefix of all command entries in a help translation file. */
+    private static final String COMMAND_KEY_PREFIX = "commands.";
+
     private final FileConfiguration configuration;
 
     // missing and unknown HelpSection and HelpMessage entries
@@ -37,7 +40,7 @@ public class HelpTranslationVerifier {
     private final List<String> unknownCommands = new ArrayList<>();
 
     public HelpTranslationVerifier(File translation) {
-        this.configuration = YamlConfiguration.loadConfiguration(translation);
+        this.configuration = YamlFileLoader.load(translation);
         checkFile();
     }
 
@@ -65,7 +68,7 @@ public class HelpTranslationVerifier {
     /** All command entries start with "command.", so remove that prefix. */
     private static List<String> stripCommandPrefix(List<String> entries) {
         return entries.stream()
-            .map(s -> s.substring(9))
+            .map(s -> s.substring(COMMAND_KEY_PREFIX.length()))
             .collect(Collectors.toList());
     }
 
@@ -120,7 +123,7 @@ public class HelpTranslationVerifier {
      */
     private List<String> getYamlPaths(CommandDescription command) {
         // e.g. commands.authme.register
-        String commandPath = "commands." + CommandUtils.constructParentList(command).stream()
+        String commandPath = COMMAND_KEY_PREFIX + CommandUtils.constructParentList(command).stream()
             .map(cmd -> cmd.getLabels().get(0))
             .collect(Collectors.joining("."));
         // The entire command is not present, so just add it as a missing command and don't return any YAML path

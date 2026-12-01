@@ -22,13 +22,13 @@ import fr.xephi.authme.security.crypts.EncryptionMethod;
 import org.bukkit.event.Listener;
 import tools.utils.InjectorUtils;
 import tools.utils.ToolTask;
-import tools.utils.ToolsConstants;
 
 import java.io.IOException;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -42,16 +42,27 @@ import java.util.Scanner;
  */
 public class DrawDependency implements ToolTask {
 
-    private static final String DOT_FILE = ToolsConstants.TOOLS_SOURCE_ROOT + "dependencygraph/graph.dot";
+    /** Default output directory for the generated graph, relative to the working directory. */
+    static final Path DEFAULT_OUTPUT_DIRECTORY = Paths.get("target", "dependencygraph");
 
     private static final List<Class<?>> SUPER_TYPES = buildSuperTypesList();
 
     /** Annotation types by which dependencies are identified. */
     private static final List<Class<? extends Annotation>> ANNOTATION_TYPES = ImmutableList.of(DataFolder.class);
 
+    private final Path outputFile;
     private boolean mapToSupertype;
     // Map with the graph's nodes: value is one of the key's dependencies
     private final Multimap<Class<?>, String> foundDependencies = HashMultimap.create();
+
+    /** Creates a task writing the graph into {@link #DEFAULT_OUTPUT_DIRECTORY}. */
+    public DrawDependency() {
+        this(DEFAULT_OUTPUT_DIRECTORY);
+    }
+
+    DrawDependency(Path outputDirectory) {
+        this.outputFile = outputDirectory.resolve("graph.dot");
+    }
 
     @Override
     public String getTaskName() {
@@ -84,21 +95,41 @@ public class DrawDependency implements ToolTask {
             stripNodesWithNoOutgoingEdges();
         }
 
-        // Create dot file content
-        final String pattern = "\t\"%s\" -> \"%s\";";
-        StringBuilder dotFile = new StringBuilder();
-        for (Map.Entry<Class<?>, String> entry : foundDependencies.entries()) {
-            dotFile.append("\n").append(String.format(pattern, entry.getValue(), entry.getKey().getSimpleName()));
-        }
+        writeDotFile();
+    }
 
-        // Write dot file
-        try {
-            Files.write(Paths.get(DOT_FILE), ("digraph G {\n" + dotFile + "\n}").getBytes(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+    /**
+     * Registers a dependency edge; package-private seam so tests can build a graph without scanning the sources.
+     *
+     * @param source the class that has the dependency
+     * @param dependency the class it depends on
+     */
+    void addDependency(Class<?> source, Class<?> dependency) {
+        foundDependencies.put(source, dependency.getName());
+    }
+
+    /**
+     * Renders the collected dependencies into the DOT file, creating the output directory if necessary.
+     */
+    void writeDotFile() {
+        final String pattern = "\t\"%s\" -> \"%s\";%n";
+        StringBuilder dotFile = new StringBuilder("digraph G {\n");
+        for (Map.Entry<Class<?>, String> entry : foundDependencies.entries()) {
+            dotFile.append(String.format(pattern, entry.getKey().getName(), entry.getValue()));
         }
-        System.out.println("Graph file written");
-        System.out.format("Run 'dot -Tpng %s -o graph.png' to generate image (requires GraphViz)%n", DOT_FILE);
+        dotFile.append("}\n");
+
+        Path parent = outputFile.toAbsolutePath().getParent();
+        try {
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.write(outputFile, dotFile.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not write dependency graph to '" + outputFile + "'", e);
+        }
+        System.out.println("Graph file written to '" + outputFile + "'");
+        System.out.format("Run 'dot -Tpng %s -o graph.png' to generate image (requires GraphViz)%n", outputFile);
     }
 
     private void processClass(Class<?> clazz) {
@@ -157,7 +188,7 @@ public class DrawDependency implements ToolTask {
                 result.add("@" + annotation.getSimpleName());
             } else {
                 Class<?> clazz = unwrapGenericClass(dependency.getType());
-                result.add(mapToSuper(clazz).getSimpleName());
+                result.add(mapToSuper(clazz).getName());
             }
         }
         return result;
@@ -180,13 +211,12 @@ public class DrawDependency implements ToolTask {
     private void stripNodesWithNoOutgoingEdges() {
         Map<String, Boolean> dependencies = new HashMap<>();
         for (Map.Entry<Class<?>, String> entry : foundDependencies.entries()) {
-            final String className = entry.getKey().getSimpleName();
-            dependencies.put(className, Boolean.FALSE);
+            dependencies.put(entry.getKey().getName(), Boolean.FALSE);
             dependencies.put(entry.getValue(), Boolean.TRUE);
         }
 
         foundDependencies.keys().removeIf(
-            clazz -> Boolean.FALSE.equals(dependencies.get(clazz.getSimpleName())));
+            clazz -> !Boolean.TRUE.equals(dependencies.get(clazz.getName())));
     }
 
     /**

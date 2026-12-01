@@ -6,7 +6,7 @@ import com.google.common.collect.Multimap;
 import fr.xephi.authme.message.MessageKey;
 import org.bukkit.configuration.MemorySection;
 import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
+import tools.utils.YamlFileLoader;
 
 import java.io.File;
 import java.util.Arrays;
@@ -79,7 +79,7 @@ public class MessageFileVerifier {
      * instance's fields.
      */
     private void verifyKeys() {
-        FileConfiguration configuration = YamlConfiguration.loadConfiguration(messagesFile);
+        FileConfiguration configuration = YamlFileLoader.load(messagesFile);
 
         // Check known keys (their existence + presence of all tags)
         for (MessageKey messageKey : MessageKey.values()) {
