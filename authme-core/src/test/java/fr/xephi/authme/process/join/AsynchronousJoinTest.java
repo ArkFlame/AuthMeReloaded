@@ -78,6 +78,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
@@ -173,6 +174,65 @@ public class AsynchronousJoinTest {
     }
 
     @Test
+    public void shouldIgnoreDuplicateJoinEvent() {
+        Player player = givenRegisteredPlayer();
+        // A second JOIN event arrives while the first join is still waiting on its pre-auth hook.
+        listenToPreAuth(event -> asynchronousJoin.processJoin(player));
+
+        asynchronousJoin.processJoin(player);
+
+        verify(database, times(1)).getAuth("bobby");
+        verify(limboService, times(1)).prepareLimboPlayer(player);
+        verify(limboService, times(1)).createLimboPlayer(player, true);
+    }
+
+    @Test
+    public void shouldSkipJoinWhenQuitStartsDuringPreAuthWait() {
+        Player player = givenRegisteredPlayer();
+        listenToPreAuth(event -> ProcessSharedActions.beginQuit("Bobby"));
+        try {
+            asynchronousJoin.processJoin(player);
+
+            verify(limboService, never()).createLimboPlayer(eq(player), anyBoolean());
+            verify(asynchronousLogin, never()).forceLogin(player);
+            verify(asynchronousLogin, never()).performLogin(eq(player), any(PlayerAuth.class));
+        } finally {
+            ProcessSharedActions.endQuit("Bobby");
+        }
+    }
+
+    @Test
+    public void shouldNotCreateLimboWhenQuitStartsBeforeSyncTaskRuns() {
+        PlayerPreAuthEvent.getHandlerList().unregister(preAuthListener);
+        Player player = givenRegisteredPlayer();
+        AtomicReference<Runnable> syncTask = new AtomicReference<>();
+        doAnswer(invocation -> {
+            syncTask.set(invocation.getArgument(1));
+            return null;
+        }).when(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(player), any(Runnable.class));
+
+        asynchronousJoin.processJoin(player);
+        ProcessSharedActions.beginQuit("Bobby");
+        try {
+            syncTask.get().run();
+        } finally {
+            ProcessSharedActions.endQuit("Bobby");
+        }
+
+        verify(limboService, never()).createLimboPlayer(eq(player), anyBoolean());
+    }
+
+    @Test
+    public void shouldReuseLowercaseNameForCacheLookups() {
+        Player player = givenRegisteredPlayer();
+
+        asynchronousJoin.processJoin(player);
+
+        verify(playerCache, atLeastOnce()).isAuthenticated("bobby");
+        verify(playerCache, never()).isAuthenticated("Bobby");
+    }
+
+    @Test
     public void shouldNotDispatchPreAuthEventWhenNothingListensToIt() {
         PlayerPreAuthEvent.getHandlerList().unregister(preAuthListener);
         Player player = givenRegisteredPlayer();
@@ -200,7 +260,7 @@ public class AsynchronousJoinTest {
     @ValueSource(booleans = {true, false})
     public void shouldShowLoginDialogOnlyForUnauthenticatedPlayer(boolean authenticated) {
         Player player = givenRegisteredPlayer();
-        given(playerCache.isAuthenticated("Bobby")).willReturn(authenticated);
+        given(playerCache.isAuthenticated("bobby")).willReturn(false, authenticated, false);
         if (!authenticated) {
             givenDialogUi(player);
         }
@@ -220,7 +280,7 @@ public class AsynchronousJoinTest {
     @Test
     public void shouldNotShowDelayedDialogIfPlayerGetsAuthenticatedBeforeTaskRuns() {
         Player player = givenRegisteredPlayer();
-        given(playerCache.isAuthenticated("Bobby")).willReturn(false, false, true);
+        given(playerCache.isAuthenticated("bobby")).willReturn(false, false, false, true);
         givenDialogUi(player);
 
         AtomicReference<Runnable> delayedTask = new AtomicReference<>();
@@ -493,6 +553,8 @@ public class AsynchronousJoinTest {
         verify(asynchronousLogin, never()).performLogin(eq(player), any(PlayerAuth.class));
         verify(playerCache, never()).updatePlayer(any(PlayerAuth.class));
         verify(bukkitService, never()).runTaskOptionallyAsync(any(Runnable.class));
+        // Skipping authentication must not leave the player stripped of OP by onPlayerJoinLowest.
+        verify(limboService).restorePendingOperator(player);
         verifyNoLoginDialog(player);
     }
 
