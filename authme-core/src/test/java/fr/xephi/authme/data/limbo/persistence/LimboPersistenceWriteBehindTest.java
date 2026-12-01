@@ -25,10 +25,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.mockito.ArgumentMatchers.any;
@@ -84,9 +86,28 @@ class LimboPersistenceWriteBehindTest {
         LimboPlayer limbo = mock(LimboPlayer.class);
         given(handler.getLimboPlayer(player)).willReturn(limbo);
 
+        persistence.preload(player);
         assertThat(persistence.getLimboPlayer(player), sameInstance(limbo));
         assertThat(persistence.getLimboPlayer(player), sameInstance(limbo));
 
+        verify(handler, times(1)).getLimboPlayer(player);
+    }
+
+    @Test
+    void shouldLoadOnExecutorThreadAndServeTheCachedSnapshot() {
+        Player player = mockPlayer(UUID.randomUUID());
+        LimboPlayer limbo = mock(LimboPlayer.class);
+        AtomicReference<String> readerThread = new AtomicReference<>();
+        doAnswer(invocation -> {
+            readerThread.set(Thread.currentThread().getName());
+            return limbo;
+        }).when(handler).getLimboPlayer(player);
+
+        assertThat(persistence.getLimboPlayer(player), sameInstance(limbo));
+        assertThat(persistence.getLimboPlayer(player), sameInstance(limbo));
+
+        assertThat(readerThread.get(), equalTo("AuthMe-limbo-write-behind"));
+        assertThat(readerThread.get(), not(equalTo(Thread.currentThread().getName())));
         verify(handler, times(1)).getLimboPlayer(player);
     }
 
@@ -152,6 +173,23 @@ class LimboPersistenceWriteBehindTest {
     }
 
     @Test
+    void shouldExecuteQueuedDeletionBeforeShutdownReturns() {
+        Player player = mockPlayer(UUID.randomUUID());
+        CountDownLatch deletionSeen = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            deletionSeen.countDown();
+            return null;
+        }).when(handler).removeLimboPlayer(player);
+
+        persistence.removeLimboPlayer(player);
+        persistence.shutdown();
+
+        // shutdown waits for the writer, so the queued deletion has run by the time it returns.
+        assertThat(deletionSeen.getCount(), is(0L));
+        verify(handler, times(1)).removeLimboPlayer(player);
+    }
+
+    @Test
     void shouldReturnNullForMalformedJsonWithoutThrowing(@TempDir File dataFolder) throws IOException {
         IndividualFilesPersistenceHandler realHandler = new IndividualFilesPersistenceHandler(dataFolder, bukkitService);
         ReflectionTestUtils.setField(LimboPersistence.class, persistence, "handler", realHandler);
@@ -160,7 +198,9 @@ class LimboPersistenceWriteBehindTest {
         Files.createDirectories(folder.toPath());
         Files.write(new File(folder, "data.json").toPath(), "{ not json".getBytes(StandardCharsets.UTF_8));
 
-        assertThat(persistence.getLimboPlayer(mockPlayer(uuid)), nullValue());
+        Player player = mockPlayer(uuid);
+        persistence.preload(player);
+        assertThat(persistence.getLimboPlayer(player), nullValue());
     }
 
     @Test
