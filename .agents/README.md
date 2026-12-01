@@ -1,7 +1,9 @@
 # Multi-agent workflow
 
 AuthMeRemastered is refactored by an orchestrator plus a pool of up to 20 isolated CODER workers.
-This directory is the shared memory of that process.
+This directory is the shared memory of that process. The binding contract for scope, commands and
+quality rules is [AGENTS.md](../AGENTS.md); [docs/REMASTER.md](../docs/REMASTER.md) records the
+architecture and the lean-change history.
 
 ## Layout
 
@@ -10,6 +12,7 @@ This directory is the shared memory of that process.
   README.md              this file
   registry.md            live workstream table: scope, branch, status, evidence
   integration.md         merge order, verification log, known cross-cutting decisions
+  sessions.md            worktree/session assignments and pool ceiling
   prompts/coder.md       the brief template the orchestrator fills for every worker
   prompts/reviewer.md    read-only review brief
   skills/java-lean/SKILL.md      Java cleanup and performance rules
@@ -25,6 +28,23 @@ This directory is the shared memory of that process.
 - A worker may edit only its briefed paths. This keeps merges conflict-free by construction.
 - The orchestrator merges workstream branches into `master` in dependency order and runs the full
   reactor tests. Worker commits are the unit of integration.
+
+## Worker cycle
+
+1. The orchestrator briefs a worker with its owned paths, branch and worktree.
+2. The worker edits only those paths, runs the scoped offline checks once, and commits its branch
+   with a focused message; it never pushes.
+3. It writes `.agents/reports/<WS-ID>.md` (max 40 lines) and replies with status plus
+   `git rev-parse HEAD` and `git status --short`.
+4. The orchestrator verifies the hash, merges in dependency order, then runs module tests and the
+   full `mvn -o test` with JDK 25. Only a green reactor is PASS.
+
+## Commands
+
+Use the offline (`-o`) command table in [AGENTS.md](../AGENTS.md). The full reactor needs JDK 25 at
+`/usr/lib/jvm/zulu25-ca-amd64`; never run two Maven processes against the same `authme-core/target`.
+Worker runs are scoped and deterministic: no live server tests, no network calls and no long hash
+benchmarks.
 
 ## Status vocabulary
 

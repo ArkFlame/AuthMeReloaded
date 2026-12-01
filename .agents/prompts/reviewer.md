@@ -1,6 +1,6 @@
 # Reviewer brief (read-only)
 
-Role: REVIEWER. Do not edit anything.
+Role: REVIEWER. Do not edit anything. The binding rules are in [AGENTS.md](../../AGENTS.md).
 
 Review the diff `<BASE>..<HEAD>` in `<WORKTREE>` for:
 1. Behavior changes not covered by tests.

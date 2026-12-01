@@ -88,6 +88,13 @@ mvn test -Dtest=ClassName#methodName -pl authme-core
 mvn clean verify -pl authme-core -am
 ```
 
+## Worker and CI verification
+
+Worker runs use the offline (`-o`) command table in [AGENTS.md](../AGENTS.md) and
+[REMASTER.md](REMASTER.md), with `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64` for the full reactor.
+No live server tests, no network calls and no long hash benchmarks; only a green `mvn -o test`
+reactor counts as PASS after merge.
+
 ## Running development tools
 
 The tooling lives in `authme-tools`, but you can run it directly from the repository root through the Maven reactor.
