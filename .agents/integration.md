@@ -12,3 +12,9 @@ Each entry: workstream, commit, merge result, verification command, result.
 ## Merges
 
 _None yet._
+
+## Baseline verification (before any merge)
+
+Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+Result: BUILD SUCCESS, all eight modules; authme-core 122 tests in its surefire summary, zero failures/errors.
+Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/baseline-tests.log`.
