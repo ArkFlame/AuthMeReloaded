@@ -3,8 +3,10 @@ package fr.xephi.authme.task;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -44,5 +46,18 @@ class MessageTaskTest {
         task.run();
 
         verify(player, never()).sendMessage(any(String[].class));
+    }
+
+    @Test
+    void shouldNotLetSendFailureEscapeRepeatingTask() {
+        Player player = mock(Player.class);
+        given(player.isOnline()).willReturn(true);
+        given(player.getName()).willReturn("Tester");
+        doThrow(new IllegalStateException("send failed")).when(player).sendMessage(any(String[].class));
+        MessageTask task = new MessageTask(player, new String[]{"first"});
+
+        assertDoesNotThrow(task::run);
+
+        verify(player).sendMessage(any(String[].class));
     }
 }

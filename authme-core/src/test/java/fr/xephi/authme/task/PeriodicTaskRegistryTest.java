@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.LongSupplier;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -19,6 +20,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -105,6 +107,24 @@ class PeriodicTaskRegistryTest {
         assertEquals(2, reads.get());
         assertEquals(30L, registry.getPeriodTicks("cleanup"));
         verify(bukkitService, times(2)).runTaskTimerAsynchronously(task, 30L, 30L);
+    }
+
+    @Test
+    void shouldCancelRemainingTasksWhenOneHandleFails() {
+        CancellableTask failingHandle = mock(CancellableTask.class);
+        doThrow(new IllegalStateException("cancel failed")).when(failingHandle).cancel();
+        given(bukkitService.runTaskTimerAsynchronously(any(Runnable.class), anyLong(), anyLong()))
+            .willReturn(failingHandle, asyncHandle);
+        PeriodicTaskRegistry registry = new PeriodicTaskRegistry(bukkitService);
+        Runnable task = () -> { };
+        registry.registerAsync("first", task, 1L, () -> 5L);
+        registry.registerAsync("second", task, 1L, () -> 5L);
+
+        assertDoesNotThrow(registry::close);
+
+        verify(failingHandle).cancel();
+        verify(asyncHandle).cancel();
+        assertTrue(registry.isClosed());
     }
 
     @Test

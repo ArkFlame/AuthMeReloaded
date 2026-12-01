@@ -1,5 +1,7 @@
 package fr.xephi.authme.task;
 
+import fr.xephi.authme.ConsoleLogger;
+import fr.xephi.authme.output.ConsoleLoggerFactory;
 import org.bukkit.entity.Player;
 
 /**
@@ -8,6 +10,8 @@ import org.bukkit.entity.Player;
  * plain {@link Runnable} and holds no Bukkit scheduler state itself.
  */
 public class MessageTask implements Runnable {
+
+    private final ConsoleLogger logger = ConsoleLoggerFactory.get(MessageTask.class);
 
     private final Player player;
     private final String[] message;
@@ -33,7 +37,12 @@ public class MessageTask implements Runnable {
         // A repeating reminder may still be pending after the player has left or the plugin was
         // disabled; never send to an offline player.
         if (!isMuted && player.isOnline()) {
-            player.sendMessage(message);
+            try {
+                player.sendMessage(message);
+            } catch (RuntimeException e) {
+                // An exception escaping a repeating task makes Bukkit cancel it for good.
+                logger.logException("Could not send a reminder to '" + player.getName() + "':", e);
+            }
         }
     }
 }
