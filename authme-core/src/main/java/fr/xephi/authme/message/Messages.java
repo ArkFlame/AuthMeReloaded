@@ -146,16 +146,12 @@ public class Messages {
         String formatted = message.indexOf('&') >= 0
             ? ChatColor.translateAlternateColorCodes('&', message)
             : message;
-        // String.replace allocates regex machinery even when the tag is absent, so only
-        // apply a conversion when its tag is actually present in the message.
-        formatted = replaceIfPresent(formatted, NEWLINE_TAG, "\n");
-        formatted = replaceIfPresent(formatted, USERNAME_TAG, name);
-        formatted = replaceIfPresent(formatted, DISPLAYNAME_TAG, displayName);
+        // String.replace already returns the original instance when the tag is absent, so no
+        // extra contains() pass is needed here.
+        formatted = formatted.replace(NEWLINE_TAG, "\n");
+        formatted = formatted.replace(USERNAME_TAG, name);
+        formatted = formatted.replace(DISPLAYNAME_TAG, displayName);
         return formatted;
-    }
-
-    private static String replaceIfPresent(String message, String tag, String value) {
-        return message.contains(tag) ? message.replace(tag, value) : message;
     }
 
     /**
@@ -190,7 +186,7 @@ public class Messages {
         String[] tags = key.getTags();
         if (replacements.length == tags.length) {
             for (int i = 0; i < tags.length; ++i) {
-                message = replaceIfPresent(message, tags[i], replacements[i]);
+                message = message.replace(tags[i], replacements[i]);
             }
         } else {
             logger.warning("Invalid number of replacements for message key '" + key + "'");
