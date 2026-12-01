@@ -123,6 +123,10 @@ public class AsynchronousLogin implements AsynchronousProcess {
     private void login(Player player, String password, boolean quiet) {
         String name = player.getName();
         String lowerCaseName = name.toLowerCase(Locale.ROOT);
+        // A quit already in progress owns the auth state; do not log a departing player back in.
+        if (ProcessSharedActions.isQuitting(lowerCaseName)) {
+            return;
+        }
         // Ignore a duplicate request while the same player's login is still being processed
         if (!loginsInProgress.add(lowerCaseName)) {
             return;
@@ -151,7 +155,7 @@ public class AsynchronousLogin implements AsynchronousProcess {
                 showTotpDialogIfEnabled(player, lowerCaseName);
                 // TODO #1141: Check if we should check limbo state before processing password
             } else {
-                doPerformLogin(player, name, ip, auth, quiet);
+                doPerformLogin(player, name, lowerCaseName, ip, auth, quiet);
             }
         } finally {
             loginsInProgress.remove(lowerCaseName);
@@ -232,7 +236,10 @@ public class AsynchronousLogin implements AsynchronousProcess {
         if (tempbanManager.shouldTempban(ip)) {
             tempbanManager.tempbanPlayer(player);
         } else if (service.getProperty(RestrictionSettings.KICK_ON_WRONG_PASSWORD)) {
-            ProcessSharedActions.kickPlayer(bukkitService, player, service.retrieveSingleMessage(player, MessageKey.WRONG_PASSWORD));
+            // Resolve the localized message on the player's thread; only the kick itself used to be scheduled.
+            bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player, () ->
+                ProcessSharedActions.kickPlayer(bukkitService, player,
+                    service.retrieveSingleMessage(player, MessageKey.WRONG_PASSWORD)));
         } else {
             service.send(player, MessageKey.WRONG_PASSWORD);
 
@@ -263,12 +270,17 @@ public class AsynchronousLogin implements AsynchronousProcess {
     /** Sets the player to the logged in state. */
     public void performLogin(Player player, PlayerAuth auth) {
         // Callers outside the login flow have no IP resolved yet; doPerformLogin resolves it lazily
-        doPerformLogin(player, player.getName(), null, auth, false);
+        String name = player.getName();
+        doPerformLogin(player, name, name.toLowerCase(Locale.ROOT), null, auth, false);
     }
 
-    private void doPerformLogin(Player player, String name, String ip, PlayerAuth auth, boolean proxyInitiated) {
+    private void doPerformLogin(Player player, String name, String lowerCaseName, String ip, PlayerAuth auth,
+                                boolean proxyInitiated) {
+        if (ProcessSharedActions.isQuitting(lowerCaseName)) {
+            return;
+        }
         // A concurrent login attempt may have authenticated the player already; never log in twice
-        if (playerCache.isAuthenticated(name)) {
+        if (playerCache.isAuthenticated(lowerCaseName)) {
             logger.fine("Player '" + name + "' is already authenticated, aborted duplicate login");
             return;
         }
@@ -306,13 +318,14 @@ public class AsynchronousLogin implements AsynchronousProcess {
 
         // makes player loggedin
         playerCache.updatePlayer(auth);
-        dataSource.setLogged(name);
+        dataSource.setLogged(lowerCaseName);
         sessionService.grantSession(player);
 
-        if (!player.isOnline()) {
-            playerCache.removePlayer(name);
-            dataSource.setUnlogged(name);
-            sessionService.revokeSession(name);
+        // Recheck after committing the auth: a quit may have started while the database was busy.
+        if (!player.isOnline() || ProcessSharedActions.isQuitting(lowerCaseName)) {
+            playerCache.removePlayer(lowerCaseName);
+            dataSource.setUnlogged(lowerCaseName);
+            sessionService.revokeSession(lowerCaseName);
             logger.warning("Player '" + name + "' quit during the login process, login reverted");
             return;
         }

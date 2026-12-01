@@ -9,6 +9,7 @@ import fr.xephi.authme.events.RestoreInventoryEvent;
 import fr.xephi.authme.permission.PermissionsManager;
 import fr.xephi.authme.permission.PlayerStatePermission;
 import fr.xephi.authme.platform.DialogAdapter;
+import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.process.SynchronousProcess;
 import fr.xephi.authme.service.DialogStateService;
 import fr.xephi.authme.service.BukkitService;
@@ -110,6 +111,12 @@ public class ProcessSyncPlayerLogin implements SynchronousProcess {
         } else {
             limboService.restorePendingOperator(player);
             limboService.restoreSpeedsForAutoLogin(player);
+        }
+
+        // Limbo state is restored even for a departing player, but no messages, events or commands
+        // may be sent after it has quit (the quit handler owns those).
+        if (!player.isOnline() || ProcessSharedActions.isQuitting(name)) {
+            return;
         }
 
         if (commonService.getProperty(PROTECT_INVENTORY_BEFORE_LOGIN)) {
