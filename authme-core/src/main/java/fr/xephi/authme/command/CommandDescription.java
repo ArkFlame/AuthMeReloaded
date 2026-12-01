@@ -1,6 +1,7 @@
 package fr.xephi.authme.command;
 
 import fr.xephi.authme.permission.PermissionNode;
+import com.google.common.collect.ImmutableList;
 import fr.xephi.authme.util.StringUtils;
 
 import java.util.ArrayList;
@@ -54,6 +55,9 @@ public class CommandDescription {
      * Permission node required to execute this command.
      */
     private final PermissionNode permission;
+    /** Precomputed argument counts, so checking the argument count is O(1) on each dispatch. */
+    private final int minimumArguments;
+    private final int maximumArguments;
 
     /**
      * Private constructor.
@@ -77,8 +81,16 @@ public class CommandDescription {
         this.detailedDescription = detailedDescription;
         this.executableCommand = executableCommand;
         this.parent = parent;
-        this.arguments = arguments;
+        this.arguments = ImmutableList.copyOf(arguments);
         this.permission = permission;
+        int mandatory = 0;
+        for (CommandArgumentDescription argument : arguments) {
+            if (!argument.isOptional()) {
+                ++mandatory;
+            }
+        }
+        this.minimumArguments = mandatory;
+        this.maximumArguments = arguments.size();
     }
 
     /**
@@ -154,6 +166,24 @@ public class CommandDescription {
     }
 
     /**
+     * Returns the number of mandatory arguments, computed when this command was built.
+     *
+     * @return the minimum number of arguments required to invoke this command
+     */
+    public int getMinimumArguments() {
+        return minimumArguments;
+    }
+
+    /**
+     * Returns the total number of declared arguments, computed when this command was built.
+     *
+     * @return the maximum number of arguments this command accepts
+     */
+    public int getMaximumArguments() {
+        return maximumArguments;
+    }
+
+    /**
      * Return a short description of the command.
      *
      * @return Command description.
@@ -210,6 +240,14 @@ public class CommandDescription {
             CommandDescription command = build();
 
             if (parent != null) {
+                for (CommandDescription sibling : parent.children) {
+                    for (String label : command.labels) {
+                        if (sibling.hasLabel(label)) {
+                            throw new IllegalStateException("Command label '" + label + "' is already registered "
+                                + "for parent '" + parent.getLabels().get(0) + "'");
+                        }
+                    }
+                }
                 parent.children.add(command);
             }
             return command;

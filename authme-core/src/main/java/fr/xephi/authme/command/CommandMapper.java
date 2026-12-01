@@ -8,10 +8,12 @@ import org.bukkit.command.CommandSender;
 
 import javax.inject.Inject;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import static fr.xephi.authme.command.FoundResultStatus.INCORRECT_ARGUMENTS;
@@ -31,13 +33,38 @@ public class CommandMapper {
     /** Prefix that may be used in the base label to explicitly refer to this plugin. */
     private static final String AUTHME_PREFIX = "authme:";
 
-    private final Collection<CommandDescription> baseCommands;
     private final PermissionsManager permissionsManager;
+    /** Case-insensitive base-label lookup, computed once instead of scanning all commands per invocation. */
+    private final Map<String, List<CommandDescription>> baseCommandsByLabel;
+    /** Case-insensitive child-label lookup per base command, computed once at construction. */
+    private final Map<CommandDescription, Map<String, List<CommandDescription>>> childrenByLabel;
+    /** All executable classes, computed once at construction. */
+    private final Set<Class<? extends ExecutableCommand>> commandClasses;
 
     @Inject
     public CommandMapper(CommandInitializer commandInitializer, PermissionsManager permissionsManager) {
-        this.baseCommands = commandInitializer.getCommands();
         this.permissionsManager = permissionsManager;
+        this.baseCommandsByLabel = new HashMap<>();
+        this.childrenByLabel = new HashMap<>();
+        Set<Class<? extends ExecutableCommand>> classes = new HashSet<>();
+        for (CommandDescription base : commandInitializer.getCommands()) {
+            classes.add(base.getExecutableCommand());
+            registerLabels(baseCommandsByLabel, base.getLabels(), base);
+            Map<String, List<CommandDescription>> children = new HashMap<>();
+            for (CommandDescription child : base.getChildren()) {
+                classes.add(child.getExecutableCommand());
+                registerLabels(children, child.getLabels(), child);
+            }
+            childrenByLabel.put(base, children);
+        }
+        this.commandClasses = Collections.unmodifiableSet(classes);
+    }
+
+    private static void registerLabels(Map<String, List<CommandDescription>> map, List<String> labels,
+                                       CommandDescription command) {
+        for (String label : labels) {
+            map.computeIfAbsent(label.toLowerCase(Locale.ROOT), key -> new ArrayList<>(1)).add(command);
+        }
     }
 
     /**
@@ -80,14 +107,7 @@ public class CommandMapper {
      * @see CommandInitializer#getCommands
      */
     public Set<Class<? extends ExecutableCommand>> getCommandClasses() {
-        Set<Class<? extends ExecutableCommand>> classes = new HashSet<>();
-        for (CommandDescription command : baseCommands) {
-            classes.add(command.getExecutableCommand());
-            for (CommandDescription child : command.getChildren()) {
-                classes.add(child.getExecutableCommand());
-            }
-        }
-        return classes;
+        return commandClasses;
     }
 
     /**
@@ -131,14 +151,13 @@ public class CommandMapper {
     }
 
     private CommandDescription getBaseCommand(String label) {
+        if (label == null) {
+            return null;
+        }
         String baseLabel = label.regionMatches(true, 0, AUTHME_PREFIX, 0, AUTHME_PREFIX.length())
             ? label.substring(AUTHME_PREFIX.length()) : label;
-        for (CommandDescription command : baseCommands) {
-            if (command.hasLabel(baseLabel)) {
-                return command;
-            }
-        }
-        return null;
+        List<CommandDescription> matches = baseCommandsByLabel.get(baseLabel.toLowerCase(Locale.ROOT));
+        return matches == null ? null : matches.get(0);
     }
 
     /**
@@ -151,15 +170,20 @@ public class CommandMapper {
      *
      * @return A command if there was a complete match (including proper argument count), null otherwise
      */
-    private static CommandDescription getSuitableChild(CommandDescription baseCommand, List<String> parts) {
+    private CommandDescription getSuitableChild(CommandDescription baseCommand, List<String> parts) {
         if (Utils.isCollectionEmpty(parts)) {
             return null;
         }
 
-        final String label = parts.get(0);
+        Map<String, List<CommandDescription>> children = childrenByLabel.get(baseCommand);
+        List<CommandDescription> matches = children == null ? null
+            : children.get(parts.get(0).toLowerCase(Locale.ROOT));
+        if (matches == null) {
+            return null;
+        }
         final int argumentCount = parts.size() - 1;
-        for (CommandDescription child : baseCommand.getChildren()) {
-            if (child.hasLabel(label) && hasSuitableArgumentCount(child, argumentCount)) {
+        for (CommandDescription child : matches) {
+            if (hasSuitableArgumentCount(child, argumentCount)) {
                 return child;
             }
         }
@@ -167,15 +191,15 @@ public class CommandMapper {
     }
 
     private FoundCommandResult createResult(CommandSender sender, CommandDescription command,
-                                             List<String> labels, List<String> arguments) {
+                                            List<String> labels, List<String> arguments) {
         FoundResultStatus status = sender != null && !permissionsManager.hasPermission(sender, command.getPermission())
             ? FoundResultStatus.NO_PERMISSION : FoundResultStatus.SUCCESS;
         return new FoundCommandResult(command, labels, arguments, 0.0, status);
     }
 
     private static boolean hasSuitableArgumentCount(CommandDescription command, int argumentCount) {
-        return argumentCount >= CommandUtils.getMinNumberOfArguments(command)
-            && argumentCount <= CommandUtils.getMaxNumberOfArguments(command);
+        return argumentCount >= command.getMinimumArguments()
+            && argumentCount <= command.getMaximumArguments();
     }
 
     private static double getLabelDifference(CommandDescription command, String givenLabel) {

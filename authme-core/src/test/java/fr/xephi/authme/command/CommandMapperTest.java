@@ -240,6 +240,45 @@ class CommandMapperTest {
     }
 
     @Test
+    void shouldMapUppercasePrefixedBaseAndMixedCaseAlias() {
+        // given
+        setPermission(true);
+
+        // when
+        FoundCommandResult result = mapper.mapPartsToCommand(sender, asList("AUTHME:UNREG", "Betty"));
+
+        // then
+        assertThat(result.getResultStatus(), equalTo(FoundResultStatus.SUCCESS));
+        assertThat(result.getCommandDescription(), equalTo(getCommandWithLabel(commands, "unregister")));
+        assertThat(result.getLabels(), contains("AUTHME:UNREG"));
+    }
+
+    @ParameterizedTest(name = "alias: {0}")
+    @ValueSource(strings = {"login", "register", "reg", "r"})
+    void shouldCheckPermissionForEveryAlias(String alias) {
+        // given
+        setPermission(false);
+        List<String> parts = "login".equals(alias)
+            ? asList("authme", alias, "pass") : asList("authme", alias, "pass", "pass");
+
+        // when
+        FoundCommandResult result = mapper.mapPartsToCommand(sender, parts);
+
+        // then
+        assertThat(result.getResultStatus(), equalTo(FoundResultStatus.NO_PERMISSION));
+    }
+
+    @Test
+    void shouldReturnMissingBaseForNullLabel() {
+        // when
+        FoundCommandResult result = mapper.mapPartsToCommand(sender,
+            Collections.singletonList(null));
+
+        // then
+        assertThat(result.getResultStatus(), equalTo(FoundResultStatus.MISSING_BASE_COMMAND));
+    }
+
+    @Test
     void shouldReturnExecutableCommandClasses() {
         // given / when
         Set<Class<? extends ExecutableCommand>> commandClasses = mapper.getCommandClasses();

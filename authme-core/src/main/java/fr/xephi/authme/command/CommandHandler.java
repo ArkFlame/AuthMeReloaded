@@ -10,11 +10,10 @@ import org.bukkit.command.CommandSender;
 
 import javax.inject.Inject;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Set;
 
 /**
  * The AuthMe command handler, responsible for invoking the correct {@link ExecutableCommand} based on incoming
@@ -36,7 +35,7 @@ public class CommandHandler {
     /**
      * Map with ExecutableCommand children. The key is the type of the value.
      */
-    private final Map<Class<? extends ExecutableCommand>, ExecutableCommand> commands = new HashMap<>();
+    private final Map<Class<? extends ExecutableCommand>, ExecutableCommand> commands;
 
     @Inject
     CommandHandler(Factory<ExecutableCommand> commandFactory, CommandMapper commandMapper,
@@ -45,8 +44,11 @@ public class CommandHandler {
         this.permissionsManager = permissionsManager;
         this.messages = messages;
         this.helpProvider = helpProvider;
-        commandMapper.getCommandClasses()
-            .forEach(clazz -> commands.put(clazz, commandFactory.newInstance(clazz)));
+        Set<Class<? extends ExecutableCommand>> commandClasses = commandMapper.getCommandClasses();
+        commands = new HashMap<>(commandClasses.size());
+        for (Class<? extends ExecutableCommand> clazz : commandClasses) {
+            commands.put(clazz, commandFactory.newInstance(clazz));
+        }
     }
 
     /**
@@ -61,14 +63,15 @@ public class CommandHandler {
      */
     public boolean processCommand(CommandSender sender, String bukkitCommandLabel, String[] bukkitArgs) {
         // Add the Bukkit command label to the front so we get a list like [authme, register, bobby, mysecret].
-        // Blank arguments are filtered out centrally in the List overload below.
-        List<String> parts = new ArrayList<>();
-        parts.add(bukkitCommandLabel);
+        List<String> parts = new ArrayList<>(bukkitArgs == null ? 1 : bukkitArgs.length + 1);
+        addNonBlank(parts, bukkitCommandLabel);
         if (bukkitArgs != null) {
-            Collections.addAll(parts, bukkitArgs);
+            for (String argument : bukkitArgs) {
+                addNonBlank(parts, argument);
+            }
         }
 
-        return processCommand(sender, parts);
+        return processFilteredCommand(sender, parts);
     }
 
     /**
@@ -79,10 +82,23 @@ public class CommandHandler {
      * @return true if the command was executed, false otherwise
      */
     public boolean processCommand(CommandSender sender, List<String> parts) {
-        List<String> nonEmptyParts = parts == null ? Collections.emptyList()
-            : parts.stream().filter(argument -> !StringUtils.isBlank(argument))
-                .collect(Collectors.toList());
-        FoundCommandResult result = commandMapper.mapPartsToCommand(sender, nonEmptyParts);
+        List<String> nonEmptyParts = new ArrayList<>(parts == null ? 0 : parts.size());
+        if (parts != null) {
+            for (String part : parts) {
+                addNonBlank(nonEmptyParts, part);
+            }
+        }
+        return processFilteredCommand(sender, nonEmptyParts);
+    }
+
+    private static void addNonBlank(List<String> parts, String part) {
+        if (!StringUtils.isBlank(part)) {
+            parts.add(part);
+        }
+    }
+
+    private boolean processFilteredCommand(CommandSender sender, List<String> parts) {
+        FoundCommandResult result = commandMapper.mapPartsToCommand(sender, parts);
         handleCommandResult(sender, result);
         return !FoundResultStatus.MISSING_BASE_COMMAND.equals(result.getResultStatus());
     }

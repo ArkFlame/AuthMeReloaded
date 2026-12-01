@@ -79,6 +79,15 @@ class CommandParsingEdgeCaseTest {
     }
 
     @Test
+    void shouldIgnoreNullBukkitLabel() {
+        // when
+        handler.processCommand(sender, null, new String[]{"authme", " login "});
+
+        // then
+        verify(commandMapper).mapPartsToCommand(sender, asList("authme", " login "));
+    }
+
+    @Test
     void shouldTreatNullOrEmptyBukkitArgsAsNoArguments() {
         // when
         handler.processCommand(sender, "authme", null);
