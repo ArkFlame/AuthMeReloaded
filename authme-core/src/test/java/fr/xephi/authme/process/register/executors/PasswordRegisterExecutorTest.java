@@ -1,6 +1,5 @@
 package fr.xephi.authme.process.register.executors;
 
-import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.message.MessageKey;
 import fr.xephi.authme.process.SyncProcessManager;
@@ -25,11 +24,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static fr.xephi.authme.AuthMeMatchers.equalToHash;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.AuthMeMatchers.hasAuthBasicData;
+import static fr.xephi.authme.process.ProcessTestFixtures.assertRegistrationDateWithin;
+import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static fr.xephi.authme.service.BukkitServiceTestHelper.setBukkitServiceToScheduleSyncDelayedTaskWithEntityAndDelay;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.greaterThan;
-import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -80,15 +79,16 @@ class PasswordRegisterExecutorTest {
     void shouldCreatePlayerAuth() {
         given(passwordSecurity.computeHash(anyString(), anyString())).willAnswer(
             invocation -> new HashedPassword(invocation.getArgument(0)));
-        Player player = mockPlayerWithName("S1m0N");
-        TestHelper.mockIpAddressToPlayer(player, "123.45.67.89");
+        Player player = mockPlayer("S1m0N", "123.45.67.89");
         PasswordRegisterParams params = PasswordRegisterParams.of(player, "pass", "mail@example.org");
 
+        long before = System.currentTimeMillis();
         PlayerAuth auth = executor.buildPlayerAuth(params);
+        long after = System.currentTimeMillis();
 
         assertThat(auth, hasAuthBasicData("s1m0n", "S1m0N", "mail@example.org", null));
         assertThat(auth.getRegistrationIp(), equalTo("123.45.67.89"));
-        assertThat(Math.abs(auth.getRegistrationDate() - System.currentTimeMillis()), not(greaterThan(500L)));
+        assertRegistrationDateWithin(auth, before, after);
         assertThat(auth.getPassword(), equalToHash("pass"));
     }
 

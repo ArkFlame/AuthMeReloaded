@@ -21,7 +21,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -147,11 +146,12 @@ class TotpAuthenticatorTest {
     @Test
     void shouldAcceptCodeOnlyOnceUnderConcurrentChecks() throws Exception {
         int threadCount = 8;
-        CyclicBarrier ready = new CyclicBarrier(threadCount + 1);
-        CountDownLatch releaseAuthorize = new CountDownLatch(1);
+        // All checks pass the fast replay guard before authorize, so waiting here guarantees they
+        // contend for the replay lock without relying on a fixed sleep.
+        CyclicBarrier allAuthorizing = new CyclicBarrier(threadCount);
 
         given(googleAuthenticator.authorize(SECRET, CODE)).willAnswer(invocation -> {
-            releaseAuthorize.await(5, TimeUnit.SECONDS);
+            allAuthorizing.await(5, TimeUnit.SECONDS);
             return true;
         });
 
@@ -159,15 +159,9 @@ class TotpAuthenticatorTest {
         List<Future<Boolean>> results = new ArrayList<>();
         try {
             for (int i = 0; i < threadCount; i++) {
-                results.add(executor.submit(() -> {
-                    ready.await();
-                    return totpAuthenticator.checkCode("pl", SECRET, Integer.toString(CODE));
-                }));
+                results.add(executor.submit(() ->
+                    totpAuthenticator.checkCode("pl", SECRET, Integer.toString(CODE))));
             }
-            ready.await();
-            // Give every worker time to reach the replay check / authorize before releasing it.
-            Thread.sleep(300);
-            releaseAuthorize.countDown();
 
             int accepted = 0;
             for (Future<Boolean> result : results) {
@@ -177,7 +171,6 @@ class TotpAuthenticatorTest {
             }
             assertThat(accepted, equalTo(1));
         } finally {
-            releaseAuthorize.countDown();
             executor.shutdownNow();
         }
     }
@@ -186,9 +179,10 @@ class TotpAuthenticatorTest {
     void shouldRemoveOldEntries() {
         Table<String, Integer, Long> usedCodes = ReflectionTestUtils.getFieldValue(
             TotpAuthenticator.class, totpAuthenticator, "usedCodes");
-        usedCodes.put("bobby", 414213, System.currentTimeMillis());
-        usedCodes.put("charlie", 732050, System.currentTimeMillis() - 6 * Utils.MILLIS_PER_MINUTE);
-        usedCodes.put("bobby", 236067, System.currentTimeMillis() - 9 * Utils.MILLIS_PER_MINUTE);
+        long now = System.currentTimeMillis();
+        usedCodes.put("bobby", 414213, now);
+        usedCodes.put("charlie", 732050, now - 6 * Utils.MILLIS_PER_MINUTE);
+        usedCodes.put("bobby", 236067, now - 9 * Utils.MILLIS_PER_MINUTE);
 
         totpAuthenticator.performCleanup();
 

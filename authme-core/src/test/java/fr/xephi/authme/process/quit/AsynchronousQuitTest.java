@@ -23,11 +23,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
+import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -70,8 +71,7 @@ class AsynchronousQuitTest {
 
     @Test
     void shouldDropAutoLoginGrantsOnQuit() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn("Bobby");
+        Player player = mockPlayerWithName("Bobby");
 
         asynchronousQuit.processQuit(player);
 
@@ -107,8 +107,7 @@ class AsynchronousQuitTest {
 
     @Test
     void shouldKeepSessionUpdateWhenAddressIsAlreadyGone() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn("Bobby");
+        Player player = mockPlayerWithName("Bobby");
         given(player.getAddress()).willReturn(null);
         given(playerCache.isAuthenticated("bobby")).willReturn(true);
         given(playerCache.getAuth("bobby")).willReturn(
@@ -124,9 +123,7 @@ class AsynchronousQuitTest {
     }
 
     private Player mockLoggedInPlayer() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn("Bobby");
-        TestHelper.mockIpAddressToPlayer(player, "203.0.113.5");
+        Player player = mockPlayer("Bobby", "203.0.113.5");
         given(playerCache.isAuthenticated("bobby")).willReturn(true);
         given(service.getProperty(PluginSettings.SESSIONS_ENABLED)).willReturn(true);
         return player;

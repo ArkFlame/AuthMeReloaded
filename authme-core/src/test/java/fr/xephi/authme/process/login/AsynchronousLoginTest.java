@@ -49,6 +49,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
+import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
@@ -359,12 +360,6 @@ class AsynchronousLoginTest {
         given(commonService.getProperty(PluginSettings.USE_ASYNC_TASKS)).willReturn(false);
         given(loginCaptchaManager.isCaptchaRequired("bobby")).willReturn(false);
         given(passwordSecurity.comparePassword("hunter2", auth.getPassword(), "bobby")).willReturn(true);
-    }
-
-    private static Player mockPlayer(String name, String ip) {
-        Player player = mockPlayerWithName(name);
-        TestHelper.mockIpAddressToPlayer(player, ip);
-        return player;
     }
 
     private static DialogWindowSpec createDialogSpec(String title, String buttonLabel) {

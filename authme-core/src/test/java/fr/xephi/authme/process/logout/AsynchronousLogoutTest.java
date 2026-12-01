@@ -15,6 +15,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
@@ -46,8 +47,7 @@ class AsynchronousLogoutTest {
     private BungeeSender bungeeSender;
     @Test
     void shouldUnauthenticatePlayerEvenIfSessionUpdateFails() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn("Bobby");
+        Player player = mockPlayerWithName("Bobby");
         PlayerAuth auth = mock(PlayerAuth.class);
         given(playerCache.getAuth("bobby")).willReturn(auth);
         doThrow(IllegalStateException.class).when(database).updateSession(auth);
@@ -61,8 +61,7 @@ class AsynchronousLogoutTest {
 
     @Test
     void shouldKeepSessionStartedByNewLoginDuringLogout() {
-        Player player = mock(Player.class);
-        given(player.getName()).willReturn("Bobby");
+        Player player = mockPlayerWithName("Bobby");
         PlayerAuth oldAuth = mock(PlayerAuth.class);
         PlayerAuth newAuth = mock(PlayerAuth.class);
         given(playerCache.getAuth("bobby")).willReturn(oldAuth, newAuth);
