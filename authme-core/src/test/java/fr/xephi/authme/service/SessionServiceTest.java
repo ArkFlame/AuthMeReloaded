@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -180,6 +181,54 @@ class SessionServiceTest extends SessionServiceTestFixture {
     }
 
     @Test
+    void concurrentResumeChecksForSamePlayerDoNotBlockOnEachOtherAndResumeOnce() throws Exception {
+        // given: the datasource blocks the first caller inside its session lookup
+        CountDownLatch dbEntered = new CountDownLatch(1);
+        CountDownLatch releaseDb = new CountDownLatch(1);
+        Player first = TestPlayerFactory.mockPlayerWithNameAndIp(NAME, IP);
+        Player second = mockPlayerWithName(NAME);
+        given(dataSource.hasSession(NAME)).willAnswer(invocation -> {
+            dbEntered.countDown();
+            if (!releaseDb.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Datasource lookup was never released");
+            }
+            return true;
+        });
+        given(dataSource.getAuth(NAME)).willReturn(playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
+        given(bukkitService.createAndCallEvent(any(Function.class)))
+            .willReturn(new RestoreSessionEvent(first, false));
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            // when: the first join is parked in the datasource call
+            Future<Boolean> firstResult = executor.submit(() -> sessionService.canResumeSession(first));
+            assertThat(dbEntered.await(5, TimeUnit.SECONDS), equalTo(true));
+            Future<Boolean> secondResult = executor.submit(() -> sessionService.canResumeSession(second));
+
+            // then: the in-flight claim rejects the second attempt instead of queueing behind the monitor
+            assertThat(secondResult.get(2, TimeUnit.SECONDS), equalTo(false));
+            releaseDb.countDown();
+            assertThat(firstResult.get(5, TimeUnit.SECONDS), equalTo(true));
+        } finally {
+            releaseDb.countDown();
+            executor.shutdownNow();
+        }
+        // and the session was resumed exactly once
+        verify(dataSource, times(1)).revokeSession(NAME);
+    }
+
+    @Test
+    void failedClaimReleasesInFlightSlot() {
+        Player player = mockPlayerWithName(NAME);
+        given(dataSource.hasSession(NAME)).willReturn(false);
+
+        assertThat(sessionService.canResumeSession(player), equalTo(false));
+        assertThat(sessionService.canResumeSession(player), equalTo(false));
+
+        // The slot was released after the first failed lookup, so the second call reaches the datasource again.
+        verify(dataSource, times(2)).hasSession(NAME);
+    }
+
+    @Test
     void shouldHandlePlayerAuthWithNullLastIp() {
         Player player = givenSession("Charles", "144.117.118.145",
             playerAuth("Charles", System.currentTimeMillis() - 2, null));
@@ -191,15 +240,13 @@ class SessionServiceTest extends SessionServiceTestFixture {
     void shouldNotResumeSessionForPlayerWithDisabledSessionPermission() {
         // given
         Player player = mockPlayerWithName(NAME);
-        given(dataSource.hasSession(NAME)).willReturn(true);
         given(permissionsManager.hasPermission(player, PlayerStatePermission.DISABLE_SESSION)).willReturn(true);
 
         // when
-        assertSessionRefused(player, NAME);
+        assertThat(sessionService.canResumeSession(player), equalTo(false));
 
-        // then
-        verify(dataSource).hasSession(NAME);
-        verifyNoMoreInteractions(dataSource);
+        // then: resumption is impossible, so the stored session is left untouched
+        verifyNoInteractions(dataSource);
         verifyNoInteractions(bukkitService);
     }
 
@@ -269,8 +316,9 @@ class SessionServiceTest extends SessionServiceTestFixture {
 
     private void assertSessionRefused(Player player, String expectedName) {
         assertThat(sessionService.canResumeSession(player), equalTo(false));
-        verify(dataSource).setUnlogged(expectedName);
-        verify(dataSource).revokeSession(expectedName);
+        // A session that cannot be resumed must not be revoked.
+        verify(dataSource, never()).setUnlogged(expectedName);
+        verify(dataSource, never()).revokeSession(expectedName);
     }
 
     private static Stream<Arguments> invalidAuths() {

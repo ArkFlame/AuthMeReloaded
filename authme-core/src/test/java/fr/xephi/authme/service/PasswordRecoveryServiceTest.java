@@ -214,6 +214,19 @@ class PasswordRecoveryServiceTest {
     }
 
     @Test
+    void shouldMatchSuccessfulRecoveryCaseInsensitively() {
+        Player added = TestPlayerFactory.mockPlayerWithNameAndIp("Bobby", "192.168.8.8");
+        Player lookedUp = TestPlayerFactory.mockPlayerWithNameAndIp("bobby", "192.168.8.8");
+
+        recoveryService.addSuccessfulRecovery(added);
+
+        assertThat(recoveryService.canChangePassword(lookedUp), equalTo(true));
+
+        recoveryService.removeFromSuccessfulRecovery(added);
+        assertThat(recoveryService.canChangePassword(lookedUp), equalTo(false));
+    }
+
+    @Test
     void shouldRemovePlayerFromSuccessfulRecovers() {
         // given
         Player bobby = TestPlayerFactory.mockPlayerWithNameAndIp("bobby", "192.168.8.8");

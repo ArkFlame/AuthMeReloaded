@@ -6,18 +6,17 @@ import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.SecuritySettings;
 import fr.xephi.authme.util.RandomStringUtils;
 import fr.xephi.authme.util.expiring.ExpiringMap;
-import fr.xephi.authme.util.expiring.TimedCounter;
 
 import javax.inject.Inject;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Manager for recovery codes.
  */
 public class RecoveryCodeService implements SettingsDependent, HasCleanup {
 
-    private final ExpiringMap<String, String> recoveryCodes;
-    private final TimedCounter<String> playerTries;
+    private final ExpiringMap<String, RecoveryEntry> recoveryCodes;
     private volatile int recoveryCodeLength;
     private volatile int recoveryCodeExpiration;
     private volatile int recoveryCodeMaxTries;
@@ -26,7 +25,6 @@ public class RecoveryCodeService implements SettingsDependent, HasCleanup {
     RecoveryCodeService(Settings settings) {
         loadSettings(settings);
         recoveryCodes = new ExpiringMap<>(recoveryCodeExpiration, TimeUnit.HOURS);
-        playerTries = new TimedCounter<>(recoveryCodeExpiration, TimeUnit.HOURS);
     }
 
     /**
@@ -45,8 +43,7 @@ public class RecoveryCodeService implements SettingsDependent, HasCleanup {
     public String generateCode(String player) {
         String code = RandomStringUtils.generateHex(recoveryCodeLength);
 
-        playerTries.put(player, recoveryCodeMaxTries);
-        recoveryCodes.put(player, code);
+        recoveryCodes.put(player, new RecoveryEntry(code, recoveryCodeMaxTries));
         return code;
     }
 
@@ -58,13 +55,17 @@ public class RecoveryCodeService implements SettingsDependent, HasCleanup {
      * @return true if the code matches and has not expired, false otherwise
      */
     public boolean isCodeValid(String player, String code) {
-        String storedCode = recoveryCodes.get(player);
-        playerTries.decrement(player);
-        return storedCode != null && storedCode.equals(code);
+        RecoveryEntry entry = recoveryCodes.get(player);
+        if (entry == null) {
+            // No code to check: an attempt against an absent code must not consume a try.
+            return false;
+        }
+        entry.decrementTries();
+        return entry.getCode().equals(code);
     }
 
     /**
-     * Checks whether a player has tries remaining to enter a code.
+     * Checks if a player has tries remaining to enter a code.
      *
      * @param player The player to check for.
      * @return True if the player has tries left.
@@ -80,7 +81,8 @@ public class RecoveryCodeService implements SettingsDependent, HasCleanup {
      * @return The number of tries left.
      */
     public int getTriesLeft(String player) {
-        return playerTries.get(player);
+        RecoveryEntry entry = recoveryCodes.get(player);
+        return entry == null ? 0 : entry.getTries();
     }
 
     /**
@@ -90,14 +92,12 @@ public class RecoveryCodeService implements SettingsDependent, HasCleanup {
      */
     public void removeCode(String player) {
         recoveryCodes.remove(player);
-        playerTries.remove(player);
     }
 
     @Override
     public void reload(Settings settings) {
         loadSettings(settings);
         recoveryCodes.setExpiration(recoveryCodeExpiration, TimeUnit.HOURS);
-        playerTries.setExpiration(recoveryCodeExpiration, TimeUnit.HOURS);
     }
 
     private void loadSettings(Settings settings) {
@@ -109,6 +109,29 @@ public class RecoveryCodeService implements SettingsDependent, HasCleanup {
     @Override
     public void performCleanup() {
         recoveryCodes.removeExpiredEntries();
-        playerTries.removeExpiredEntries();
+    }
+
+    /** A recovery code and its remaining tries, kept together so they cannot drift apart. */
+    static final class RecoveryEntry {
+
+        private final String code;
+        private final AtomicInteger tries;
+
+        RecoveryEntry(String code, int tries) {
+            this.code = code;
+            this.tries = new AtomicInteger(tries);
+        }
+
+        String getCode() {
+            return code;
+        }
+
+        int getTries() {
+            return tries.get();
+        }
+
+        void decrementTries() {
+            tries.decrementAndGet();
+        }
     }
 }

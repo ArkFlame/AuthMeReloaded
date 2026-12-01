@@ -74,8 +74,10 @@ public class DialogWindowService {
 
         // When recovery is shown it occupies the secondary button slot, so cancel button is suppressed.
         // Escape is also disabled: the player must either submit, use recovery, or disconnect.
-        boolean showCancelButton = !showRecovery && commonService.getProperty(RegistrationSettings.PRE_JOIN_DIALOG_SHOW_CANCEL_BUTTON);
-        boolean canCloseWithEscape = !showRecovery && commonService.getProperty(RegistrationSettings.PRE_JOIN_DIALOG_ALLOW_CLOSE_WITH_ESCAPE);
+        boolean showCancelButton = !showRecovery
+            && commonService.getProperty(RegistrationSettings.PRE_JOIN_DIALOG_SHOW_CANCEL_BUTTON);
+        boolean canCloseWithEscape = !showRecovery
+            && commonService.getProperty(RegistrationSettings.PRE_JOIN_DIALOG_ALLOW_CLOSE_WITH_ESCAPE);
 
         // Password field only — email is collected on a separate recovery page if needed
         return new DialogWindowSpec(
@@ -133,9 +135,10 @@ public class DialogWindowService {
     public DialogWindowSpec createPreJoinRegisterDialog(String playerName,
                                                         RegistrationType type,
                                                         RegisterSecondaryArgument secondArg) {
+        boolean showSecondaryButton = commonService.getProperty(RegistrationSettings.PRE_JOIN_DIALOG_SHOW_CANCEL_BUTTON);
+        boolean canCloseWithEscape = commonService.getProperty(RegistrationSettings.PRE_JOIN_DIALOG_ALLOW_CLOSE_WITH_ESCAPE);
         return createRegisterDialogSpec(type, secondArg, preJoinTextResolver(playerName),
-            commonService.getProperty(RegistrationSettings.PRE_JOIN_DIALOG_SHOW_CANCEL_BUTTON),
-            commonService.getProperty(RegistrationSettings.PRE_JOIN_DIALOG_ALLOW_CLOSE_WITH_ESCAPE));
+            showSecondaryButton, canCloseWithEscape);
     }
 
     private DialogWindowSpec createRegisterDialogSpec(RegistrationType type,

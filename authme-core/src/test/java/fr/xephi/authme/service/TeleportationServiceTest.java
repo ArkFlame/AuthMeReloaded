@@ -296,6 +296,41 @@ class TeleportationServiceTest extends TeleportationServiceTestFixture {
     }
 
     @Test
+    void shouldEvictOldestPreloadedStatusAndKeepNewest() {
+        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(false);
+        assertThat(teleportationService.prepareOnJoinSpawnLocation("player0", (World) null), equalTo(null));
+        for (int i = 0; i < 1024; ++i) {
+            teleportationService.preloadAuthStatus("player" + i, true);
+        }
+
+        teleportationService.preloadAuthStatus("newest", true);
+
+        Map<String, Boolean> cached = ReflectionTestUtils.getFieldValue(
+            TeleportationService.class, teleportationService, "preloadedAuthStatus");
+        assertThat(cached.size(), equalTo(1024));
+        assertThat(cached.containsKey("newest"), equalTo(true));
+        assertThat(cached.containsKey("player0"), equalTo(false));
+        assertThat(cached.containsKey("player1023"), equalTo(true));
+    }
+
+    @Test
+    void shouldEvictOldestJoinLocationAndKeepNewest() {
+        given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(false);
+        teleportationService.reload();
+        assertThat(teleportationService.prepareOnJoinSpawnLocation("player0", (World) null), equalTo(null));
+        World world = mock(World.class);
+        for (int i = 0; i < 1024; ++i) {
+            teleportationService.rememberOriginalJoinLocation("player" + i, new Location(world, i, 64, 0));
+        }
+
+        teleportationService.rememberOriginalJoinLocation("newest", new Location(world, 9, 64, 9));
+
+        assertThat(teleportationService.peekOriginalJoinLocation("newest") != null, equalTo(true));
+        assertThat(teleportationService.peekOriginalJoinLocation("player0") == null, equalTo(true));
+        assertThat(teleportationService.peekOriginalJoinLocation("player1023") != null, equalTo(true));
+    }
+
+    @Test
     void shouldUseModifiedSpawnLocationFromJoinEvent() {
         // given
         given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);

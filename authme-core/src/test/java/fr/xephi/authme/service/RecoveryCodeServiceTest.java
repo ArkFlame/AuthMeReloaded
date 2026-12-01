@@ -56,7 +56,7 @@ class RecoveryCodeServiceTest {
         String player = "dragon";
         String code = recoveryCodeService.generateCode(player);
 
-        assertThat(getCodeMap().get(player), stringWithLength(5));
+        assertThat(getCodeMap().get(player).getCode(), stringWithLength(5));
         assertThat(recoveryCodeService.isCodeValid(player, code), equalTo(true));
     }
 
@@ -73,6 +73,16 @@ class RecoveryCodeServiceTest {
     }
 
     @Test
+    void shouldKeepTriesWhenNoCodeExists() {
+        String player = "Ghost";
+
+        assertThat(recoveryCodeService.isCodeValid(player, "anything"), equalTo(false));
+
+        assertThat(recoveryCodeService.getTriesLeft(player), equalTo(0));
+        assertThat(recoveryCodeService.hasTriesLeft(player), equalTo(false));
+    }
+
+    @Test
     void shouldRemoveCode() {
         String player = "Tester";
         String code = recoveryCodeService.generateCode(player);
@@ -81,27 +91,21 @@ class RecoveryCodeServiceTest {
 
         assertThat(recoveryCodeService.isCodeValid(player, code), equalTo(false));
         assertThat(getCodeMap().get(player), nullValue());
-        assertThat(getTriesCounter().get(player), equalTo(0));
+        assertThat(recoveryCodeService.getTriesLeft(player), equalTo(0));
     }
 
     @Test
-    void shouldUpdateBothCodeAndTryExpirationsUponReload() {
+    void shouldUpdateCodeAndTryExpirationUponReload() {
         assertThat(expirationMillis(getCodeMap()), equalTo(TimeUnit.HOURS.toMillis(4)));
-        assertThat(expirationMillis(getTriesCounter()), equalTo(TimeUnit.HOURS.toMillis(4)));
 
         given(settings.getProperty(SecuritySettings.RECOVERY_CODE_HOURS_VALID)).willReturn(24);
         recoveryCodeService.reload(settings);
 
         assertThat(expirationMillis(getCodeMap()), equalTo(TimeUnit.HOURS.toMillis(24)));
-        assertThat(expirationMillis(getTriesCounter()), equalTo(TimeUnit.HOURS.toMillis(24)));
     }
 
-    private ExpiringMap<String, String> getCodeMap() {
+    private ExpiringMap<String, RecoveryCodeService.RecoveryEntry> getCodeMap() {
         return ReflectionTestUtils.getFieldValue(RecoveryCodeService.class, recoveryCodeService, "recoveryCodes");
-    }
-
-    private ExpiringMap<String, Integer> getTriesCounter() {
-        return ReflectionTestUtils.getFieldValue(RecoveryCodeService.class, recoveryCodeService, "playerTries");
     }
 
     private long expirationMillis(Object expiringStructure) {

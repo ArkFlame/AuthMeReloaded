@@ -14,6 +14,9 @@ import fr.xephi.authme.util.PlayerUtils;
 import org.bukkit.entity.Player;
 
 import javax.inject.Inject;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static fr.xephi.authme.util.Utils.MILLIS_PER_MINUTE;
 
@@ -22,6 +25,9 @@ import static fr.xephi.authme.util.Utils.MILLIS_PER_MINUTE;
  */
 public class SessionService implements Reloadable {
 
+    /** Upper bound on concurrent resume checks so a name flood cannot grow the in-flight set. */
+    private static final int MAX_IN_FLIGHT_CHECKS = 1024;
+
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(SessionService.class);
     private final CommonService service;
     private final BukkitService bukkitService;
@@ -29,6 +35,7 @@ public class SessionService implements Reloadable {
     private final PermissionsManager permissionsManager;
 
     private final PendingPremiumCache pendingPremiumCache;
+    private final Set<String> inFlightChecks = ConcurrentHashMap.newKeySet();
 
     private volatile boolean isEnabled;
     private volatile int sessionsTimeout;
@@ -51,35 +58,52 @@ public class SessionService implements Reloadable {
      * @return true if there is a current session, false otherwise
      */
     // Only the claim (has-session -> revoke) needs mutual exclusion: two concurrent joins must not
-    // both observe the session. Permission checks and listener callbacks run outside the monitor.
+    // both resume the same stored session. The claim is a bounded in-flight name set so the blocking
+    // data source calls run outside any global monitor.
     public boolean canResumeSession(Player player) {
         final String name = player.getName();
-        final boolean claimed;
-        synchronized (this) {
-            if (pendingPremiumCache != null && pendingPremiumCache.isPending(name)) {
-                return false;
-            }
-            claimed = isEnabled && database.hasSession(name);
-            if (claimed) {
-                database.setUnlogged(name);
-                database.revokeSession(name);
-            }
-        }
-        if (!claimed) {
+        if (!isEnabled) {
             return false;
         }
+        if (pendingPremiumCache != null && pendingPremiumCache.isPending(name)) {
+            return false;
+        }
+        // Evaluate resumption blockers before touching the stored session: a session that cannot be
+        // resumed must not be revoked.
         if (permissionsManager.hasPermission(player, PlayerStatePermission.DISABLE_SESSION)) {
             return false;
         }
-        SessionState state = fetchSessionStatus(name, database.getAuth(name), PlayerUtils.getPlayerIp(player));
-        if (state == SessionState.VALID) {
-            RestoreSessionEvent event = bukkitService.createAndCallEvent(
-                isAsync -> new RestoreSessionEvent(player, isAsync));
-            return !event.isCancelled();
-        } else if (state == SessionState.IP_CHANGED) {
-            service.send(player, MessageKey.SESSION_EXPIRED);
+        final String claimKey = name.toLowerCase(Locale.ROOT);
+        if (!claimSession(claimKey)) {
+            return false;
         }
-        return false;
+        try {
+            return tryResumeSession(player, name);
+        } finally {
+            inFlightChecks.remove(claimKey);
+        }
+    }
+
+    private boolean claimSession(String claimKey) {
+        return inFlightChecks.size() < MAX_IN_FLIGHT_CHECKS && inFlightChecks.add(claimKey);
+    }
+
+    private boolean tryResumeSession(Player player, String name) {
+        if (!database.hasSession(name)) {
+            return false;
+        }
+        SessionState state = fetchSessionStatus(name, database.getAuth(name), PlayerUtils.getPlayerIp(player));
+        if (state != SessionState.VALID) {
+            if (state == SessionState.IP_CHANGED) {
+                service.send(player, MessageKey.SESSION_EXPIRED);
+            }
+            return false;
+        }
+        database.setUnlogged(name);
+        database.revokeSession(name);
+        RestoreSessionEvent event = bukkitService.createAndCallEvent(
+            isAsync -> new RestoreSessionEvent(player, isAsync));
+        return !event.isCancelled();
     }
 
     /**

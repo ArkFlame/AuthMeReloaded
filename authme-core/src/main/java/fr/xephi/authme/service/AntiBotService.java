@@ -28,7 +28,7 @@ public class AntiBotService implements SettingsDependent {
     private volatile int duration;
     // Service status - read on the async pre-login thread, written on the region/command thread
     private volatile AntiBotStatus antiBotStatus;
-    private boolean startup = true;
+    private volatile boolean startup = true;
     private volatile CancellableTask disableTask;
     private volatile AtomicIntervalCounter flaggedCounter;
 

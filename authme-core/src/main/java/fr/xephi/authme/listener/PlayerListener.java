@@ -234,13 +234,16 @@ public class PlayerListener extends AbstractCancelListener implements Listener {
             teleportationService.teleportOnJoin(player);
         }
 
-        teleportationService.clearPreloadedAuthStatus(player.getName());
-
         quickCommandsProtectionManager.processJoin(player);
 
         management.performJoin(player);
 
-        teleportationService.teleportNewPlayerToFirstSpawn(player);
+        try {
+            teleportationService.teleportNewPlayerToFirstSpawn(player);
+        } finally {
+            // The preloaded status is consumed by the first-spawn check, so clear it only afterwards.
+            teleportationService.clearPreloadedAuthStatus(player.getName());
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH) // HIGH as EssentialsX listens at HIGHEST

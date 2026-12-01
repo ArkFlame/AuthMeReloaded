@@ -22,11 +22,13 @@ import org.bukkit.entity.Player;
 
 import javax.annotation.PostConstruct;
 import javax.inject.Inject;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static fr.xephi.authme.settings.properties.RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN;
 
@@ -58,8 +60,11 @@ public class TeleportationService implements Reloadable {
     private volatile Set<String> spawnOnLoginWorlds;
     private static final int MAX_PRELOADED_STATUSES = 1024;
     private static final int MAX_ORIGINAL_JOIN_LOCATIONS = 1024;
-    private final ConcurrentHashMap<String, Boolean> preloadedAuthStatus =new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Location> originalJoinLocations = new ConcurrentHashMap<>();
+    // Insertion-ordered so the cap evicts the oldest entry and never a player who is still joining.
+    private final Map<String, Boolean> preloadedAuthStatus =
+        Collections.synchronizedMap(new LinkedHashMap<>());
+    private final Map<String, Location> originalJoinLocations =
+        Collections.synchronizedMap(new LinkedHashMap<>());
 
     TeleportationService() {
     }
@@ -162,7 +167,7 @@ public class TeleportationService implements Reloadable {
         }
 
         Location firstSpawn = spawnLoader.getFirstSpawn();
-        if (firstSpawn != null && (!player.hasPlayedBefore() || !dataSource.isAuthAvailable(player.getName()))) {
+        if (firstSpawn != null && (!player.hasPlayedBefore() || !isRegistered(player.getName()))) {
             logger.debug("Attempting to teleport player `{0}` to first spawn", player.getName());
             performTeleportation(player, new FirstSpawnTeleportEvent(player, firstSpawn));
         }
@@ -245,15 +250,23 @@ public class TeleportationService implements Reloadable {
         String normalizedName = normalizePlayerName(name);
         if (normalizedName != null) {
             // Connections kicked after pre-login never reach onPlayerJoin; cap the map so they cannot pile up.
-            // Evict a single pending entry: clearing the map would turn every later lookup into a DB call.
-            if (preloadedAuthStatus.size() >= MAX_PRELOADED_STATUSES) {
-                Iterator<String> iterator = preloadedAuthStatus.keySet().iterator();
+            // Insertion order evicts the oldest entry, so a player who is still joining keeps their status.
+            putBounded(preloadedAuthStatus, normalizedName, isRegistered, MAX_PRELOADED_STATUSES);
+        }
+    }
+
+    /** Inserts {@code key} as the newest entry and drops the oldest one once the cap is exceeded. */
+    private static <V> void putBounded(Map<String, V> map, String key, V value, int maxSize) {
+        synchronized (map) {
+            map.remove(key);
+            map.put(key, value);
+            if (map.size() > maxSize) {
+                Iterator<String> iterator = map.keySet().iterator();
                 if (iterator.hasNext()) {
                     iterator.next();
                     iterator.remove();
                 }
             }
-            preloadedAuthStatus.put(normalizedName, isRegistered);
         }
     }
 
@@ -284,15 +297,9 @@ public class TeleportationService implements Reloadable {
             clearOriginalJoinLocation(normalizedName);
             return;
         }
-        // Players kicked before their join is finalized would otherwise leave entries forever
-        if (originalJoinLocations.size() >= MAX_ORIGINAL_JOIN_LOCATIONS) {
-            Iterator<String> iterator = originalJoinLocations.keySet().iterator();
-            if (iterator.hasNext()) {
-                iterator.next();
-                iterator.remove();
-            }
-        }
-        originalJoinLocations.put(normalizedName, location.clone());
+        // Players kicked before their join is finalized would otherwise leave entries forever.
+        // Evict the oldest entry so a joining player's location is never the victim.
+        putBounded(originalJoinLocations, normalizedName, location.clone(), MAX_ORIGINAL_JOIN_LOCATIONS);
     }
 
     /**

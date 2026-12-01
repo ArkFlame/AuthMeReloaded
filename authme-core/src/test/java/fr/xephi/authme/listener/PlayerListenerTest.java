@@ -52,6 +52,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.lang.reflect.Field;
@@ -87,6 +88,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -537,6 +539,19 @@ class PlayerListenerTest extends PlayerListenerMocks {
 
         verify(teleportationService).teleportNewPlayerToFirstSpawn(player);
         verify(management).performJoin(player);
+    }
+
+    @Test
+    void shouldClearPreloadedStatusAfterFirstSpawnCheck() {
+        Player player = mockInline(Player.class);
+        given(player.getName()).willReturn("Bobby");
+        PlayerJoinEvent event = new PlayerJoinEvent(player, "join message");
+
+        listener.onPlayerJoin(event);
+
+        InOrder inOrder = inOrder(teleportationService);
+        inOrder.verify(teleportationService).teleportNewPlayerToFirstSpawn(player);
+        inOrder.verify(teleportationService).clearPreloadedAuthStatus("Bobby");
     }
 
     @Test

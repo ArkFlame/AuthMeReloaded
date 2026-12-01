@@ -13,6 +13,7 @@ import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.process.SyncProcessManager;
 import fr.xephi.authme.service.CommonService;
 import fr.xephi.authme.service.DialogStateService;
+import fr.xephi.authme.service.PasswordRecoveryService;
 import fr.xephi.authme.service.PremiumLoginVerifier;
 import fr.xephi.authme.service.TeleportationService;
 import fr.xephi.authme.service.ValidationService;
@@ -68,6 +69,9 @@ public class AsynchronousQuit implements AsynchronousProcess {
     @Inject
     private PremiumLoginVerifier premiumLoginVerifier;
 
+    @Inject
+    private PasswordRecoveryService passwordRecoveryService;
+
     AsynchronousQuit() {
     }
 
@@ -93,6 +97,7 @@ public class AsynchronousQuit implements AsynchronousProcess {
         try {
             teleportationService.clearOriginalJoinLocation(name);
             dialogStateService.clearDialogOpen(player);
+            passwordRecoveryService.removeFromSuccessfulRecovery(player);
             proxySessionManager.removeLoginRequest(name);
             premiumLoginVerifier.removeVerified(name);
             // One lookup supplies both the logged-in flag and the address fallback.

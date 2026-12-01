@@ -59,6 +59,45 @@ class TeleportationServiceFirstSpawnTest extends TeleportationServiceTestFixture
     }
 
     @Test
+    void shouldUsePreloadedStatusWithoutQueryingDatasource() {
+        // given
+        givenSpawnSettings("authme,essentials,default");
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("Veteran");
+        given(player.hasPlayedBefore()).willReturn(true);
+        given(spawnLoader.getFirstSpawn()).willReturn(new Location(mock(World.class), 1.0, 2.0, 3.0));
+        teleportationService.preloadAuthStatus("Veteran", true);
+
+        // when
+        teleportationService.teleportNewPlayerToFirstSpawn(player);
+
+        // then: the returning player's status is answered from the preload, not the datasource
+        verify(dataSource, never()).isAuthAvailable(any());
+        verify(teleportAdapter, never()).teleportPlayer(any(), any());
+    }
+
+    @Test
+    void shouldFallBackToDatasourceForUnknownPlayerWithoutPreload() {
+        // given
+        givenSpawnSettings("authme,essentials,default");
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("Newbie");
+        given(player.hasPlayedBefore()).willReturn(true);
+        given(player.isOnline()).willReturn(true);
+        Location firstSpawn = new Location(mock(World.class), 10.0, 64.0, -20.0);
+        given(spawnLoader.getFirstSpawn()).willReturn(firstSpawn);
+        given(dataSource.isAuthAvailable("Newbie")).willReturn(false);
+        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
+
+        // when
+        teleportationService.teleportNewPlayerToFirstSpawn(player);
+
+        // then
+        verify(dataSource).isAuthAvailable("Newbie");
+        verify(teleportAdapter).teleportPlayer(player, firstSpawn);
+    }
+
+    @Test
     void shouldUseFirstSpawnForNewPlayerInAsyncJoinHook() {
         // given
         givenSpawnSettings("authme,essentials,default");
