@@ -6,7 +6,6 @@ import ch.jalu.configme.properties.Property;
 import com.google.common.collect.ImmutableSet;
 import fr.xephi.authme.settings.properties.AuthMeSettingsRetriever;
 import fr.xephi.authme.settings.properties.SecuritySettings;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -35,12 +34,7 @@ class SettingsConsistencyTest {
     private static final Set<Property<?>> EXCLUDED_ENUM_PROPERTIES =
         ImmutableSet.of(SecuritySettings.PASSWORD_HASH, SecuritySettings.LEGACY_HASHES);
 
-    private static ConfigurationData configurationData;
-
-    @BeforeAll
-    static void buildConfigurationData() {
-        configurationData = AuthMeSettingsRetriever.buildConfigurationData();
-    }
+    private final ConfigurationData configurationData = AuthMeSettingsRetriever.buildConfigurationData();
 
     @Test
     void shouldHaveCommentOnEachProperty() {

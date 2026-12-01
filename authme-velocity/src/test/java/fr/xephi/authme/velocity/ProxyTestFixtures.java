@@ -5,8 +5,15 @@ import com.google.common.io.ByteArrayDataOutput;
 import com.google.common.io.ByteStreams;
 import fr.xephi.authme.proxy.ProxyMessageSecurity;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -64,5 +71,38 @@ final class ProxyTestFixtures {
         output.writeUTF("premium.list");
         output.writeUTF(csv);
         return output.toByteArray();
+    }
+
+    /** Waits for a file written asynchronously by the bridge, without polling sleeps. */
+    static void awaitFile(Path directory, String fileName, long timeoutSeconds) throws Exception {
+        Path file = directory.resolve(fileName);
+        try (WatchService watcher = directory.getFileSystem().newWatchService()) {
+            directory.register(watcher, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY);
+            if (Files.exists(file)) {
+                return;
+            }
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+            for (;;) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    break;
+                }
+                WatchKey key = watcher.poll(remaining, TimeUnit.NANOSECONDS);
+                if (key == null) {
+                    break;
+                }
+                boolean created = false;
+                for (WatchEvent<?> event : key.pollEvents()) {
+                    if (fileName.equals(event.context().toString())) {
+                        created = true;
+                    }
+                }
+                key.reset();
+                if (created && Files.exists(file)) {
+                    return;
+                }
+            }
+        }
+        throw new AssertionError("Timed out waiting for " + file);
     }
 }
