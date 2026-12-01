@@ -9,11 +9,14 @@ import fr.xephi.authme.settings.properties.HooksSettings;
 import io.papermc.paper.connection.PlayerConfigurationConnection;
 import io.papermc.paper.connection.PlayerConnection;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.messaging.Messenger;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 
 import javax.inject.Inject;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Receives proxy {@code perform.login} messages that arrive during Paper/Folia's connection
@@ -35,9 +38,10 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
     private final BungeeReceiver bungeeReceiver;
     private final PreJoinDialogService preJoinDialogService;
 
-    // Written by reload() on the main thread, read when the proxy message arrives on the netty thread
+    // Written by reload()/shutdown() on the main thread, read when the proxy message arrives on the netty thread
     private volatile boolean enabled;
-    private boolean channelRegistered;
+    private volatile boolean channelRegistered;
+    private final AtomicBoolean closed = new AtomicBoolean();
 
     @Inject
     PaperProxyAutoLoginListener(AuthMe plugin, BungeeReceiver bungeeReceiver,
@@ -50,6 +54,10 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
 
     @Override
     public void reload(Settings settings) {
+        // A reload after disable must not re-open a channel that shutdown already released.
+        if (closed.get()) {
+            return;
+        }
         this.enabled = settings.getProperty(HooksSettings.BUNGEECORD);
         if (enabled == channelRegistered) {
             return;
@@ -64,6 +72,29 @@ public class PaperProxyAutoLoginListener implements Listener, PluginMessageListe
             messenger.unregisterIncomingPluginChannel(plugin, AUTHME_CHANNEL, this);
         }
         channelRegistered = enabled;
+    }
+
+    /** Releases the plugin channel at most once, even if disable is signalled repeatedly. */
+    void shutdown() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        enabled = false;
+        if (channelRegistered) {
+            Messenger messenger = plugin.getServer().getMessenger();
+            if (messenger != null) {
+                messenger.unregisterIncomingPluginChannel(plugin, AUTHME_CHANNEL, this);
+            }
+            channelRegistered = false;
+        }
+    }
+
+    /** Bukkit may disable/reload the plugin without a settings reload, so release the channel here too. */
+    @EventHandler
+    public void onPluginDisable(PluginDisableEvent event) {
+        if (event.getPlugin() == plugin) {
+            shutdown();
+        }
     }
 
     @Override

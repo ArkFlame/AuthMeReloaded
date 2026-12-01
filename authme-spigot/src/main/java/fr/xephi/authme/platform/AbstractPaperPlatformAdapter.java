@@ -186,18 +186,6 @@ public abstract class AbstractPaperPlatformAdapter extends AbstractSpigotPlatfor
     }
 
     private static boolean isPaperVelocityForwardingEnabled() {
-        try {
-            // io.papermc.paper.configuration.GlobalConfiguration is Paper 1.18+
-            Class<?> cfg = Class.forName(
-                "io.papermc.paper.configuration.GlobalConfiguration",
-                false, AbstractPaperPlatformAdapter.class.getClassLoader());
-            Object instance = cfg.getMethod("get").invoke(null);
-            Object proxies = cfg.getField("proxies").get(instance);
-            Object velocity = proxies.getClass().getField("velocity").get(proxies);
-            Object enabled = velocity.getClass().getField("enabled").get(velocity);
-            return Boolean.TRUE.equals(enabled);
-        } catch (Exception ignored) {
-            return false;
-        }
+        return VelocityForwardingAccess.isEnabled();
     }
 }
