@@ -7,6 +7,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.logging.LogRecord;
 import java.util.stream.Stream;
 
+import static fr.xephi.authme.output.LogFilterTestData.NORMAL_COMMAND;
+import static fr.xephi.authme.output.LogFilterTestData.REPLACED_COMMAND;
+import static fr.xephi.authme.output.LogFilterTestData.SENSITIVE_COMMAND;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.Mockito.mock;
@@ -20,9 +23,6 @@ import static org.mockito.Mockito.when;
 class ConsoleFilterTest {
 
     private final ConsoleFilter filter = new ConsoleFilter();
-
-    private static final String SENSITIVE_COMMAND = "User issued server command: /login test test";
-    private static final String NORMAL_COMMAND = "User issued server command: /motd 2";
 
     private static Stream<Arguments> recordsAndExpectedFiltering() {
         return Stream.of(
@@ -41,9 +41,9 @@ class ConsoleFilterTest {
 
         assertThat(result, equalTo(true));
         if (shouldFilter) {
-            verify(record).setMessage("User issued an AuthMe command");
+            verify(record).setMessage(REPLACED_COMMAND);
         } else {
-            verify(record, never()).setMessage("User issued an AuthMe command");
+            verify(record, never()).setMessage(REPLACED_COMMAND);
         }
     }
 }
