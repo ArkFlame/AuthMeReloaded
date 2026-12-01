@@ -13,9 +13,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 
 import javax.inject.Inject;
 import java.util.Collection;
-import java.util.HashSet;
-import java.util.Locale;
-import java.util.Set;
 
 /**
  * Prevents "ghost players" by kicking a player whose name is already online.
@@ -44,18 +41,23 @@ public class DoubleLoginFixListener implements Listener {
         if (onlinePlayers == null || onlinePlayers.size() < 2) {
             return;
         }
-        Set<String> seenNames = new HashSet<>(onlinePlayers.size());
+        Player joiner = event.getPlayer();
+        String joinerName = joiner == null ? null : joiner.getName();
+        if (joinerName == null || joinerName.isEmpty()) {
+            return;
+        }
         for (Player player : onlinePlayers) {
-            String name = player.getName();
-            if (name == null || name.isEmpty()) {
+            // The joining player is the one to kick: never kick an established session that happens
+            // to come later in the unordered online-player set.
+            if (player == joiner || player.equals(joiner)) {
                 continue;
             }
-            if (!seenNames.add(name.toLowerCase(Locale.ROOT))) {
+            String name = player.getName();
+            if (name != null && name.equalsIgnoreCase(joinerName)) {
                 // The duplicate belongs to another thread on Folia: kick it on its own scheduler.
-                final Player duplicate = player;
-                final String kickMessage = commonService.retrieveSingleMessage(duplicate, MessageKey.DOUBLE_LOGIN_FIX);
-                bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(duplicate, () -> duplicate.kickPlayer(kickMessage));
-                break;
+                final String kickMessage = commonService.retrieveSingleMessage(joiner, MessageKey.DOUBLE_LOGIN_FIX);
+                bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(joiner, () -> joiner.kickPlayer(kickMessage));
+                return;
             }
         }
     }

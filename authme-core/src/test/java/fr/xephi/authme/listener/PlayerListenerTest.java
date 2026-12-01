@@ -425,13 +425,13 @@ class PlayerListenerTest extends PlayerListenerMocks {
         given(settings.getProperty(RestrictionSettings.NO_TELEPORT)).willReturn(false);
         World world = mockInline(World.class);
         Location spawn = new Location(world, 0, 90, 0);
-        given(spawnLoader.getSpawnLocation(player)).willReturn(spawn);
+        given(spawnLoader.getSpawnLocation(playerWorld)).willReturn(spawn);
 
         listener.onPlayerMove(event);
 
         verify(listenerService).shouldCancelEvent(player);
         verify(teleportAdapter).teleportPlayer(player, spawn);
-        verify(spawnLoader).getSpawnLocation(player);
+        verify(spawnLoader).getSpawnLocation(playerWorld);
         verifyNoModifyingCalls(event);
     }
 
@@ -451,7 +451,7 @@ class PlayerListenerTest extends PlayerListenerMocks {
         given(settings.getProperty(RestrictionSettings.NO_TELEPORT)).willReturn(false);
         // Distance from the spawn: sqrt(10^2 + 2^2 + 4^2) = 11 (allowed), sqrt(15^2 + 2^2 + 4^2) = 16 (rejected)
         Location spawn = new Location(world, withinRadius ? 190 : 185, 72, 204);
-        given(spawnLoader.getSpawnLocation(player)).willReturn(spawn);
+        given(spawnLoader.getSpawnLocation(world)).willReturn(spawn);
 
         listener.onPlayerMove(event);
 
@@ -461,8 +461,45 @@ class PlayerListenerTest extends PlayerListenerMocks {
         } else {
             verify(teleportAdapter).teleportPlayer(player, spawn);
         }
-        verify(spawnLoader).getSpawnLocation(player);
+        verify(spawnLoader).getSpawnLocation(world);
         verifyNoModifyingCalls(event);
+    }
+
+    @Test
+    void shouldReuseSettingsSnapshotAndSpawnAcrossMoves() {
+        given(settings.getProperty(RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT)).willReturn(true);
+        given(settings.getProperty(RestrictionSettings.ALLOWED_MOVEMENT_RADIUS)).willReturn(20);
+        given(settings.getProperty(RestrictionSettings.NO_TELEPORT)).willReturn(false);
+        World world = mockInline(World.class);
+        Player player = mockInline(Player.class);
+        given(player.getWorld()).willReturn(world);
+        Location from = new Location(world, 200, 70, 200);
+        Location to = new Location(world, 199, 70, 199);
+        PlayerMoveEvent first = inlineSpy(new PlayerMoveEvent(player, from, to));
+        PlayerMoveEvent second = inlineSpy(new PlayerMoveEvent(player, from, to));
+        given(player.getLocation()).willReturn(from);
+        given(listenerService.shouldCancelEvent(player)).willReturn(true);
+        given(spawnLoader.getSpawnLocation(world)).willReturn(from);
+
+        listener.onPlayerMove(first);
+        listener.onPlayerMove(second);
+
+        verify(settings, times(1)).getProperty(RestrictionSettings.ALLOW_UNAUTHED_MOVEMENT);
+        verify(settings, times(1)).getProperty(RestrictionSettings.ALLOWED_MOVEMENT_RADIUS);
+        verify(settings, times(1)).getProperty(RestrictionSettings.NO_TELEPORT);
+        verify(spawnLoader, times(1)).getSpawnLocation(world);
+    }
+
+    @Test
+    void shouldEvaluateQuitCancellationOnce() {
+        Player player = mockInline(Player.class);
+        mockLeaveMessagesDisabled();
+        given(listenerService.shouldCancelEvent(player)).willReturn(true);
+        PlayerQuitEvent event = new PlayerQuitEvent(player, "quit");
+
+        listener.onPlayerQuit(event);
+
+        verify(listenerService, times(1)).shouldCancelEvent(player);
     }
 
     private static Stream<Arguments> movementRadiusCases() {
@@ -703,9 +740,6 @@ class PlayerListenerTest extends PlayerListenerMocks {
         Player player = mockInline(Player.class);
         PlayerQuitEvent event = new PlayerQuitEvent(player, "quit message");
         given(listenerService.shouldCancelEvent(player)).willReturn(true); // player not authenticated
-        if (!removeLeaveMessage && removeUnloggedLeaveMessage) {
-            given(listenerService.shouldCancelEvent(event)).willReturn(true);
-        }
 
         listener.onPlayerQuit(event);
 

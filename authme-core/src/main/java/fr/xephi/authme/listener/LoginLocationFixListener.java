@@ -30,6 +30,8 @@ public class LoginLocationFixListener implements Listener {
         BlockFace.WEST, BlockFace.EAST, BlockFace.NORTH, BlockFace.SOUTH,
         BlockFace.SOUTH_EAST, BlockFace.SOUTH_WEST, BlockFace.NORTH_EAST, BlockFace.NORTH_WEST
     };
+    // Bound the join-time scan: 128 block lookups cover a deep cave to the surface in normal worlds.
+    private static final int MAX_UNDERGROUND_PROBES = 128;
 
     @Inject
     private CommonService commonService;
@@ -84,19 +86,37 @@ public class LoginLocationFixListener implements Listener {
         World world = player.getWorld();
         int minHeight = MIN_HEIGHT_AVAILABLE ? world.getMinHeight() : 0;
         int maxHeight = world.getMaxHeight();
-        for (int y = minHeight; y <= maxHeight; y++) {
-            joinLocation.setY(y);
-            Block block = joinLocation.getBlock();
-            Material belowType = block.getRelative(BlockFace.DOWN).getType();
-            if (belowType.isBlock() && isFreeSpot(block)) {
-                if (belowType == Material.LAVA) {
-                    block.getRelative(BlockFace.DOWN).setType(Material.DIRT);
-                }
-                teleportAndNotify(player, block, 0.1, MessageKey.LOCATION_FIX_UNDERGROUND);
+        int x = joinLocation.getBlockX();
+        int z = joinLocation.getBlockZ();
+        int originalY = Math.max(minHeight, Math.min(maxHeight, joinLocation.getBlockY()));
+        // Scan outward from the join Y instead of the whole column: most players are a few blocks
+        // below the surface, and each getBlockAt may synchronously load a chunk.
+        int probes = 0;
+        for (int y = originalY; y <= maxHeight && probes < MAX_UNDERGROUND_PROBES; y++, probes++) {
+            if (fixSpotIfFree(player, world, x, y, z)) {
                 return;
             }
         }
-        teleportAndNotify(player, joinLocation.getBlock(), 1.1, MessageKey.LOCATION_FIX_UNDERGROUND_CANT_FIX);
+        for (int y = originalY - 1; y >= minHeight && probes < MAX_UNDERGROUND_PROBES; y--, probes++) {
+            if (fixSpotIfFree(player, world, x, y, z)) {
+                return;
+            }
+        }
+        // No free spot found: keep the original Y so the player is not sent above the build limit.
+        teleportAndNotify(player, world.getBlockAt(x, originalY, z), 1.1, MessageKey.LOCATION_FIX_UNDERGROUND_CANT_FIX);
+    }
+
+    private boolean fixSpotIfFree(Player player, World world, int x, int y, int z) {
+        Block block = world.getBlockAt(x, y, z);
+        Material belowType = block.getRelative(BlockFace.DOWN).getType();
+        if (belowType.isBlock() && isFreeSpot(block)) {
+            if (belowType == Material.LAVA) {
+                block.getRelative(BlockFace.DOWN).setType(Material.DIRT);
+            }
+            teleportAndNotify(player, block, 0.1, MessageKey.LOCATION_FIX_UNDERGROUND);
+            return true;
+        }
+        return false;
     }
 
     private static boolean isFreeSpot(Block block) {

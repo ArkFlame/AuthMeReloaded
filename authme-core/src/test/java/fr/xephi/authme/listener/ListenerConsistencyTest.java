@@ -105,8 +105,8 @@ final class ListenerConsistencyTest {
         if (Modifier.isPrivate(method.getModifiers()) || method.isSynthetic() || methodName.startsWith("get") || methodName.startsWith("is")) {
             return false;
         }
-        // Skip reload() method (implementation of Reloadable interface)
-        return !"reload".equals(method.getName()) || method.getParameterTypes().length > 0;
+        // Skip reload() / reload(Settings): Reloadable and SettingsDependent hooks on listeners.
+        return !"reload".equals(method.getName());
     }
 
 }

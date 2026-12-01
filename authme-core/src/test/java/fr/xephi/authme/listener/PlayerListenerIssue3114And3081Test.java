@@ -83,7 +83,7 @@ class PlayerListenerIssue3114And3081Test extends PlayerListenerMocks {
         PlayerMoveEvent event = spy(new PlayerMoveEvent(player, from, to));
         given(listenerService.shouldCancelEvent(player)).willReturn(true);
         Location spawn = new Location(world, 0, 70, 0);
-        given(spawnLoader.getSpawnLocation(player)).willReturn(spawn);
+        given(spawnLoader.getSpawnLocation(world)).willReturn(spawn);
 
         listener.onPlayerMove(event);
 

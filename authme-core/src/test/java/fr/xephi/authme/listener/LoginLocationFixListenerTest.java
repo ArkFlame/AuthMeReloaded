@@ -13,13 +13,17 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockMakers;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.withSettings;
@@ -101,32 +105,76 @@ class LoginLocationFixListenerTest {
         Player player = mockInline(Player.class);
         Location joinLocation = mockInline(Location.class);
         World world = mockInline(World.class);
-        given(world.getMaxHeight()).willReturn(5);
+        given(world.getMaxHeight()).willReturn(70);
+        given(world.getMinHeight()).willReturn(0);
         given(player.getWorld()).willReturn(world);
         given(player.getLocation()).willReturn(joinLocation);
+        given(joinLocation.getBlockX()).willReturn(10);
+        given(joinLocation.getBlockY()).willReturn(64);
+        given(joinLocation.getBlockZ()).willReturn(10);
 
         Block buried = mockInline(Block.class);
         Block buriedAbove = mockInline(Block.class);
+        given(buried.getType()).willReturn(Material.STONE);
         given(buried.getRelative(BlockFace.UP)).willReturn(buriedAbove);
+        given(buried.getRelative(BlockFace.DOWN)).willReturn(buried);
         given(buriedAbove.getType()).willReturn(Material.STONE);
+        given(joinLocation.getBlock()).willReturn(buried);
 
         Block candidate = mockInline(Block.class);
-        Block solidBelow = mockInline(Block.class);
         Block airAbove = mockInline(Block.class);
-        given(candidate.getRelative(BlockFace.DOWN)).willReturn(solidBelow);
-        given(solidBelow.getType()).willReturn(Material.STONE);
+        given(candidate.getRelative(BlockFace.DOWN)).willReturn(buried);
         given(candidate.getType()).willReturn(Material.AIR);
         given(candidate.getRelative(BlockFace.UP)).willReturn(airAbove);
         given(airAbove.getType()).willReturn(Material.AIR);
-        given(candidate.getLocation()).willReturn(new Location(world, 10, 64, 10));
-
-        given(joinLocation.getBlock()).willReturn(buried, candidate);
+        given(candidate.getLocation()).willReturn(new Location(world, 10, 65, 10));
+        given(world.getBlockAt(10, 64, 10)).willReturn(buried);
+        given(world.getBlockAt(10, 65, 10)).willReturn(candidate);
 
         try (MockedStatic<TeleportUtils> teleportUtils = mockStatic(TeleportUtils.class, withSettings().mockMaker(MockMakers.INLINE))) {
             listener.onLoginLocationFix(eventFor(player));
 
             teleportUtils.verify(() -> TeleportUtils.teleport(eq(player), any(Location.class)));
             verify(commonService).send(player, MessageKey.LOCATION_FIX_UNDERGROUND);
+            // Scans from the join Y: the surface is found in two lookups, not maxHeight-minHeight.
+            verify(world, times(2)).getBlockAt(anyInt(), anyInt(), anyInt());
+        }
+    }
+
+    @Test
+    void shouldKeepOriginalYWhenNoFreeSpotExists() {
+        given(commonService.getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_PORTAL)).willReturn(false);
+        given(commonService.getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_UNDERGROUND)).willReturn(true);
+
+        Player player = mockInline(Player.class);
+        Location joinLocation = mockInline(Location.class);
+        World world = mockInline(World.class);
+        given(world.getMaxHeight()).willReturn(5);
+        given(world.getMinHeight()).willReturn(0);
+        given(player.getWorld()).willReturn(world);
+        given(player.getLocation()).willReturn(joinLocation);
+        given(joinLocation.getBlockX()).willReturn(10);
+        given(joinLocation.getBlockY()).willReturn(3);
+        given(joinLocation.getBlockZ()).willReturn(10);
+
+        Block buried = mockInline(Block.class);
+        Block buriedAbove = mockInline(Block.class);
+        given(buried.getType()).willReturn(Material.STONE);
+        given(buried.getRelative(BlockFace.UP)).willReturn(buriedAbove);
+        given(buried.getRelative(BlockFace.DOWN)).willReturn(buried);
+        given(buriedAbove.getType()).willReturn(Material.STONE);
+        given(joinLocation.getBlock()).willReturn(buried);
+        given(buried.getLocation()).willReturn(new Location(world, 10, 3, 10));
+        // Every scanned block is solid: no free spot in the capped scan range.
+        given(world.getBlockAt(anyInt(), anyInt(), anyInt())).willReturn(buried);
+
+        ArgumentCaptor<Location> target = ArgumentCaptor.forClass(Location.class);
+        try (MockedStatic<TeleportUtils> teleportUtils = mockStatic(TeleportUtils.class, withSettings().mockMaker(MockMakers.INLINE))) {
+            listener.onLoginLocationFix(eventFor(player));
+
+            teleportUtils.verify(() -> TeleportUtils.teleport(eq(player), target.capture()));
+            verify(commonService).send(player, MessageKey.LOCATION_FIX_UNDERGROUND_CANT_FIX);
+            assertThat(target.getValue().getY(), equalTo(4.1));
         }
     }
 
