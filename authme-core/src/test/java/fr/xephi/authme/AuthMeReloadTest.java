@@ -14,6 +14,7 @@ import fr.xephi.authme.listener.SpawnLocationTracker;
 import fr.xephi.authme.listener.packetevents.PacketEventsService;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.platform.EventRegistrationAdapter;
+import fr.xephi.authme.platform.ReflectionFailureLogger;
 import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.service.BackupService;
 import fr.xephi.authme.service.BukkitService;
@@ -41,6 +42,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -49,6 +51,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -331,6 +336,71 @@ class AuthMeReloadTest {
 
         assertTrue(authMe.onCommand(sender, command, "authme", args));
         verify(commandHandler, times(1)).processCommand(sender, "authme", args);
+    }
+
+    @Test
+    void shouldReArmReflectionWarningsOnReload() {
+        Injector injector = mock(Injector.class);
+        Settings settings = mock(Settings.class);
+        prepareReload(injector, settings);
+
+        List<LogRecord> records = captureReflectionLog(() -> {
+            ReflectionFailureLogger.logOnce("ReloadProbe", null);
+            ReflectionFailureLogger.logOnce("ReloadProbe", null);
+            authMe.reloadPlugin();
+            ReflectionFailureLogger.logOnce("ReloadProbe", null);
+        });
+
+        assertEquals(2, records.size());
+        assertTrue(records.get(0).getMessage().contains("ReloadProbe"));
+        assertTrue(records.get(1).getMessage().contains("ReloadProbe"));
+    }
+
+    @Test
+    void shouldReArmReflectionWarningsOnDisable() {
+        given(server.getScheduler()).willReturn(scheduler);
+
+        List<LogRecord> records = captureReflectionLog(() -> {
+            ReflectionFailureLogger.logOnce("DisableProbe", null);
+            ReflectionFailureLogger.logOnce("DisableProbe", null);
+            authMe.onDisable();
+            ReflectionFailureLogger.logOnce("DisableProbe", null);
+        });
+
+        assertEquals(2, records.size());
+    }
+
+    private List<LogRecord> captureReflectionLog(Runnable action) {
+        Logger logger = Logger.getLogger(ReflectionFailureLogger.class.getName());
+        Level previousLevel = logger.getLevel();
+        List<LogRecord> records = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {
+                // No buffered records.
+            }
+
+            @Override
+            public void close() {
+                records.clear();
+            }
+        };
+        ReflectionFailureLogger.reset();
+        logger.setLevel(Level.FINE);
+        logger.addHandler(handler);
+        try {
+            action.run();
+        } finally {
+            logger.removeHandler(handler);
+            logger.setLevel(previousLevel);
+            ReflectionFailureLogger.reset();
+        }
+        return records;
     }
 
     private void prepareReload(Injector injector, Settings settings) {
