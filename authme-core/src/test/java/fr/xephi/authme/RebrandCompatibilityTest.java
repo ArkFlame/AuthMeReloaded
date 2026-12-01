@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -28,11 +27,12 @@ class RebrandCompatibilityTest {
 
     @Test
     void shouldKeepPluginIdMainClassAndPackage() throws IOException {
-        String rootPom = new String(Files.readAllBytes(findRootPom()), StandardCharsets.UTF_8);
+        Path rootPom = TestHelper.findProjectRoot().resolve("pom.xml");
+        String pomContent = new String(Files.readAllBytes(rootPom), StandardCharsets.UTF_8);
         // plugin.yml "name" is generated from project.outputName - must remain "AuthMe"
-        assertThat(rootPom, containsString("<project.outputName>AuthMe</project.outputName>"));
-        assertThat(rootPom, containsString("<pluginDescription.main>fr.xephi.authme.AuthMe</pluginDescription.main>"));
-        assertThat(rootPom, containsString("<pluginDescription.authors>ArkFlame Studios,"));
+        assertThat(pomContent, containsString("<project.outputName>AuthMe</project.outputName>"));
+        assertThat(pomContent, containsString("<pluginDescription.main>fr.xephi.authme.AuthMe</pluginDescription.main>"));
+        assertThat(pomContent, containsString("<pluginDescription.authors>ArkFlame Studios,"));
         assertThat(AuthMe.class.getName(), equalTo("fr.xephi.authme.AuthMe"));
     }
 
@@ -45,14 +45,4 @@ class RebrandCompatibilityTest {
         assertThat(AdminPermission.REGISTER.getNode(), equalTo("authme.admin.register"));
     }
 
-    private static Path findRootPom() {
-        Path dir = Paths.get("").toAbsolutePath();
-        while (dir != null && !Files.exists(dir.resolve("authme-api/pom.xml"))) {
-            dir = dir.getParent();
-        }
-        if (dir == null) {
-            throw new IllegalStateException("Root pom not found");
-        }
-        return dir.resolve("pom.xml");
-    }
 }

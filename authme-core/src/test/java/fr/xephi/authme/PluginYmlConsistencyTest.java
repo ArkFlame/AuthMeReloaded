@@ -13,8 +13,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -31,20 +29,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class PluginYmlConsistencyTest {
 
-    /** plugin.yml locations relative to the authme-core module directory. */
-    private static final List<String> PLUGIN_YML_PATHS = Collections.unmodifiableList(Arrays.asList(
-        "../authme-spigot-1.8/src/main/resources/plugin.yml",
-        "../authme-spigot/src/main/resources/plugin.yml"));
+    /** plugin.yml locations relative to the repository root, independent of the working directory. */
+    private static final List<String> PLUGIN_YML_PATHS = List.of(
+        "authme-spigot-1.8/src/main/resources/plugin.yml",
+        "authme-spigot/src/main/resources/plugin.yml");
+
+    /** Parsed once per JVM; the files never change while the tests run. */
+    private static List<Set<String>> permissionsPerJar;
 
     @Test
     void shouldDeclareIdenticalPermissionsInAllJars() throws IOException {
         // given
-        List<Set<String>> permissionsPerJar = readPermissionsFromAllJars();
+        List<Set<String>> permissions = readPermissionsFromAllJars();
 
         // when / then
-        Set<String> reference = permissionsPerJar.get(0);
-        for (int i = 1; i < permissionsPerJar.size(); i++) {
-            assertEquals(reference, permissionsPerJar.get(i),
+        Set<String> reference = permissions.get(0);
+        for (int i = 1; i < permissions.size(); i++) {
+            assertEquals(reference, permissions.get(i),
                 "Permission declarations differ between " + PLUGIN_YML_PATHS.get(0)
                     + " and " + PLUGIN_YML_PATHS.get(i));
         }
@@ -65,19 +66,22 @@ class PluginYmlConsistencyTest {
     }
 
     /**
-     * Reads the permission names from every known plugin.yml, skipping the test when any file is absent.
+     * Reads and caches the permission names from every known plugin.yml, skipping the test when a file is absent.
      *
-     * @return the permission names declared by each jar, in the same order as {@link #PLUGIN_YML_PATHS}
+     * @return immutable sets of the permission names declared by each jar, in the order of {@link #PLUGIN_YML_PATHS}
      * @throws IOException if a file cannot be read
      */
-    private static List<Set<String>> readPermissionsFromAllJars() throws IOException {
-        List<Set<String>> result = new ArrayList<>(PLUGIN_YML_PATHS.size());
-        for (String path : PLUGIN_YML_PATHS) {
-            File file = new File(path);
-            Assumptions.assumeTrue(file.isFile(), "Skipping: plugin.yml not found at " + file.getPath());
-            result.add(readPermissionNames(file));
+    private static synchronized List<Set<String>> readPermissionsFromAllJars() throws IOException {
+        if (permissionsPerJar == null) {
+            List<Set<String>> result = new ArrayList<>(PLUGIN_YML_PATHS.size());
+            for (String path : PLUGIN_YML_PATHS) {
+                File file = TestHelper.findProjectRoot().resolve(path).toFile();
+                Assumptions.assumeTrue(file.isFile(), "Skipping: plugin.yml not found at " + file.getPath());
+                result.add(Set.copyOf(readPermissionNames(file)));
+            }
+            permissionsPerJar = List.copyOf(result);
         }
-        return result;
+        return permissionsPerJar;
     }
 
     /**

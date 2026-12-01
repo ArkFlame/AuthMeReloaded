@@ -1,9 +1,13 @@
 package fr.xephi.authme;
 
 import java.io.File;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -13,11 +17,14 @@ import java.util.stream.Collectors;
  * <p>
  * This is a naive, zero dependency collector that walks through a file directory
  * and loads classes from the class loader based on the .java files it encounters.
- * This is a very slow approach and should be avoided for production code.
- * <p>
- * For more performant approaches, see e.g. <a href="https://github.com/ronmamo/reflections">org.reflections</a>.
+ * The result of a scan is cached for the lifetime of the JVM: many consistency tests
+ * scan overlapping folders, so repeating the filesystem walk and the class loading
+ * for every test would be needlessly slow.
  */
 public class ClassCollector {
+
+    /** Immutable snapshots of the classes found below each scanned root. */
+    private static final Map<String, List<Class<?>>> CLASS_CACHE = new ConcurrentHashMap<>();
 
     private final String root;
     private final String nonCodePath;
@@ -37,12 +44,13 @@ public class ClassCollector {
     }
 
     /**
-     * Collects all classes from the parent folder and below.
+     * Collects all classes from the parent folder and below. The returned snapshot is shared
+     * between collectors with the same root and must not be modified.
      *
      * @return all classes
      */
     public List<Class<?>> collectClasses() {
-        return collectClasses(x -> true);
+        return CLASS_CACHE.computeIfAbsent(root, key -> List.copyOf(scanClasses()));
     }
 
     /**
@@ -65,10 +73,21 @@ public class ClassCollector {
      * @return list of matching classes
      */
     public List<Class<?>> collectClasses(Predicate<Class<?>> filter) {
-        File rootFolder = new File(root);
-        List<Class<?>> collection = new ArrayList<>();
-        gatherClassesFromFile(rootFolder, filter, collection);
+        List<Class<?>> cached = collectClasses();
+        List<Class<?>> collection = new ArrayList<>(cached.size());
+        for (Class<?> clazz : cached) {
+            if (filter.test(clazz)) {
+                collection.add(clazz);
+            }
+        }
         return collection;
+    }
+
+    /**
+     * Discards all cached scans. Only needed by tests which change the source tree at runtime.
+     */
+    public static void clearCache() {
+        CLASS_CACHE.clear();
     }
 
     /**
@@ -80,12 +99,19 @@ public class ClassCollector {
      * @return collection of created objects
      */
     public <T> List<T> getInstancesOfType(Class<T> parent) {
-        return getInstancesOfType(parent, (clz) -> {
-           try {
-               return canInstantiate(clz) ? clz.newInstance() : null;
-           } catch (InstantiationException | IllegalAccessException e) {
-               throw new IllegalStateException(e);
-           }
+        return getInstancesOfType(parent, clz -> {
+            if (!canInstantiate(clz)) {
+                return null;
+            }
+            try {
+                Constructor<? extends T> constructor = clz.getDeclaredConstructor();
+                constructor.setAccessible(true);
+                return constructor.newInstance();
+            } catch (NoSuchMethodException | InstantiationException | IllegalAccessException e) {
+                throw new IllegalStateException("Could not instantiate '" + clz.getName() + "'", e);
+            } catch (InvocationTargetException e) {
+                throw new IllegalStateException("Could not instantiate '" + clz.getName() + "'", e.getCause());
+            }
         });
     }
 
@@ -117,26 +143,29 @@ public class ClassCollector {
             && !clazz.isArray() && !Modifier.isAbstract(clazz.getModifiers());
     }
 
+    /** Performs the actual filesystem walk and class loading for a root that is not cached yet. */
+    private List<Class<?>> scanClasses() {
+        List<Class<?>> collection = new ArrayList<>();
+        gatherClassesFromFile(new File(root), collection);
+        return collection;
+    }
+
     /**
      * Recursively collects the classes based on the files in the directory and in its child directories.
      *
      * @param folder the folder to scan
-     * @param filter the class predicate
      * @param collection collection to add classes to
      */
-    private void gatherClassesFromFile(File folder, Predicate<Class<?>> filter, List<Class<?>> collection) {
+    private void gatherClassesFromFile(File folder, List<Class<?>> collection) {
         File[] files = folder.listFiles();
         if (files == null) {
             throw new IllegalStateException("Could not read files from '" + folder + "'");
         }
         for (File file : files) {
             if (file.isDirectory()) {
-                gatherClassesFromFile(file, filter, collection);
-            } else if (file.isFile()) {
-                Class<?> clazz = loadTaskClassFromFile(file);
-                if (clazz != null && filter.test(clazz)) {
-                    collection.add(clazz);
-                }
+                gatherClassesFromFile(file, collection);
+            } else if (file.getName().endsWith(".java")) {
+                collection.add(loadClassFromFile(file));
             }
         }
     }
@@ -144,22 +173,18 @@ public class ClassCollector {
     /**
      * Loads a class from the class loader based on the given file.
      *
-     * @param file the file whose corresponding Java class should be retrieved
-     * @return the corresponding class, or null if not applicable
+     * @param file the Java source file whose corresponding class should be retrieved
+     * @return the corresponding class
      */
-    private Class<?> loadTaskClassFromFile(File file) {
-        if (!file.getName().endsWith(".java")) {
-            return null;
-        }
-
+    private Class<?> loadClassFromFile(File file) {
         String filePath = file.getPath();
         String className = filePath
-            .substring(nonCodePath.length(), filePath.length() - 5)
+            .substring(nonCodePath.length(), filePath.length() - ".java".length())
             .replace(File.separator, ".");
         try {
             return Class.forName(className);
         } catch (ClassNotFoundException e) {
-            throw new IllegalStateException(e);
+            throw new IllegalStateException("Could not load class '" + className + "' from " + file, e);
         }
     }
 }
