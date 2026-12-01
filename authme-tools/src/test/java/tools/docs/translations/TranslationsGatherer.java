@@ -23,7 +23,16 @@ public class TranslationsGatherer {
     private final List<TranslationInfo> translationInfo = new ArrayList<>();
 
     public TranslationsGatherer() {
-        gatherTranslations();
+        this(new File(MESSAGES_FOLDER));
+    }
+
+    /**
+     * Gathers the translations from the messages folder of the given directory.
+     *
+     * @param messagesFolder the folder containing the messages files
+     */
+    TranslationsGatherer(File messagesFolder) {
+        gatherTranslations(messagesFolder);
         translationInfo.sort(Comparator.comparing(TranslationsGatherer::getSortCode));
     }
 
@@ -31,8 +40,8 @@ public class TranslationsGatherer {
         return translationInfo;
     }
 
-    private void gatherTranslations() {
-        File[] files = listFilesOrThrow(new File(MESSAGES_FOLDER));
+    private void gatherTranslations(File messagesFolder) {
+        File[] files = listFilesOrThrow(messagesFolder);
         for (File file : files) {
             String code = MessagePathHelper.getLanguageIfIsMessagesFile(file.getName());
             if (code != null) {
@@ -46,7 +55,9 @@ public class TranslationsGatherer {
         MessageKey[] keys = MessageKey.values();
         int availableMessages = 0;
         for (MessageKey key : keys) {
-            if (reader.contains(key.getKey())) {
+            String message = reader.getString(key.getKey());
+            // An empty value is not a translation, so it does not count as available.
+            if (message != null && !message.trim().isEmpty()) {
                 ++availableMessages;
             }
         }

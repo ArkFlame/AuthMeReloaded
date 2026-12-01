@@ -21,6 +21,11 @@
             <artifactId>authme-core</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Tools inspect and load authme-core classes directly, so keep the relevant runtime
              dependencies available explicitly instead of relying on transitive resolution. -->
         <dependency>

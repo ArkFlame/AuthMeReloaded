@@ -2,6 +2,8 @@ package fr.xephi.authme;
 
 import java.io.File;
 import java.lang.reflect.Modifier;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -18,8 +20,8 @@ import java.util.function.Predicate;
  */
 public class ClassCollector {
 
-    private final String root;
-    private final String nonCodePath;
+    private final Path root;
+    private final Path nonCodePath;
 
     /**
      * Constructor. The arguments make up the path from which the collector will start scanning.
@@ -28,11 +30,8 @@ public class ClassCollector {
      * @param packagePath folders following {@code nonCodePath} that are packages, e.g. {@code com/project/app}
      */
     public ClassCollector(String nonCodePath, String packagePath) {
-        if (!nonCodePath.endsWith("/") && !nonCodePath.endsWith("\\")) {
-            nonCodePath = nonCodePath.concat(File.separator);
-        }
-        this.root = nonCodePath + packagePath;
-        this.nonCodePath = nonCodePath;
+        this.nonCodePath = Paths.get(nonCodePath).toAbsolutePath().normalize();
+        this.root = this.nonCodePath.resolve(packagePath).normalize();
     }
 
     /**
@@ -64,7 +63,7 @@ public class ClassCollector {
      * @return list of matching classes
      */
     public List<Class<?>> collectClasses(Predicate<Class<?>> filter) {
-        File rootFolder = new File(root);
+        File rootFolder = root.toFile();
         List<Class<?>> collection = new ArrayList<>();
         gatherClassesFromFile(rootFolder, filter, collection);
         return collection;
@@ -155,14 +154,34 @@ public class ClassCollector {
             return null;
         }
 
-        String filePath = file.getPath();
-        String className = filePath
-            .substring(nonCodePath.length(), filePath.length() - 5)
-            .replace(File.separator, ".");
+        String className = resolveClassName(nonCodePath, file.toPath());
         try {
             return Class.forName(className);
         } catch (ClassNotFoundException e) {
-            throw new IllegalStateException(e);
+            throw new IllegalStateException("Could not load class '" + className + "' from '" + file + "'", e);
         }
+    }
+
+    /**
+     * Returns the fully qualified class name for the given source file.
+     *
+     * @param nonCodePath the root of the source tree that is not part of the package name
+     * @param file the Java source file
+     * @return the class name derived from the file's path
+     * @throws IllegalStateException if the file is not inside the given root
+     */
+    static String resolveClassName(Path nonCodePath, Path file) {
+        Path normalizedRoot = nonCodePath.toAbsolutePath().normalize();
+        Path normalizedFile = file.toAbsolutePath().normalize();
+        if (!normalizedFile.startsWith(normalizedRoot)) {
+            throw new IllegalStateException("File '" + file + "' is not inside the source root '"
+                + nonCodePath + "'");
+        }
+        String relativePath = normalizedRoot.relativize(normalizedFile).toString();
+        if (!relativePath.endsWith(".java")) {
+            throw new IllegalStateException("File '" + file + "' is not a Java source file");
+        }
+        return relativePath.substring(0, relativePath.length() - ".java".length())
+            .replace(File.separator, ".");
     }
 }

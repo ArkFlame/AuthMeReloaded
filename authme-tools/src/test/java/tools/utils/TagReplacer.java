@@ -3,7 +3,8 @@ package tools.utils;
 import tools.utils.TagValue.NestedTagValue;
 import tools.utils.TagValue.TextTagValue;
 
-import java.util.Date;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -20,6 +21,13 @@ import java.util.regex.Pattern;
  * </ul>
  */
 public final class TagReplacer {
+    /**
+     * Fixed generation timestamp: generated docs must be byte-identical between runs, so the current
+     * time is not used. The value matches the repository's pinned {@code project.build.outputTimestamp}.
+     */
+    static final Instant GENERATION_INSTANT = Instant.parse("2024-01-01T00:00:00Z");
+    private static final String GENERATION_DATE = DateTimeFormatter.ISO_INSTANT.format(GENERATION_INSTANT);
+
     private static final Map<String, Pattern> OPTIONAL_PATTERNS = new ConcurrentHashMap<>();
     private static final Map<String, Pattern> ITERATE_PATTERNS = new ConcurrentHashMap<>();
 
@@ -49,7 +57,7 @@ public final class TagReplacer {
                 throw new IllegalStateException("Unknown tag value type");
             }
         }
-        String curDate = new Date().toString();
+        String curDate = GENERATION_DATE;
         return result
             .replace("{gen_date}", curDate)
             .replace("{gen_warning}", "AUTO-GENERATED FILE! Do not edit this directly")

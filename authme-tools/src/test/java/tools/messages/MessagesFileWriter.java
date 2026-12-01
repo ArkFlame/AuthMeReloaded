@@ -76,7 +76,7 @@ public final class MessagesFileWriter {
         final String firstCommentByConfigMe = getFirstCommentByConfigMe(configurationData);
 
         for (String line : FileIoUtils.readLinesFromFile(file.toPath())) {
-            if (line.isEmpty() || line.startsWith("#") && !line.equals(firstCommentByConfigMe)) {
+            if (line.isEmpty() || (line.startsWith("#") && !line.equals(firstCommentByConfigMe))) {
                 initialComments.add(line);
             } else {
                 break;
@@ -98,7 +98,9 @@ public final class MessagesFileWriter {
      */
     private static String getFirstCommentByConfigMe(ConfigurationData configurationData) {
         String firstRootPath = configurationData.getProperties().get(0).getPath().split("\\.")[0];
-        return "# " + configurationData.getCommentsForSection(firstRootPath).get(0);
+        List<String> comments = configurationData.getCommentsForSection(firstRootPath);
+        // The first section may have no comment at all; there is nothing to exclude then.
+        return comments.isEmpty() ? null : "# " + comments.get(0);
     }
 
     /**
@@ -112,7 +114,11 @@ public final class MessagesFileWriter {
         for (Property<String> property : configurationData.getAllMessageProperties()) {
             String text = reader.getString(property.getPath());
             if (text == null) {
-                configurationData.setValue(property, COMMENT_MARKER + defaultFile.getString(property.getPath()));
+                String defaultText = defaultFile.getString(property.getPath());
+                // A missing default means there is no text to add as a comment; writing it would produce "null".
+                if (defaultText != null) {
+                    configurationData.setValue(property, COMMENT_MARKER + defaultText);
+                }
             }
         }
     }
