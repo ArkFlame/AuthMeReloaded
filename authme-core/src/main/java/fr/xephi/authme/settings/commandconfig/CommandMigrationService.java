@@ -49,6 +49,8 @@ class CommandMigrationService implements MigrationService {
 
         Map<String, OnLoginCommand> onLoginCommands = commandConfig.getOnLogin();
         onLoginCommands.put(RandomStringUtils.generate(10), command);
+        // The migration runs on every load; consume the old value so a reload adds the command only once
+        settingsMigrationService.clearOldOtherAccountsCommand();
         return true;
     }
 

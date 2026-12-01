@@ -7,6 +7,7 @@ import ch.jalu.configme.resource.PropertyResource;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.settings.properties.TestConfiguration;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -61,6 +62,25 @@ class SettingsTest {
                 (Function<Settings, String>) Settings::getRecoveryCodeEmailMessage),
             Arguments.of("verification_code_email.html", "Please verify your identity with <recoverycode />.",
                 (Function<Settings, String>) Settings::getVerificationEmailMessage));
+    }
+
+    @Test
+    void shouldRefreshAllEmailMessagesOnReload() throws IOException {
+        // given
+        Settings settings = createSettingsWithEmailFile("email.html", "old");
+        for (String fileName : new String[]{"email.html", "verification_code_email.html",
+            "recovery_code_email.html", "email_confirmation_email.html"}) {
+            Files.write(new File(testPluginFolder, fileName).toPath(), ("new " + fileName).getBytes());
+        }
+
+        // when
+        settings.reload();
+
+        // then
+        assertThat(settings.getPasswordEmailMessage(), equalTo("new email.html"));
+        assertThat(settings.getVerificationEmailMessage(), equalTo("new verification_code_email.html"));
+        assertThat(settings.getRecoveryCodeEmailMessage(), equalTo("new recovery_code_email.html"));
+        assertThat(settings.getEmailConfirmationMessage(), equalTo("new email_confirmation_email.html"));
     }
 
     private Settings createSettingsWithEmailFile(String fileName, String content) throws IOException {

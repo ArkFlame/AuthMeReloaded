@@ -5,6 +5,7 @@ import ch.jalu.configme.resource.PropertyReader;
 import ch.jalu.configme.resource.PropertyResource;
 import ch.jalu.configme.resource.YamlFileResource;
 import com.google.common.io.Files;
+import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.initialization.DataFolder;
 import fr.xephi.authme.output.LogLevel;
@@ -12,6 +13,7 @@ import fr.xephi.authme.process.register.RegisterSecondaryArgument;
 import fr.xephi.authme.process.register.RegistrationType;
 import fr.xephi.authme.security.HashAlgorithm;
 import fr.xephi.authme.settings.properties.AuthMeSettingsRetriever;
+import fr.xephi.authme.settings.properties.SecuritySettings;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,9 +24,16 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static fr.xephi.authme.TestHelper.getJarFile;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import static fr.xephi.authme.settings.properties.DatabaseSettings.MYSQL_COL_SALT;
 import static fr.xephi.authme.settings.properties.PluginSettings.ENABLE_PERMISSION_CHECK;
 import static fr.xephi.authme.settings.properties.PluginSettings.LOG_LEVEL;
@@ -99,6 +108,34 @@ class SettingsMigrationServiceTest {
         assertThat(migrationService.hasOldOtherAccountsCommand(), equalTo(true));
         assertThat(migrationService.getOldOtherAccountsCommand(), equalTo("msg admin %playername% has a lot of accounts!"));
         assertThat(migrationService.getOldOtherAccountsCommandThreshold(), equalTo(5));
+    }
+
+    @Test
+    void shouldListDeprecatedKeysAsSeparateEntries() {
+        // given/when
+        String[] deprecated = ReflectionTestUtils.getFieldValue(
+            SettingsMigrationService.class, null, "DEPRECATED_PROPERTIES");
+
+        // then
+        assertThat(Arrays.asList(deprecated), hasItems(
+            "settings.restrictions.otherAccountsCmdThreshold", "DataSource.mySQLDriverClassName"));
+    }
+
+    @Test
+    void shouldNotModifyDefaultLegacyHashesDuringMigration() {
+        // given: no legacy hashes in the resource, so determineValue returns the shared default set
+        Set<HashAlgorithm> originalDefaults = new HashSet<>(SecuritySettings.LEGACY_HASHES.getDefaultValue());
+        PropertyReader reader = mock(PropertyReader.class);
+        given(reader.getObject(SecuritySettings.PASSWORD_HASH.getPath())).willReturn("SHA1");
+        ConfigurationData configurationData = AuthMeSettingsRetriever.buildConfigurationData();
+
+        // when
+        boolean changed = new SettingsMigrationService(dataFolder).performMigrations(reader, configurationData);
+
+        // then
+        assertThat(changed, equalTo(true));
+        assertThat(SecuritySettings.LEGACY_HASHES.getDefaultValue(), equalTo(originalDefaults));
+        assertThat(configurationData.getValue(SecuritySettings.LEGACY_HASHES), hasItem(HashAlgorithm.SHA1));
     }
 
     private File copyOldConfigFile() throws IOException {

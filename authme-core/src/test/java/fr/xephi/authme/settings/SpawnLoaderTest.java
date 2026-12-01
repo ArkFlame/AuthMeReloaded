@@ -37,10 +37,13 @@ import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.withSettings;
 import static org.mockito.Mockito.mockStatic;
 
@@ -239,6 +242,38 @@ class SpawnLoaderTest {
             Arguments.of(70, 69, new int[]{71}, new int[]{70, 69}),
             // baseY inside a solid block: search upward to the first 2-block gap
             Arguments.of(60, 63, new int[]{60, 61, 62}, new int[]{63, 64}));
+    }
+
+    @Test
+    void shouldParsePriorityCaseInsensitivelyAndSkipUnknownSources() {
+        // given
+        World authMeWorld = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
+        World queriedWorld = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
+        reloadWithPriority("UNKNOWN , AUThMe , server");
+
+        // when / then
+        try (MockedStatic<Bukkit> bukkitMock = mockStatic(Bukkit.class, withSettings().mockMaker(MockMakers.INLINE))) {
+            bukkitMock.when(() -> Bukkit.getWorld("world")).thenReturn(authMeWorld);
+            Location result = spawnLoader.getSpawnLocation(queriedWorld);
+            assertThat(result.getX(), equalTo(300.12));
+            assertThat(result.getY(), equalTo(120.34));
+            assertThat(result.getZ(), equalTo(-89.12));
+            verify(compatibilityAdapter, never()).getSpawnRadius(queriedWorld);
+        }
+    }
+
+    @Test
+    void shouldFallbackWhenServerSpawnIsNull() {
+        // given
+        reloadWithPriority("server, default");
+        World world = mock(World.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(world.getSpawnLocation()).willReturn(null);
+
+        // when
+        Location result = spawnLoader.getSpawnLocation(world);
+
+        // then
+        assertThat(result, nullValue());
     }
 
     @Test
