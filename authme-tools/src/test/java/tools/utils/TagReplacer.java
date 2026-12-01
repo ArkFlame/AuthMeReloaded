@@ -71,8 +71,13 @@ public final class TagReplacer {
             // Tag is empty, replace [tagName]some_text[/tagName] to nothing
             return matcher.replaceAll("");
         }
-        // Tag is not empty, so replace [tagName]some_text[/tagName] to some_text
-        return matcher.replaceAll(Matcher.quoteReplacement(matcher.group(1)));
+        // Each tag must keep its own body: a single replaceAll would copy the first body to every tag
+        StringBuffer result = new StringBuffer();
+        do {
+            matcher.appendReplacement(result, Matcher.quoteReplacement(matcher.group(1)));
+        } while (matcher.find());
+        matcher.appendTail(result);
+        return result.toString();
     }
 
     /**
@@ -94,12 +99,17 @@ public final class TagReplacer {
         } else if (tagValue.isEmpty()) {
             return matcher.replaceAll("");
         }
-        final String innerTemplate = matcher.group(1).trim() + "\n";
-        StringBuilder result = new StringBuilder();
-        for (TagValueHolder entry : tagValue.getValue()) {
-            result.append(applyReplacements(innerTemplate, entry));
-        }
-        return matcher.replaceAll(Matcher.quoteReplacement(result.toString()));
+        StringBuffer result = new StringBuffer();
+        do {
+            String innerTemplate = matcher.group(1).trim() + "\n";
+            StringBuilder rendered = new StringBuilder();
+            for (TagValueHolder entry : tagValue.getValue()) {
+                rendered.append(applyReplacements(innerTemplate, entry));
+            }
+            matcher.appendReplacement(result, Matcher.quoteReplacement(rendered.toString()));
+        } while (matcher.find());
+        matcher.appendTail(result);
+        return result.toString();
     }
 
 }

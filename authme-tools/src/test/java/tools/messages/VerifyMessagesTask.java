@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import static fr.xephi.authme.message.MessagePathHelper.DEFAULT_MESSAGES_FILE;
 import static tools.utils.FileIoUtils.listFilesOrThrow;
@@ -27,10 +28,17 @@ public final class VerifyMessagesTask implements ToolTask {
 
     /** The folder containing the message files. */
     private static final String MESSAGES_FOLDER = MAIN_RESOURCES_ROOT + MessagePathHelper.MESSAGES_FOLDER;
+    /** Language codes are file name fragments: anything else could escape the messages folder. */
+    private static final Pattern LANGUAGE_CODE_PATTERN = Pattern.compile("[a-z]+");
 
     @Override
     public String getTaskName() {
         return "verifyMessages";
+    }
+
+    /** Returns whether the given input is a plain language code that stays within the messages folder. */
+    public static boolean isValidLanguageCode(String input) {
+        return input != null && LANGUAGE_CODE_PATTERN.matcher(input).matches();
     }
 
     @Override
@@ -46,6 +54,9 @@ public final class VerifyMessagesTask implements ToolTask {
         List<File> messageFiles;
         if (StringUtils.isBlank(inputFile)) {
             messageFiles = getMessagesFiles();
+        } else if (!isValidLanguageCode(inputFile)) {
+            System.out.println("Invalid language code '" + inputFile + "'");
+            return;
         } else {
             File customFile = new File(MAIN_RESOURCES_ROOT, MessagePathHelper.createMessageFilePath(inputFile));
             messageFiles = Collections.singletonList(customFile);
