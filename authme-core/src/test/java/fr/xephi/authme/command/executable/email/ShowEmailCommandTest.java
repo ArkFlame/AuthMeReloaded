@@ -29,7 +29,6 @@ import static org.mockito.Mockito.verify;
 @MockitoSettings(strictness = Strictness.WARN)
 public class ShowEmailCommandTest {
 
-    private static final String CURRENT_EMAIL = "my.email@example.com";
     private static final String USERNAME = "name";
 
     @InjectMocks

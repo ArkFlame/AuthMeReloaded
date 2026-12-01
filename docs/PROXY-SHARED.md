@@ -27,8 +27,8 @@ Non-goals (must stay module-local):
 
 | Concern | Bungee | Velocity | Shareable as-is? |
 | --- | --- | --- | --- |
-| Wire message ids | `bungee/ProxyMessageType.java` | `velocity/ProxyMessageType.java` | Yes — byte-for-byte except the javadoc link |
-| HMAC signing and secret generation | `bungee/ProxyMessageSecurity.java` | `velocity/ProxyMessageSecurity.java` | Yes — byte-for-byte except the package |
+| Wire message ids | `authme-core/ProxyMessageType.java` | `authme-core/ProxyMessageType.java` | Done — already shared from `authme-core` |
+| HMAC signing and secret generation | `authme-core/ProxyMessageSecurity.java` | `authme-core/ProxyMessageSecurity.java` | Done — already shared from `authme-core` |
 | Secret migration | `bungee/HmacSecretMigrationService.java` | `velocity/HmacSecretMigrationService.java` | Yes, if the shared class is handed the config property |
 | `perform.login` payload | `createPerformLoginMessage` in `BungeeProxyBridge` | `createPerformLoginMessage` in `VelocityProxyBridge` | Yes — same fields and order |
 | `proxy.started` payload | `createProxyStartedMessage` in the bridge | `createProxyStartedMessage` in the bridge | Yes, apart from the `PROXY_IDENTITY` value |
@@ -64,8 +64,9 @@ this plan: Velocity resolves premium sessions natively through `PreLoginEvent` a
 - **Phase 0 (done in this change):** remove *local* duplicates. The Velocity and Bungee premium
   packages now each use one shared `normalize(String)` helper instead of repeating
   `toLowerCase(Locale.ROOT)` in every class. No wire, config or API change.
-- **Phase 1:** move `ProxyMessageType`, `ProxyMessageSecurity` and the secret-migration logic to
-  the shared root; leave module-local wrappers if existing tests reference the old names.
+- **Phase 1 (done in an earlier change):** `ProxyMessageType` and `ProxyMessageSecurity` already live
+  in `authme-core/src/main/java/fr/xephi/authme/proxy/` and both proxies import them. Only the
+  secret-migration logic remains module-local.
 - **Phase 2:** move the message parse result, `perform.login`/`proxy.started` builders and the
   premium-list chunk assembler; keep the wire ids and field order unchanged.
 - **Phase 3:** move the premium cache and config snapshot logic behind logger/classifier callbacks;

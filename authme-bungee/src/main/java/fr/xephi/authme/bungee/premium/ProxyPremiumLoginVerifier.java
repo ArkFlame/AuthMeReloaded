@@ -138,11 +138,6 @@ final class ProxyPremiumLoginVerifier {
         return pendingVerification != null ? pendingVerification.username() : null;
     }
 
-    UUID getPendingPlayerUuid(String connectionKey) {
-        PendingVerification pendingVerification = pending.get(connectionKey);
-        return pendingVerification != null ? pendingVerification.playerUuid() : null;
-    }
-
     boolean isPendingPremiumEnrollment(String connectionKey) {
         PendingVerification pendingVerification = pending.get(connectionKey);
         return pendingVerification != null && pendingVerification.pendingPremiumEnrollment();

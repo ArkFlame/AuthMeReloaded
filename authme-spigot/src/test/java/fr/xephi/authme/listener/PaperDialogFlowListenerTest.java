@@ -23,7 +23,6 @@ import fr.xephi.authme.service.DialogWindowService;
 import fr.xephi.authme.service.FloodgateService;
 import fr.xephi.authme.service.PreJoinDialogService;
 import fr.xephi.authme.service.PremiumLoginVerifier;
-import fr.xephi.authme.service.SessionService;
 import fr.xephi.authme.settings.properties.PremiumSettings;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
