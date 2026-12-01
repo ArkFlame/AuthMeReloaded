@@ -103,6 +103,27 @@ class AbstractDataSourceConverterTest extends AbstractConverterTest {
         verify(sender).sendMessage(argThat(containsString("Could not save these players")));
     }
 
+    @Test
+    void shouldIsolateBadAccountFromAbortingConversion() {
+        DataSource source = mock(DataSource.class);
+        DataSourceType destinationType = DataSourceType.MYSQL;
+        DataSource destination = mockDestination(destinationType);
+        PlayerAuth badAccount = mock(PlayerAuth.class);
+        given(badAccount.getNickname()).willThrow(new IllegalStateException("bad row"));
+        List<PlayerAuth> auths =
+            Arrays.asList(mockAuthWithName("first"), badAccount, mockAuthWithName("third"));
+        given(source.getAllAuths()).willReturn(auths);
+        given(destination.saveAuth(any(PlayerAuth.class))).willReturn(true);
+        CommandSender sender = mock(CommandSender.class);
+
+        new DataSourceConverterTestImpl<>(source, destination, destinationType).execute(sender);
+
+        verify(destination, times(2)).saveAuth(any(PlayerAuth.class));
+        verify(sender).sendMessage(argThat(containsString("successfully converted")));
+        verify(sender).sendMessage(argThat(containsString("Could not save these players")));
+        verify(sender).sendMessage(argThat(containsString("<unknown>")));
+    }
+
     private static DataSource mockDestination(DataSourceType returnedType) {
         DataSource destination = mock(DataSource.class);
         given(destination.getType()).willReturn(returnedType);

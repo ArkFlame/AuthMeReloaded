@@ -72,16 +72,23 @@ public abstract class AbstractDataSourceConverter<S extends DataSource> implemen
             List<String> skippedPlayers = new ArrayList<>();
             List<String> failedPlayers = new ArrayList<>();
             for (PlayerAuth auth : source.getAllAuths()) {
-                if (destination.isAuthAvailable(auth.getNickname())) {
-                    skippedPlayers.add(auth.getNickname());
-                } else if (!destination.saveAuth(auth)) {
-                    failedPlayers.add(auth.getNickname());
-                } else {
-                    destination.updateSession(auth);
-                    destination.updateQuitLoc(auth);
-                    if (auth.getPremiumUuid() != null) {
-                        destination.updatePremiumUuid(auth);
+                String nickname = null;
+                try {
+                    nickname = auth.getNickname();
+                    if (destination.isAuthAvailable(nickname)) {
+                        skippedPlayers.add(nickname);
+                    } else if (!destination.saveAuth(auth)) {
+                        failedPlayers.add(nickname);
+                    } else {
+                        destination.updateSession(auth);
+                        destination.updateQuitLoc(auth);
+                        if (auth.getPremiumUuid() != null) {
+                            destination.updatePremiumUuid(auth);
+                        }
                     }
+                } catch (RuntimeException e) {
+                    failedPlayers.add(nickname != null ? nickname : "<unknown>");
+                    logger.logException("Could not convert account '" + nickname + "', skipping", e);
                 }
             }
 

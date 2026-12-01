@@ -46,7 +46,7 @@ abstract class AbstractYamlPluginConverter implements Converter {
         YamlConfiguration config = YamlConfiguration.loadConfiguration(configFile);
         String query = getQuery(config);
         ResultSetImporter importer = rs -> ConverterUtils.importRows(
-            rs, dataSource, sender, pluginName, this::getName, this::buildAuth);
+            rs, dataSource, sender, pluginName, logger, this::getName, this::buildAuth);
         switch (getBackend(config)) {
             case SQLITE:
                 new SqliteImportTask(dataSource, new File(sqliteDbPath), query, pluginName, logger, importer,

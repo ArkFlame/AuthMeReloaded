@@ -45,7 +45,7 @@ public class OpeNLoginConverter extends AbstractSqlitePluginConverter {
         }
 
         queryAndImport(dbFile, sender, QUERY, "OpeNLogin", logger,
-            rs -> ConverterUtils.importRows(rs, getDataSource(), sender, "OpeNLogin",
+            rs -> ConverterUtils.importRows(rs, getDataSource(), sender, "OpeNLogin", logger,
                 row -> ConverterUtils.toLowerCaseOrNull(row.getString("name")), this::buildAuth));
     }
 
