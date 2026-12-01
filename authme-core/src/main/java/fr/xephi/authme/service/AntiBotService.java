@@ -77,25 +77,37 @@ public class AntiBotService implements SettingsDependent {
     /**
      * Transitions the anti bot service to an active status.
      */
-    // Serialized: startProtection may be reached from the async pre-login thread at the same
-    // time as stopProtection is reached from a scheduled region task or a command.
-    private synchronized void startProtection() {
+    // Serialized against stopProtection: startProtection may be reached from the async pre-login
+    // thread at the same time as stopProtection is reached from a scheduled region task or a command.
+    private void startProtection() {
+        if (activate()) {
+            notifyAdmins(MessageKey.ANTIBOT_AUTO_ENABLED_MESSAGE);
+        }
+    }
+
+    private synchronized boolean activate() {
         if (antiBotStatus == AntiBotStatus.ACTIVE) {
-            return; // Already activating/active
+            return false; // Already activating/active
         }
         cancelDisableTask();
         // Schedule auto-disable
         disableTask = bukkitService.runTaskLaterOnGlobalRegion(this::stopProtection, duration * TICKS_PER_MINUTE);
         antiBotStatus = AntiBotStatus.ACTIVE;
-        notifyAdmins(MessageKey.ANTIBOT_AUTO_ENABLED_MESSAGE);
+        return true;
     }
 
     /**
      * Transitions the anti bot service from active status back to listening.
      */
-    private synchronized void stopProtection() {
+    private void stopProtection() {
+        if (deactivate()) {
+            notifyAdmins(MessageKey.ANTIBOT_AUTO_DISABLED_MESSAGE, Integer.toString(duration));
+        }
+    }
+
+    private synchronized boolean deactivate() {
         if (antiBotStatus != AntiBotStatus.ACTIVE) {
-            return;
+            return false;
         }
 
         // Change status
@@ -104,9 +116,7 @@ public class AntiBotService implements SettingsDependent {
 
         // Cancel auto-disable task; it may already have been cleared by a reload
         cancelDisableTask();
-
-        // Inform admins
-        notifyAdmins(MessageKey.ANTIBOT_AUTO_DISABLED_MESSAGE, Integer.toString(duration));
+        return true;
     }
 
     private void cancelDisableTask() {
