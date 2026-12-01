@@ -106,8 +106,12 @@ public class PremiumNames {
 
     private void addNormalized(Collection<String> target, String csv) {
         for (String name : csv.split(",")) {
-            if (!name.isEmpty()) {
-                target.add(nameNormalizer.apply(name.trim()));
+            if (name.isEmpty()) {
+                continue;
+            }
+            String normalized = nameNormalizer.apply(name.trim());
+            if (!normalized.isEmpty()) {
+                target.add(normalized);
             }
         }
     }

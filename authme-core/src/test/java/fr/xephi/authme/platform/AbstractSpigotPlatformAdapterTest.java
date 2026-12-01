@@ -33,6 +33,9 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -44,6 +47,7 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AbstractSpigotPlatformAdapterTest {
 
@@ -87,6 +91,57 @@ class AbstractSpigotPlatformAdapterTest {
         assertThat(packetInterceptionAdapter.tabCompleteRegistrations, is(1));
         assertThat(packetInterceptionAdapter.inventoryProtectionUnregistrations, is(1));
         assertThat(packetInterceptionAdapter.tabCompleteUnregistrations, is(1));
+    }
+
+    @Test
+    void shouldCreatePacketInterceptionAdapterOnlyOnceUnderConcurrentRegistration() throws Exception {
+        AtomicInteger createCalls = new AtomicInteger();
+        PacketInterceptionAdapter noOpAdapter = mock(PacketInterceptionAdapter.class);
+        AbstractSpigotPlatformAdapter adapter = new AbstractSpigotPlatformAdapter() {
+            @Override
+            public String getPlatformName() {
+                return "test-concurrent";
+            }
+
+            @Override
+            protected PacketInterceptionAdapter createPacketInterceptionAdapter() {
+                createCalls.incrementAndGet();
+                try {
+                    Thread.sleep(10); // widen the window so the unguarded version creates several adapters
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return noOpAdapter;
+            }
+        };
+        PlayerCache playerCache = mock(PlayerCache.class);
+        DataSource dataSource = mock(DataSource.class);
+
+        int workers = 8;
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(workers);
+        List<Thread> threads = new ArrayList<>(workers);
+        for (int i = 0; i < workers; i++) {
+            Thread thread = new Thread(() -> {
+                try {
+                    start.await();
+                    adapter.registerInventoryProtection(playerCache, dataSource);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    done.countDown();
+                }
+            });
+            threads.add(thread);
+            thread.start();
+        }
+        start.countDown();
+
+        assertTrue(done.await(5, TimeUnit.SECONDS), "workers did not finish");
+        for (Thread thread : threads) {
+            thread.join();
+        }
+        assertThat(createCalls.get(), is(1));
     }
 
     // --- Listener selection matrix tests ---

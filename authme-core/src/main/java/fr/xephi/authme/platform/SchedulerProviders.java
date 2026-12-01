@@ -25,7 +25,13 @@ public final class SchedulerProviders {
 
     /** @return true if the Folia scheduler API is available on this server */
     public static boolean isFolia() {
-        return Utils.isClassLoaded(FOLIA_SCHEDULER_CLASS);
+        try {
+            return Utils.isClassLoaded(FOLIA_SCHEDULER_CLASS);
+        } catch (LinkageError e) {
+            // The class is present but unusable on this runtime (e.g. compiled for a newer JDK).
+            // Such a server cannot be Folia, so fall back to the Bukkit scheduler.
+            return false;
+        }
     }
 
     /** @return a provider backed by the Bukkit scheduler */

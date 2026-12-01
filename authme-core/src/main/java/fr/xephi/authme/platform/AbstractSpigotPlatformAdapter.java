@@ -106,7 +106,9 @@ public abstract class AbstractSpigotPlatformAdapter implements PlatformAdapter {
 
     @Override
     public List<Class<? extends Listener>> getListeners() {
-        List<Class<? extends Listener>> listeners = new ArrayList<>(EventRegistrationAdapter.getCommonListeners());
+        // 6 common + legacy login + legacy pickup + 5 optional + shulker fix
+        List<Class<? extends Listener>> listeners = new ArrayList<>(14);
+        listeners.addAll(EventRegistrationAdapter.getCommonListeners());
         listeners.add(LegacyPlayerLoginListener.class);
 
         if (!isClassAvailable("org.bukkit.event.entity.EntityPickupItemEvent")) {
@@ -251,10 +253,17 @@ public abstract class AbstractSpigotPlatformAdapter implements PlatformAdapter {
     }
 
     private PacketInterceptionAdapter getOrCreatePacketInterceptionAdapter() {
-        if (packetInterceptionAdapter == null) {
-            packetInterceptionAdapter = createPacketInterceptionAdapter();
+        PacketInterceptionAdapter adapter = packetInterceptionAdapter;
+        if (adapter == null) {
+            synchronized (this) {
+                adapter = packetInterceptionAdapter;
+                if (adapter == null) {
+                    adapter = createPacketInterceptionAdapter();
+                    packetInterceptionAdapter = adapter;
+                }
+            }
         }
-        return packetInterceptionAdapter;
+        return adapter;
     }
 
     private void runIfAdapterPresent(Runnable action) {

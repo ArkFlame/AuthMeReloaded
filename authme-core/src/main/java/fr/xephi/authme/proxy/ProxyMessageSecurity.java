@@ -16,6 +16,8 @@ public final class ProxyMessageSecurity {
 
     private static final String HMAC_ALGO = "HmacSHA256";
     private static final char[] HEX_DIGITS = "0123456789abcdef".toCharArray();
+    /** SecureRandom is thread-safe; reusing it avoids re-seeding on every secret generation. */
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private ProxyMessageSecurity() {
     }
@@ -34,7 +36,7 @@ public final class ProxyMessageSecurity {
     /** Generates a new random secret for the proxy-to-backend HMAC channel. */
     public static String generateSecret() {
         byte[] bytes = new byte[32];
-        new SecureRandom().nextBytes(bytes);
+        SECURE_RANDOM.nextBytes(bytes);
         return toHex(bytes);
     }
 
