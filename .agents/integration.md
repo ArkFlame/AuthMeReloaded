@@ -37,3 +37,5 @@ Verification:
 - A concurrent full-core run (`integration-core2.log`) failed with NoClassDefFoundError because two Maven
   processes shared authme-core/target; rerun serially is the authoritative check (`integration-core3.log`).
 - Read-only test audit merged at `.agents/audits/ws-31-tests.md` (414 test classes, 30 actions).
+
+Authoritative serial core run: 1827 tests, 0 failures, 0 errors, 58 skipped, BUILD SUCCESS (`integration-core3.log`, CORE3_EXIT=0).
