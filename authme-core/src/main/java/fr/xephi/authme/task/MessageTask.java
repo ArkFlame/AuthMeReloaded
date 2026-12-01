@@ -30,7 +30,9 @@ public class MessageTask implements Runnable {
 
     @Override
     public void run() {
-        if (!isMuted) {
+        // A repeating reminder may still be pending after the player has left or the plugin was
+        // disabled; never send to an offline player.
+        if (!isMuted && player.isOnline()) {
             player.sendMessage(message);
         }
     }

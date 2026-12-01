@@ -12,6 +12,7 @@ import java.util.List;
 
 import static java.util.Arrays.asList;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -37,5 +38,17 @@ class CleanupTaskTest {
         for (HasCleanup service : services) {
             verify(service).performCleanup();
         }
+    }
+
+    @Test
+    void shouldCleanRemainingServicesAfterOneFails() {
+        HasCleanup failing = mock(HasCleanup.class);
+        HasCleanup succeeding = mock(HasCleanup.class);
+        doThrow(new IllegalStateException("cleanup failed")).when(failing).performCleanup();
+        given(hasCleanupStore.retrieveAllOfType()).willReturn(asList(failing, succeeding));
+
+        cleanupTask.run();
+
+        verify(succeeding).performCleanup();
     }
 }
