@@ -10,6 +10,7 @@ import fr.xephi.authme.initialization.SettingsDependent;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.process.Management;
 import fr.xephi.authme.proxy.ProxyMessageType;
+import fr.xephi.authme.proxy.ProxySharedSecretValidator;
 import fr.xephi.authme.security.HashUtils;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.ProxyLoginRequestValidator;
@@ -305,8 +306,11 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
 
     private boolean verifyHmac(String playerName, long timestamp, UUID verifiedPremiumUuid, String providedHmac) {
         String rejectionReason;
-        if (proxySharedSecret.isEmpty()) {
-            rejectionReason = "Hooks.proxySharedSecret is not configured — set the same secret on all backend servers and the proxy";
+        String secretProblem = ProxySharedSecretValidator.findProblem(proxySharedSecret);
+        if (secretProblem != null) {
+            // Fail closed: a missing, placeholder or weak secret must never authorise a login.
+            rejectionReason = "Hooks.proxySharedSecret " + secretProblem
+                + " — set the same secret on all backend servers and the proxy";
         } else if (Math.abs(clockMillis.getAsLong() - timestamp) > MAX_AGE_MILLIS) {
             rejectionReason = "message has expired";
         } else {

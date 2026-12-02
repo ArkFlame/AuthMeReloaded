@@ -3,6 +3,7 @@ package fr.xephi.authme.settings;
 import ch.jalu.configme.properties.Property;
 import ch.jalu.configme.resource.PropertyReader;
 import fr.xephi.authme.process.register.RegistrationType;
+import fr.xephi.authme.proxy.ProxySharedSecretValidator;
 import fr.xephi.authme.security.crypts.BCryptHasher;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
 import fr.xephi.authme.settings.properties.EmailSettings;
@@ -119,10 +120,20 @@ public final class SettingsValidator {
                 + "': must be between 4 and " + BCryptHasher.MAX_COST);
         }
         validateRequiredStrings(reader, errors);
+        validateProxySharedSecret(reader, errors);
         for (Property<?> property : ENUMS) {
             validateEnum(property, reader, errors);
         }
         return errors;
+    }
+
+    private static void validateProxySharedSecret(PropertyReader reader, List<String> errors) {
+        if (!Boolean.TRUE.equals(reader.getBoolean(HooksSettings.BUNGEECORD.getPath()))) {
+            return;
+        }
+        String secret = reader.getString(HooksSettings.PROXY_SHARED_SECRET.getPath());
+        errors.addAll(ProxySharedSecretValidator.validate(HooksSettings.PROXY_SHARED_SECRET.getPath(),
+            secret == null ? "" : secret));
     }
 
     private static void validateRequiredStrings(PropertyReader reader, List<String> errors) {

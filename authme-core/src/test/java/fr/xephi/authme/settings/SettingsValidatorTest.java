@@ -177,6 +177,27 @@ class SettingsValidatorTest {
         assertThat(SettingsValidator.validate(new YamlFileResource(atCap).createReader()), equalTo(List.of()));
     }
 
+    @Test
+    void shouldReportMissingOrWeakProxySecretOnlyWhenBungeeCordHookIsEnabled() throws IOException {
+        // given: a backend with the BungeeCord hook enabled and no usable shared secret
+        List<String> missing = SettingsValidator.validate(new YamlFileResource(writeConfig(
+            "Hooks:\n  bungeecord: true\n  proxySharedSecret: ''\n")).createReader());
+        List<String> placeholder = SettingsValidator.validate(new YamlFileResource(writeConfig(
+            "Hooks:\n  bungeecord: true\n  proxySharedSecret: change-me\n")).createReader());
+        List<String> hookOff = SettingsValidator.validate(new YamlFileResource(writeConfig(
+            "Hooks:\n  bungeecord: false\n  proxySharedSecret: ''\n")).createReader());
+        List<String> strong = SettingsValidator.validate(new YamlFileResource(writeConfig(
+            "Hooks:\n  bungeecord: true\n  proxySharedSecret: 5f0c2a9e7b1d4386ac92e0f4b7d18a63\n")).createReader());
+
+        // then
+        assertThat(missing, hasItem(containsString("'" + HooksSettings.PROXY_SHARED_SECRET.getPath()
+            + "': is not set")));
+        assertThat(placeholder, hasItem(containsString("'" + HooksSettings.PROXY_SHARED_SECRET.getPath()
+            + "': is a placeholder value")));
+        assertThat(hookOff, equalTo(List.of()));
+        assertThat(strong, equalTo(List.of()));
+    }
+
     private File writeConfig(String content) throws IOException {
         File file = new File(dataFolder, "config.yml");
         Files.write(content.getBytes(StandardCharsets.UTF_8), file);

@@ -46,7 +46,7 @@ import static org.mockito.Mockito.verify;
 
 class BungeeReceiverTest extends BungeeTestFixture {
 
-    private static final String SHARED_SECRET = "test-secret";
+    private static final String SHARED_SECRET = "5f0c2a9e7b1d4386ac92e0f4b7d18a63";
     private static final String PLAYER_NAME = "Bobby";
 
 
@@ -241,6 +241,26 @@ class BungeeReceiverTest extends BungeeTestFixture {
         // when
         String result = receiver.handleConfigPhasePerformLogin(
             buildPerformLoginPayload(PLAYER_NAME, timestamp, uuid, hmac));
+
+        // then
+        assertThat(result, nullValue());
+        verify(proxySessionManager, never()).processProxySessionMessage(any(), any());
+    }
+
+    @Test
+    void shouldRejectPerformLoginWhenSharedSecretIsTooShortEvenWithMatchingHmac() {
+        // given: the HMAC is correct for the configured secret, but that secret is too weak to trust
+        long timestamp = System.currentTimeMillis();
+        String weakSecret = "test-secret";
+        String hmac = HashUtils.hmacSha256(weakSecret, PLAYER_NAME + ":" + timestamp + ":");
+
+        given(settings.getProperty(HooksSettings.BUNGEECORD)).willReturn(true);
+        given(settings.getProperty(HooksSettings.PROXY_SHARED_SECRET)).willReturn(weakSecret);
+
+        BungeeReceiver receiver = newReceiver();
+
+        // when
+        String result = receiver.handleConfigPhasePerformLogin(buildPerformLoginPayload(PLAYER_NAME, timestamp, hmac));
 
         // then
         assertThat(result, nullValue());

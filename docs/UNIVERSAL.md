@@ -27,8 +27,8 @@ The API jar `AuthMeRemastered-API-<version>-<sha>.jar` is separate and unchanged
 
 - Confirm the server version before installing: Spigot/Paper/Folia 1.16-1.21.x, Waterfall or BungeeCord 1.21,
   Velocity 4.x on Java 25.
-- Java: Spigot needs Java 17+, BungeeCord needs Java 21+, Velocity needs Java 25. The jar does not change these
-  requirements; the server's own Java decides what loads.
+- Java: Spigot runs on Java 8+ (Java 21 enables the dialog adapter), BungeeCord needs Java 21+, Velocity needs Java 25.
+  The universal jar does not change these requirements; the server's own Java decides what loads.
 - Start the server once so AuthMe writes its default `config.yml` into its data folder, then stop it.
 - Secrets (database password, mail password, Discord tokens): fill them in before the first real start, and keep
   them out of version control. Do not commit `config.yml` files that contain real passwords.
