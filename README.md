@@ -51,7 +51,7 @@ the standalone `Spigot`, `Bungee` and `Velocity` jars, and the API jar. Paper an
 | `authme-api` | `AuthMeRemastered-API-*.jar` | Java 8, public events API |
 | `authme-core` | shaded into every server jar | Java 8, shared authentication logic |
 | `authme-tools` | build/converter tooling (no server jar) | Java 17 |
-| `authme-spigot` | `-Spigot.jar` (shaded, classifier `Spigot`; thin main artifact `-Spigot-thin.jar`) | single Spigot jar for 1.8.8+, Java 8 base bytecode, Java 21 adapter, shaded libraries (ConfigMe, HikariCP, JDBC drivers, …) |
+| `authme-spigot` | `-Spigot.jar` (shaded, Maven classifier `Spigot`: `authme-spigot-<ver>-Spigot.jar`; published as `AuthMeRemastered-<ver>-<sha>-Spigot.jar`) | single Spigot jar for 1.8.8+, Java 8 base bytecode, Java 21 adapter, shaded libraries (ConfigMe, HikariCP, JDBC drivers, …) |
 | `authme-bungee` | `-Bungee.jar` | BungeeCord/Waterfall, Java 21 |
 | `authme-universal` | `-universal.jar` (default download) | Packages the Spigot, Bungee and Velocity module outputs into one jar; no sources are copied. Verified by `UniversalJarIT` in `verify` |
 | `authme-velocity` | `-Velocity.jar` | Velocity 4.x (built against 4.3.1), Java 25 |

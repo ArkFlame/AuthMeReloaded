@@ -20,10 +20,11 @@
         <!-- Input jars produced by the platform modules (shaded fat jars, see their finalName). -->
         <universal.inputs.dir>${project.basedir}/../authme-spigot/target</universal.inputs.dir>
         <universal.spigot.jar>${project.basedir}/../authme-spigot/target/${project.jarName}-${project.version}.jar</universal.spigot.jar>
+        <dependencies.netty.version>4.1.128.Final</dependencies.netty.version>
         <universal.bungee.jar>${project.basedir}/../authme-bungee/target/${project.jarName}-${project.version}.jar</universal.bungee.jar>
         <universal.velocity.jar>${project.basedir}/../authme-velocity/target/${project.jarName}-${project.version}.jar</universal.velocity.jar>
         <!-- Standalone self-contained Spigot jar (classifier Spigot), used only for the size bound. -->
-        <universal.spigot.standalone.jar>${project.basedir}/../authme-spigot/target/${project.jarName}-${project.version}-Spigot.jar</universal.spigot.standalone.jar>
+        <universal.spigot.standalone.jar>${project.basedir}/../authme-spigot/target/authme-spigot-${project.version}-Spigot.jar</universal.spigot.standalone.jar>
         <!-- Class file major versions: 52 = Java 8, 61 = Java 17, 65 = Java 21, 69 = Java 25. -->
         <!-- Contract once the Java 8 Spigot base merge lands: base classes 52; modern adapter classes are isolated (SPIGOT_JAVA21). -->
         <universal.spigot.base.major>52</universal.spigot.base.major>
@@ -86,6 +87,19 @@
             <groupId>com.velocitypowered</groupId>
             <artifactId>velocity-api</artifactId>
             <version>${dependencies.velocity.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Proxy-provided libraries (provided scope in authme-bungee): the isolation loader adds them to the Bungee API. -->
+        <dependency>
+            <groupId>com.github.retrooper</groupId>
+            <artifactId>packetevents-bungeecord</artifactId>
+            <version>${dependencies.packetevents.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty-all</artifactId>
+            <version>${dependencies.netty.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

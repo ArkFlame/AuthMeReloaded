@@ -37,10 +37,13 @@ jobs:
           SHORT_SHA="$(git rev-parse --short=7 HEAD)"
           VERSION="$(sed -n 's:.*<revision>\([^<]*\)</revision>.*:\1:p' pom.xml | head -n1)"
           mkdir -p dist
-          for jar in authme-*/target/AuthMeRemastered-"${VERSION}"-*.jar; do
+          # Maven names attached classifier jars authme-<module>-<ver>-<Platform>.jar and the universal
+          # finalName AuthMeRemastered-<ver>-universal.jar; rename them to the published AuthMeRemastered names here.
+          for jar in authme-*/target/authme-*-"${VERSION}"-*.jar authme-*/target/AuthMeRemastered-"${VERSION}"-universal.jar; do
+            [ -f "$jar" ] || continue
             name="$(basename "$jar")"
-            case "$name" in *-sources.jar|*-javadoc.jar|original-*) continue ;; esac
-            classifier="${name#"AuthMeRemastered-${VERSION}-"}"
+            case "$name" in *-sources.jar|*-javadoc.jar|*-tests.jar|original-*) continue ;; esac
+            classifier="${name#*-"${VERSION}"-}"
             cp "$jar" "dist/AuthMeRemastered-${VERSION}-${SHORT_SHA}-${classifier}"
           done
           cp "authme-api/target/authme-api-${VERSION}.jar" "dist/AuthMeRemastered-API-${VERSION}-${SHORT_SHA}.jar"

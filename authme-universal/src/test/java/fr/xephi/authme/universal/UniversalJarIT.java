@@ -286,8 +286,15 @@ class UniversalJarIT {
         Path velocityApi = findOnTestClasspath("velocity-api");
 
         // Each platform main class must load with its own API alone (no foreign API, no parent classes).
+        // BungeeCord provides PacketEvents and Netty at runtime (provided scope in authme-bungee); add them as proxy libs.
+        Path[] bungeeLibs = {
+            bungeeApi,
+            findOnTestClasspath("packetevents-api"),
+            findOnTestClasspath("packetevents-bungeecord"),
+            findOnTestClasspath("netty-all"),
+        };
         try (URLClassLoader spigot = isolated(jar, spigotApi);
-             URLClassLoader bungee = isolated(jar, bungeeApi);
+             URLClassLoader bungee = isolated(jar, bungeeLibs);
              URLClassLoader velocity = isolated(jar, velocityApi)) {
             assertEquals(SPIGOT_MAIN, Class.forName(SPIGOT_MAIN, false, spigot).getName());
             assertEquals(BUNGEE_MAIN, Class.forName(BUNGEE_MAIN, false, bungee).getName());
@@ -323,9 +330,14 @@ class UniversalJarIT {
             .toList();
     }
 
-    private static URLClassLoader isolated(Path jar, Path api) throws IOException {
+    private static URLClassLoader isolated(Path jar, Path... apis) throws IOException {
         // Parent null: only the JDK bootstrap, so the application classpath cannot leak in.
-        return new URLClassLoader(new URL[]{jar.toUri().toURL(), api.toUri().toURL()}, null);
+        URL[] urls = new URL[apis.length + 1];
+        urls[0] = jar.toUri().toURL();
+        for (int i = 0; i < apis.length; i++) {
+            urls[i + 1] = apis[i].toUri().toURL();
+        }
+        return new URLClassLoader(urls, null);
     }
 
     /**
@@ -356,7 +368,7 @@ class UniversalJarIT {
                 type.getDeclaredMethods();
                 type.getDeclaredFields();
             } catch (ClassNotFoundException | LinkageError e) {
-                failures.add(className + " (" + e.getClass().getSimpleName() + ")");
+                failures.add(className + " (" + e.getClass().getSimpleName() + ": " + e.getMessage() + ")");
             }
         }
         return failures;
