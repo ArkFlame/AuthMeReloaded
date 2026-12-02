@@ -113,15 +113,25 @@ class UniversalJarIT {
         return new String(bytes, StandardCharsets.UTF_8);
     }
 
-    private static Path findOnTestClasspath(String artifactPrefix) {
+    /**
+     * Test-classpath jars a platform needs at runtime: its API and transitive libraries. Excludes this project's
+     * own jars, test frameworks and the APIs of the other platforms (names given as prefixes).
+     */
+    private static Path[] apiClosure(String... otherPlatformPrefixes) {
         String cp = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         return Arrays.stream(cp.split(java.io.File.pathSeparator))
             .map(Path::of)
-            .filter(p -> p.getFileName().toString().startsWith(artifactPrefix + "-")
-                && p.getFileName().toString().endsWith(".jar"))
-            .findFirst()
-            .orElseThrow(() -> new AssertionError("API jar not on test classpath: " + artifactPrefix));
+            .filter(p -> {
+                String name = p.getFileName().toString();
+                return name.endsWith(".jar") && !name.startsWith("authme-") && !name.startsWith("AuthMe")
+                    && !TEST_FRAMEWORK_JAR.matcher(name).find()
+                    && Arrays.stream(otherPlatformPrefixes).noneMatch(name::startsWith);
+            })
+            .toArray(Path[]::new);
     }
+
+    private static final java.util.regex.Pattern TEST_FRAMEWORK_JAR = java.util.regex.Pattern.compile(
+        "^(junit|opentest4j|apiguardian|mockito|byte-buddy|objenesis|hamcrest|surefire|jsonassert)");
 
     @Test
     void universalJarExistsAndHasNoTestClasses() {
@@ -278,24 +288,47 @@ class UniversalJarIT {
         }
     }
 
+    /** Mirrors the relocation set of the universal shade: relocated libraries and unrelocated drivers/mail. */
+    @Test
+    void sharedLibrariesArePresentRelocatedOrDriverNamed() throws IOException {
+        Map<String, byte[]> entries = readEntries(prop("universal.jar"));
+        List<String> required = List.of(
+            LIBS_PKG + "ch/jalu/configme/SettingsManager.class",
+            LIBS_PKG + "ch/jalu/injector/Injector.class",
+            LIBS_PKG + "ch/jalu/datasourcecolumns/Column.class",
+            LIBS_PKG + "com/zaxxer/hikari/HikariDataSource.class",
+            LIBS_PKG + "org/slf4j/LoggerFactory.class",
+            LIBS_PKG + "org/bouncycastle/crypto/generators/Argon2BytesGenerator.class",
+            LIBS_PKG + "com/maxmind/geoip2/DatabaseReader.class",
+            LIBS_PKG + "com/warrenstrange/googleauth/GoogleAuthenticator.class",
+            LIBS_PKG + "org/bstats/bukkit/Metrics.class",
+            LIBS_PKG + "net/ricecode/similarity/SimilarityStrategy.class",
+            LIBS_PKG + "com/google/common/base/Preconditions.class",
+            "org/sqlite/JDBC.class",
+            "com/mysql/cj/jdbc/Driver.class",
+            "org/mariadb/jdbc/Driver.class",
+            "org/postgresql/Driver.class",
+            "org/apache/commons/mail/Email.class",
+            "javax/mail/Session.class");
+        List<String> missing = required.stream().filter(name -> !entries.containsKey(name)).toList();
+        assertTrue(missing.isEmpty(), "universal jar lacks required libraries: " + missing);
+        // Unrelocated originals must not be left behind for the relocated packages.
+        assertFalse(entries.containsKey("ch/jalu/configme/SettingsManager.class"), "configme not relocated");
+    }
+
     @Test
     void eachPlatformLoadsOnlyWithItsOwnApi() throws Exception {
         Path jar = prop("universal.jar");
-        Path spigotApi = findOnTestClasspath("spigot-api");
-        Path bungeeApi = findOnTestClasspath("bungeecord-api");
-        Path velocityApi = findOnTestClasspath("velocity-api");
 
         // Each platform main class must load with its own API alone (no foreign API, no parent classes).
-        // BungeeCord provides PacketEvents and Netty at runtime (provided scope in authme-bungee); add them as proxy libs.
-        Path[] bungeeLibs = {
-            bungeeApi,
-            findOnTestClasspath("packetevents-api"),
-            findOnTestClasspath("packetevents-bungeecord"),
-            findOnTestClasspath("netty-all"),
-        };
-        try (URLClassLoader spigot = isolated(jar, spigotApi);
-             URLClassLoader bungee = isolated(jar, bungeeLibs);
-             URLClassLoader velocity = isolated(jar, velocityApi)) {
+        // Each loader gets its platform's API closure from the test classpath (API plus transitive libraries
+        // such as bungeecord-chat, adventure, PacketEvents, Netty), minus every other platform's API.
+        try (URLClassLoader spigot = isolated(jar, apiClosure("velocity-", "bungeecord-api-",
+                 "packetevents-bungeecord-", "packetevents-velocity-"));
+             URLClassLoader bungee = isolated(jar, apiClosure("spigot-api-", "paper-api-", "velocity-",
+                 "packetevents-spigot-", "packetevents-velocity-"));
+             URLClassLoader velocity = isolated(jar, apiClosure("spigot-api-", "paper-api-", "bungeecord-",
+                 "packetevents-spigot-", "packetevents-bungeecord-"))) {
             assertEquals(SPIGOT_MAIN, Class.forName(SPIGOT_MAIN, false, spigot).getName());
             assertEquals(BUNGEE_MAIN, Class.forName(BUNGEE_MAIN, false, bungee).getName());
             assertEquals(VELOCITY_MAIN, Class.forName(VELOCITY_MAIN, false, velocity).getName());
