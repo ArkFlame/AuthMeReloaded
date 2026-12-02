@@ -13,12 +13,31 @@
     <artifactId>authme-spigot</artifactId>
     <packaging>jar</packaging>
     <name>AuthMe Spigot</name>
-    <description>AuthMe plugin for Spigot 1.16 through 1.21.x (one jar, adapter picked at startup)</description>
+    <description>AuthMe plugin for Spigot 1.8.8 through modern Spigot, Paper and Folia (one jar, adapter picked at startup)</description>
 
     <properties>
         <module.java.version>21</module.java.version>
-        <!-- Lowest supported API: a plugin may not declare a newer api-version than the server -->
-        <plugin.api-version>1.16</plugin.api-version>
+        <!--
+          Base API the Java 8 code is compiled against: the oldest server line this jar runs on.
+          The Java 21 adapters are compiled against paper-api (see the compiler executions below).
+        -->
+        <spigot.api.version>1.8.8-R0.1-SNAPSHOT</spigot.api.version>
+        <!--
+          Shaded libraries pinned to their Java 8 bytecode releases (these are the versions the 1.8.8 build
+          shipped). Newer HikariCP and GeoIP2 releases are compiled for Java 11 and would not load on Java 8.
+        -->
+        <legacy.dependencies.geoip2.version>2.15.0</legacy.dependencies.geoip2.version>
+        <legacy.dependencies.hikaricp.version>4.0.3</legacy.dependencies.hikaricp.version>
+        <legacy.dependencies.slf4j.version>1.7.36</legacy.dependencies.slf4j.version>
+        <legacy.dependencies.mysql-connector-j.version>8.2.0</legacy.dependencies.mysql-connector-j.version>
+        <legacy.dependencies.mariadb-java-client.version>3.3.0</legacy.dependencies.mariadb-java-client.version>
+        <legacy.dependencies.postgresql.version>42.7.2</legacy.dependencies.postgresql.version>
+        <legacy.dependencies.bstats.version>3.0.3</legacy.dependencies.bstats.version>
+        <!--
+          Lowest api-version a plugin may declare without refusing to load on an older server.
+          1.8-1.12 ignore the key; 1.13+ enforce it, and every adapter of this jar runs on 1.13+.
+        -->
+        <plugin.api-version>1.13</plugin.api-version>
         <module.classifier>Spigot</module.classifier>
     </properties>
 
@@ -74,6 +93,7 @@
         <dependency>
             <groupId>com.maxmind.geoip2</groupId>
             <artifactId>geoip2</artifactId>
+            <version>${legacy.dependencies.geoip2.version}</version>
             <scope>compile</scope>
             <exclusions>
                 <exclusion>
@@ -98,6 +118,7 @@
         <dependency>
             <groupId>com.zaxxer</groupId>
             <artifactId>HikariCP</artifactId>
+            <version>${legacy.dependencies.hikaricp.version}</version>
             <scope>compile</scope>
             <exclusions>
                 <exclusion>
@@ -110,22 +131,25 @@
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
-            <version>${dependencies.slf4j.version}</version>
+            <version>${legacy.dependencies.slf4j.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-simple</artifactId>
+            <version>${legacy.dependencies.slf4j.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
+            <version>${legacy.dependencies.mysql-connector-j.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
             <groupId>org.mariadb.jdbc</groupId>
             <artifactId>mariadb-java-client</artifactId>
+            <version>${legacy.dependencies.mariadb-java-client.version}</version>
             <scope>compile</scope>
             <exclusions>
                 <exclusion>
@@ -141,6 +165,7 @@
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
+            <version>${legacy.dependencies.postgresql.version}</version>
             <scope>compile</scope>
             <exclusions>
                 <exclusion>
@@ -188,6 +213,20 @@
         <dependency>
             <groupId>org.bstats</groupId>
             <artifactId>bstats-bukkit</artifactId>
+            <version>${legacy.dependencies.bstats.version}</version>
+            <scope>compile</scope>
+        </dependency>
+        <!-- Shaded and relocated: plain 1.8-1.12 servers do not provide Guava 31 or Gson 2.8 -->
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
+            <version>${dependencies.guava.version}</version>
+            <scope>compile</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>${dependencies.gson.version}</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
@@ -221,6 +260,31 @@
             <version>${dependencies.bungeecord-dialog.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!--
+          Base Bukkit API for the Java 8 pass. Declared after paper-api so that test and IDE classpaths
+          still resolve org.bukkit to Paper. The default-compile execution uses this jar and drops paper-api.
+        -->
+        <dependency>
+            <groupId>org.spigotmc</groupId>
+            <artifactId>spigot-api</artifactId>
+            <version>${spigot.api.version}</version>
+            <scope>provided</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.joml</groupId>
+                    <artifactId>joml</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>net.md-5</groupId>
+                    <artifactId>bungeecord-chat</artifactId>
+                </exclusion>
+                <!-- spigot-api 1.8.8 drags in JUnit 4.10, which Surefire refuses to run next to JUnit 5 -->
+                <exclusion>
+                    <groupId>junit</groupId>
+                    <artifactId>junit</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
     </dependencies>
 
     <build>
@@ -243,9 +307,12 @@
         <plugins>
             <!--
               Two compiler passes into one output directory:
-              1. default-compile: the Java 17 baseline (legacy adapter), loadable on Spigot 1.16-1.20 / Java 17.
-              2. compile-java21: the Spigot 1.20.5+/1.21 adapter, dialog helper and sign listener (Java 21 bytecode).
-              On a Java 17 server the Java 21 adapter fails to load; AuthMe skips it and uses the legacy adapter.
+              1. default-compile: the Java 8 base (core glue, 1.8-1.15 adapter, 1.16-1.19 legacy adapter), compiled
+                 against spigot-api 1.8.8 only (paper-api is removed from its classpath), so no newer Bukkit
+                 method can be linked by base code. Runs on every Java 8+ server.
+              2. compile-java21: the Paper/Folia/Spigot 1.21 adapters, dialog helper and sign listener (Java 21
+                 bytecode), compiled against paper-api only. They are only instantiated after ServiceLoader
+                 selects them, and a server that cannot load them skips them (see AuthMe.loadPlatformAdapter).
             -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -254,7 +321,10 @@
                     <execution>
                         <id>default-compile</id>
                         <configuration>
-                            <release>17</release>
+                            <release>8</release>
+                            <classpathDependencyExcludes>
+                                <classpathDependencyExclude>io.papermc.paper:paper-api</classpathDependencyExclude>
+                            </classpathDependencyExcludes>
                             <excludes>
                                 <exclude>**/Spigot121PlatformAdapter.java</exclude>
                                 <exclude>**/SpigotDialogHelper.java</exclude>
@@ -277,6 +347,9 @@
                         <configuration>
                             <release>21</release>
                             <useIncrementalCompilation>false</useIncrementalCompilation>
+                            <classpathDependencyExcludes>
+                                <classpathDependencyExclude>org.spigotmc:spigot-api</classpathDependencyExclude>
+                            </classpathDependencyExcludes>
                             <includes>
                                 <include>**/Spigot121PlatformAdapter.java</include>
                                 <include>**/SpigotDialogHelper.java</include>
@@ -354,6 +427,60 @@
                         <relocation>
                             <pattern>org.slf4j</pattern>
                             <shadedPattern>fr.xephi.authme.libs.org.slf4j</shadedPattern>
+                        </relocation>
+                        <!-- jsr305 annotations clash with sealed javax.annotation packages on some 1.8 servers;
+                             keep the JDK-provided PostConstruct, PreDestroy and Resource at their original names -->
+                        <relocation>
+                            <pattern>javax.annotation</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.javax.annotation</shadedPattern>
+                            <excludes>
+                                <exclude>javax.annotation.PostConstruct</exclude>
+                                <exclude>javax.annotation.PreDestroy</exclude>
+                                <exclude>javax.annotation.Resource</exclude>
+                                <exclude>javax.annotation.Resource.*</exclude>
+                                <exclude>javax.annotation.Resources</exclude>
+                                <exclude>javax.annotation.Generated</exclude>
+                            </excludes>
+                        </relocation>
+                        <relocation>
+                            <pattern>com.google.common</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.com.google.common</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>com.google.thirdparty</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.com.google.thirdparty</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>com.google.j2objc</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.com.google.j2objc</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>com.google.errorprone</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.com.google.errorprone</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>com.google.gson</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.com.google.gson</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>com.maxmind</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.com.maxmind</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>net.ricecode.similarity</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.net.ricecode.similarity</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>com.warrenstrange</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.com.warrenstrange</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>org.bouncycastle</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.org.bouncycastle</shadedPattern>
+                        </relocation>
+                        <relocation>
+                            <pattern>org.bstats</pattern>
+                            <shadedPattern>fr.xephi.authme.libs.org.bstats</shadedPattern>
                         </relocation>
                     </relocations>
                 </configuration>
