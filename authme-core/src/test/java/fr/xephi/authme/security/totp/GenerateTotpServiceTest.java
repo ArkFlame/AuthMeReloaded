@@ -52,6 +52,37 @@ class GenerateTotpServiceTest {
     }
 
     @Test
+    void shouldDiscardPendingKeyOnlyAfterMaxFailedConfirmations() {
+        TotpGenerationResult givenGenerationResult = new TotpGenerationResult("1234", "url");
+        Player player = mockPlayerWithName("Spencer");
+        given(totpAuthenticator.generateTotpKey(player)).willReturn(givenGenerationResult);
+        generateTotpService.generateTotpKey(player);
+
+        for (int i = 1; i < 5; i++) {
+            assertThat(generateTotpService.recordFailedConfirmation(player), equalTo(false));
+        }
+        assertThat(generateTotpService.getGeneratedTotpKey(player), equalTo(givenGenerationResult));
+
+        assertThat(generateTotpService.recordFailedConfirmation(player), equalTo(true));
+        assertThat(generateTotpService.getGeneratedTotpKey(player), nullValue());
+    }
+
+    @Test
+    void shouldResetFailedConfirmationsWhenNewKeyIsGenerated() {
+        TotpGenerationResult givenGenerationResult = new TotpGenerationResult("1234", "url");
+        Player player = mockPlayerWithName("Spencer");
+        given(totpAuthenticator.generateTotpKey(player)).willReturn(givenGenerationResult);
+        generateTotpService.generateTotpKey(player);
+        for (int i = 0; i < 4; i++) {
+            generateTotpService.recordFailedConfirmation(player);
+        }
+
+        generateTotpService.generateTotpKey(player);
+
+        assertThat(generateTotpService.recordFailedConfirmation(player), equalTo(false));
+    }
+
+    @Test
     void shouldCheckGeneratedTotpKey() {
         String generatedKey = "ASLO43KDF2J";
         TotpGenerationResult givenGenerationResult = new TotpGenerationResult(generatedKey, "url");

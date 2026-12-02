@@ -50,7 +50,11 @@ public class ConfirmTotpCommand extends AbstractTotpPlayerCommand {
             return;
         }
         if (!totpAuthenticator.isValidCode(totpDetails.getTotpKey(), inputTotpCode)) {
-            messages.send(player, MessageKey.TWO_FACTOR_ENABLE_ERROR_WRONG_CODE);
+            // Cap guesses per pending key: once the limit is hit the key is dropped and the player must run /totp add
+            boolean discarded = generateTotpService.recordFailedConfirmation(player);
+            messages.send(player, discarded
+                ? MessageKey.TWO_FACTOR_ENABLE_ERROR_NO_CODE
+                : MessageKey.TWO_FACTOR_ENABLE_ERROR_WRONG_CODE);
             return;
         }
         // The key insert hits the database: keep it off the server thread
