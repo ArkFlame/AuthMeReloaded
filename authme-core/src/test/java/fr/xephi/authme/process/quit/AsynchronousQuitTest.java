@@ -168,6 +168,19 @@ class AsynchronousQuitTest {
     }
 
     @Test
+    void shouldUnauthenticatePlayerEvenIfAnEarlyQuitStepThrows() {
+        // Plain mock: mockLoggedInPlayer() stubs the address, which an early throw never reads.
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("Bobby");
+        doThrow(IllegalStateException.class).when(passwordRecoveryService).removeFromSuccessfulRecovery(player);
+
+        assertThrows(IllegalStateException.class, () -> asynchronousQuit.processQuit(player));
+
+        // Fail closed: a throw before the datasource step must not leave the name authenticated.
+        verify(playerCache).removePlayer("bobby");
+    }
+
+    @Test
     void shouldContinueQuitIfQuitLocationCannotBeSaved() {
         Player player = mockLoggedInPlayer();
         given(service.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(true);

@@ -94,6 +94,7 @@ public class AsynchronousQuit implements AsynchronousProcess {
         if (!ProcessSharedActions.beginQuitNormalized(name)) {
             return;
         }
+        boolean cacheCleared = false;
         try {
             teleportationService.clearOriginalJoinLocation(name);
             dialogStateService.clearDialogOpen(player);
@@ -135,6 +136,7 @@ public class AsynchronousQuit implements AsynchronousProcess {
             } finally {
                 //always unauthenticate the player - use session only for auto logins on the same ip
                 playerCache.removePlayer(name);
+                cacheCleared = true;
                 codeManager.unverify(name);
 
                 try {
@@ -156,6 +158,10 @@ public class AsynchronousQuit implements AsynchronousProcess {
                 }
             }
         } finally {
+            // Fail closed: whichever step threw before the datasource cleanup, the name must not stay authenticated.
+            if (!cacheCleared) {
+                playerCache.removePlayer(name);
+            }
             ProcessSharedActions.endQuitNormalized(name);
         }
     }
