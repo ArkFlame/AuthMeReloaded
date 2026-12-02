@@ -224,13 +224,15 @@ class CacheDataSourceTest {
     @Test
     void shouldAnswerCachedStatusWithoutLoadingOnCallerThread() throws Exception {
         AtomicReference<String> lookupThread = new AtomicReference<>();
+        CountDownLatch answered = new CountDownLatch(1);
         when(source.getAuth("playerone")).thenAnswer(invocation -> {
             lookupThread.set(Thread.currentThread().getName());
+            answered.countDown();
             return null;
         });
 
         assertThat(dataSource.isAuthAvailableCached("PlayerOne"), equalTo(false));
-        verify(source, timeout(5000)).getAuth("playerone");
+        assertThat(answered.await(5, TimeUnit.SECONDS), equalTo(true));
         assertThat(lookupThread.get(), startsWith("AuthMe-CacheLoader-"));
     }
 }
