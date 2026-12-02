@@ -79,7 +79,7 @@ Key core packages under `authme-core/src/main/java/fr/xephi/authme/`:
 13. **Scoped JUnit 5 only.** No live server tests, no network, no long benchmarks. Never run two Maven
     commands against the same checkout's `target/`, including the main checkout.
 14. **Docs-only is not code verification.** A docs-only commit inherits the reactor evidence from
-    `cd0970a9b` (`integration-final13.log`); it must not claim a new test run.
+    `d316d0e6f` (`integration-final14.log`); it must not claim a new test run.
 
 ## Quality bar
 
@@ -99,29 +99,30 @@ as PASS. A worker's own test result is evidence for its scope, not for the whole
 
 ## Final verified state
 
-- Code snapshot `cd0970a9b5131172e9fe0fcfd2dce9f6337b0c16` (`cd0970a9b`), reached by fast-forward
-  of WS-227 from `ab0880829`; earlier code baseline before the remaster is `8c586db9f`.
-  `integration-final13.log` ran at this code state; the WS-228 docs-only finalization
-  (`ws/228-final-docs`) inherits it.
-- Authoritative reactor `integration-final13.log` in the repository parent
+- Code snapshot `d316d0e6fe8bbe29e518853d614a67d2bc76b299` (`d316d0e6f`), the merge of WS-232;
+  earlier code baseline before the remaster is `8c586db9f`. `integration-final14.log` ran at this
+  code state; the WS-233 docs-only finalization (`ws/233-final-docs`) inherits it.
+- Authoritative reactor `integration-final14.log` in the repository parent
   (`/run/media/linsaftw/SDD/GitHub/ArkFlame/`) covers 8 reactor projects (root aggregator + 7
-  modules): 2,789 tests, 0 failures, 0 errors, 59 skipped, all projects SUCCESS, `FINAL13_EXIT=0`,
-  BUILD SUCCESS in 01:06 min. Per module: API 61, Core 2,353 (58 skipped), Bungee 75, Velocity 89,
-  Tools 29, Spigot 182 (1 skipped); root and Spigot-1.8 have no tests.
+  modules): 2,803 tests, 0 failures, 0 errors, 58 skipped, all projects SUCCESS, `FINAL14_EXIT=0`,
+  BUILD SUCCESS in 01:02 min. Per module: API 61, Core 2,365 (58 skipped), Bungee 76, Velocity 90,
+  Tools 29, Spigot 182; root and Spigot-1.8 have no tests. Spigot `PackagingTest` ran because a
+  packaged jar existed, hence 58 skips.
 - Final11 regression (prior wave): `integration-final11.log` on `e9d37449d` failed with 2 Core errors
   in `DistributedFilesPersistenceHandlerTest` because WS-210's defensive `LimboPlayer.getLocation()`
   clone hit a mocked `Location.clone()` returning null; the test helper now returns a real
   `Location` (`7d73d4346`, test-only), after which final12 was green.
-- Final metrics vs baseline `8c586db9f`: 466 commits; 931 files changed, +38,841/−5,399; 549 main
-  Java files (baseline 544); 531 test Java files (baseline 414); main Java lines 54,953 (baseline
-  47,813); test lines 62,482. Prior final12: 2,777 tests, main LOC 54,811, 525 test files, 62,059
-  test LOC. Main LOC rose slightly in this wave: targeted removals (wire enum/codec dedup −71 code
-  LOC, simplification net −3) were offset by reliability/performance fixes, so leanness is measured
-  by removed duplication and hot-path work, not only raw LOC.
-- Package verification on the final code state: `package-final13.log` with `PKG13_EXIT=0`; the shaded
-  Spigot jar is 27,088,934 B, `Multi-Release: true`, `Implementation-Version: 6.0.2-SNAPSHOT`, and
-  still bundles relocated ConfigMe/Hikari/SLF4J, the SQLite/MySQL/MariaDB/PostgreSQL drivers, bcprov
-  and geoip2, with zero JUnit/Mockito/Hamcrest classes.
+- Final metrics vs baseline `8c586db9f`: 475 commits; 949 files changed, +39,960/−5,714; 551 main
+  Java files (baseline 544) with 55,223 lines (baseline 47,813); 533 test Java files (baseline 414)
+  with 62,734 lines. Prior final13: 2,789 tests, 58 skips, 54,953 main LOC; main grew +270 net in
+  this wave (WS-229 batch path +371, WS-231 shared config −101; WS-230/232 changed tests only).
+  Raw main LOC is still above baseline, so the leanness claim rests on removed duplication, shared
+  config/test fixtures, batched DB writes, SQLite concurrent reads and reliability fixes — not on
+  raw LOC.
+- Package verification on the final code state: `package-final14.log` with `PKG14_EXIT=0`; the shaded
+  Spigot jar is 27,098,443 B, `Multi-Release: true`, `Implementation-Version: 6.0.2-SNAPSHOT`, and
+  still bundles relocated ConfigMe/Hikari/SLF4J, the SQLite/JDBC drivers, bcprov/Argon2 and geoip2,
+  with zero JUnit/Mockito/Hamcrest classes.
 - A docs-only commit does not re-run tests and must say so; it inherits this evidence unchanged.
 - Verification checklist for these claims:
   [.agents/skills/remaster-verification/SKILL.md](.agents/skills/remaster-verification/SKILL.md).

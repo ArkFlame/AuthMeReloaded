@@ -7,9 +7,9 @@ worker finishes. The pool is now closed at 0 active and no unmerged `ws/*` branc
 Verified-hash rule: before merge, the orchestrator confirmed the reported hash
 with `git cat-file -t <hash>` (or `git rev-parse <hash>`), checked `git status --short` was clean on
 the worker branch, and merged in dependency order. `verified` means the workstream is included in the
-authoritative final reactor (`integration-final13.log`, BUILD SUCCESS, exit 0); a worker's scoped
-test result alone is evidence for its scope only. Final code state: `cd0970a9b`, covered by
-`integration-final13.log`; the WS-228 docs-only finalization inherits that evidence. Never run two
+authoritative final reactor (`integration-final14.log`, BUILD SUCCESS, exit 0); a worker's scoped
+test result alone is evidence for its scope only. Final code state: `d316d0e6f`, covered by
+`integration-final14.log`; the WS-233 docs-only finalization inherits that evidence. Never run two
 Maven commands against the same `authme-core/target`.
 
 Session IDs were recorded for waves 1–3; later waves were launched without a persisted session ID and
@@ -306,6 +306,20 @@ by `integration-final13.log` at `cd0970a9b`.
 | WS-227 | ws/227-allocation-fixes | ws-227 | ses_dcc043ffcffehfP2gAco7BPynU | completed/merged (fast-forward) |
 | WS-228 | ws/228-final-docs | ws-228 | this session | docs-only finalization |
 
-The pool is closed at 0 active. The final reactor `integration-final13.log` ran at code state
-`cd0970a9b` with `FINAL13_EXIT=0` and BUILD SUCCESS in 01:06; WS-228 is the docs-only finalization on
-`ws/228-final-docs` and inherits that evidence. No unmerged `ws/*` branch remains.
+## Wave 11: batching, shared proxy config and test dedup (WS-229..232)
+
+All rows are based on `e38376e0e` and are completed/merged; WS-230 and WS-232 are test-only dedup,
+WS-229 landed with merge `56efa57a5`, and every row is covered by `integration-final14.log` at
+`d316d0e6f`. WS-229's original session was interrupted; the continuation finished and committed.
+
+| ID | Branch | Worktree | Session | Status |
+|---|---|---|---|---|
+| WS-229 | ws/229-converter-batch | ws-229 | ses_dcba54d33ffeMsTxglBglpq5IM (continuation) | completed/merged |
+| WS-230 | ws/230-proxy-fixture-dedup | ws-230 | ses_dcbb1706bffeYs54NoeuSgFtEp | completed/merged (test-only) |
+| WS-231 | ws/231-shared-proxy-config | ws-231 | ses_dcba3f56affeQWCcedu98iERMe | completed/merged |
+| WS-232 | ws/232-core-test-dedup | ws-232 | ses_dcb9abd44ffeCsvVuErS4sQ7Xd | completed/merged (test-only) |
+| WS-233 | ws/233-final-docs | ws-233 | this session | docs-only finalization |
+
+The pool is closed at 0 active. The final reactor `integration-final14.log` ran at code state
+`d316d0e6f` with `FINAL14_EXIT=0` and BUILD SUCCESS in 01:02; WS-233 is the docs-only finalization on
+`ws/233-final-docs` and inherits that evidence. No unmerged `ws/*` branch remains.

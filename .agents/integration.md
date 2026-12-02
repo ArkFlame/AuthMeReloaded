@@ -151,7 +151,27 @@ the full final reactor above. No test was deleted.
 - WS-155 is merged but partial: the geoip2 exclusions shipped, while the googleauth HTTP exclusion is
   BLOCKED because TOTP QR generation calls `URIBuilder`; the changes do not affect this reactor.
 
-## Fresh reactor: `integration-final13.log` (current)
+## Fresh reactor: `integration-final14.log` (current)
+
+- Code state `d316d0e6fe8bbe29e518853d614a67d2bc76b299` (`d316d0e6f`, merge of WS-232). All
+  WS-229..WS-232 merges landed before the run; WS-229 is the converter batch path, WS-230/232 are
+  test-only dedup, and the WS-233 docs-only finalization inherits this evidence.
+- Command: `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -P skipLongHashTests -Dcheckstyle.skip -Dmaven.javadoc.skip=true`
+- Result: `FINAL14_EXIT=0`, exit 0, BUILD SUCCESS, total time 01:02 min; all eight reactor projects
+  SUCCESS; 0 failures and 0 errors.
+- Module test counts: API 61, Core 2,365 (58 skipped), Bungee 76, Velocity 90, Tools 29, Spigot 182
+  — 2,803 tests total; the root and Spigot-1.8 modules have no tests. Spigot `PackagingTest` ran
+  because a packaged jar existed, hence 58 skips.
+- Log: `/run/media/linsaftw/SDD/GitHub/ArkFlame/integration-final14.log`.
+- Package verification: `package-final14.log`, `PKG14_EXIT=0`; the shaded Spigot jar is 27,098,443 B
+  with `Multi-Release: true` and `Implementation-Version: 6.0.2-SNAPSHOT`, and still bundles relocated
+  ConfigMe/Hikari/SLF4J, the SQLite/JDBC drivers, bcprov/Argon2 and geoip2, with zero
+  JUnit/Mockito/Hamcrest classes.
+- Wave summary: converter batching through a shared `saveAuthBatch` (WS-229), shared proxy test
+  fixtures (WS-230), shared public `ProxyConfiguration` for Bungee/Velocity (WS-231) and core test
+  dedup (WS-232) — measured by removed duplicate SQL/fixtures/config and batched DB writes.
+
+## Prior reactor: `integration-final13.log`
 
 - Code state `cd0970a9b5131172e9fe0fcfd2dce9f6337b0c16` (fast-forward of WS-227 from `ab0880829`).
   All WS-217..WS-227 merges landed before the run; WS-218 was blocked with no code, WS-219/223/224
