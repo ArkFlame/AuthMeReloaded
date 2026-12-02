@@ -259,6 +259,25 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Publish shared test fixtures (fr.xephi.authme.testing) for other modules' tests -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>attach-test-jar</id>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                        <configuration>
+                            <!-- Do not leak core's subclass-only MockMaker config into consumers -->
+                            <excludes>
+                                <exclude>mockito-extensions/**</exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
