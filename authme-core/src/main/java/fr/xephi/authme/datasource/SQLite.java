@@ -448,6 +448,16 @@ public class SQLite extends AbstractSqlDataSource {
     }
 
     @Override
+    public synchronized boolean enableTotpKey(String user, String totpKey) {
+        try {
+            return updateTotpKey(con, enableTotpSql, user, totpKey);
+        } catch (SQLException e) {
+            logSqlException(e);
+        }
+        return false;
+    }
+
+    @Override
     String getJdbcUrl(String dataPath, String ignored, String database) {
         return "jdbc:sqlite:" + dataPath + File.separator + database + ".db";
     }

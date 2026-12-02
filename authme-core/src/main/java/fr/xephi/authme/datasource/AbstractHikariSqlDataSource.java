@@ -405,4 +405,14 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
         }
         return false;
     }
+
+    @Override
+    public boolean enableTotpKey(String user, String totpKey) {
+        try (Connection con = getConnection()) {
+            return updateTotpKey(con, enableTotpSql, user, totpKey);
+        } catch (SQLException e) {
+            logSqlException(e);
+        }
+        return false;
+    }
 }
