@@ -8,6 +8,9 @@ import fr.xephi.authme.data.ProxySessionManager;
 import fr.xephi.authme.data.VerificationCodeManager;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
+import fr.xephi.authme.data.limbo.LimboPlayer;
+import fr.xephi.authme.data.limbo.LimboPlayerState;
+import fr.xephi.authme.data.limbo.LimboService;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.process.ProcessSharedActions;
 import fr.xephi.authme.process.SyncProcessManager;
@@ -84,6 +87,8 @@ class AsynchronousQuitTest {
     private PasswordRecoveryService passwordRecoveryService;
     @Mock
     private SyncProcessManager syncProcessManager;
+    @Mock
+    private LimboService limboService;
 
     @BeforeAll
     static void initLogger() {
@@ -165,6 +170,18 @@ class AsynchronousQuitTest {
 
         verify(playerCache).removePlayer("bobby");
         verify(database).invalidateCache("bobby");
+    }
+
+    @Test
+    void shouldResetPendingLimboStateOnQuit() {
+        Player player = mockLoggedInPlayer();
+        LimboPlayer limbo = mock(LimboPlayer.class);
+        given(limboService.getLimboPlayer(player)).willReturn(limbo);
+
+        asynchronousQuit.processQuit(player);
+
+        // The password was accepted but the 2FA step was pending: the next connection must start over.
+        verify(limbo).setState(LimboPlayerState.PASSWORD_REQUIRED);
     }
 
     @Test
