@@ -34,17 +34,16 @@ The orchestrator must run the test before any number here is treated as measured
 
 ## Not done
 
-- `HotPathCountsTest.java` was not written. It would need the `AsynchronousLoginTest` mock list
-  (`@InjectMocks @Spy AsynchronousLogin`) and fixtures from `ProcessTestFixtures` and
-  `BukkitServiceTestHelper`. Exact `verify(times(n))` assertions cannot be trusted until a run
-  confirms them.
-- The join and quit `DataSource` and scheduler counts were not traced end to end. `AsynchronousJoin.processJoinInternal`
-  has many config-dependent branches, so the counts depend on settings.
+- `HotPathCountsTest` (`authme-core/src/test/java/fr/xephi/authme/process/HotPathCountsTest.java`)
+  covers password login, password login with other-accounts display, forceLogin, and forceLogin with
+  a persisted account. Counts come from the Mockito invocation log. The expected values are best
+  expectations and have not been run. The first Maven run is the authority.
+- Join and quit are not covered by the test. The join path has many config-dependent branches. The
+  forceLogin-after-register test calls `forceLogin(player, persisted)` directly and does not exercise
+  the `AbstractPasswordRegisterExecutor` wrapper.
 
 ## Command for the orchestrator
 
-Once the test exists, run it from the repo root:
-
 ```
-JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -pl authme-core -Dtest=HotPathCountsTest -DfailIfNoTests=false
+mvn -o test -pl authme-core -Dtest=HotPathCountsTest -DfailIfNoTests=false
 ```
