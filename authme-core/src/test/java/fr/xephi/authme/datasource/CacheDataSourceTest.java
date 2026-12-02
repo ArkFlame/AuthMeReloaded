@@ -6,6 +6,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -109,6 +110,28 @@ class CacheDataSourceTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void shouldNotCacheBatchWhenDelegateFails() {
+        when(source.saveAuthBatch(any())).thenReturn(false);
+        PlayerAuth first = auth("playerone");
+
+        assertThat(dataSource.saveAuthBatch(Arrays.asList(first)), equalTo(false));
+
+        assertThat(dataSource.getCachedAuths().getIfPresent("playerone"), nullValue());
+        assertThat(dataSource.cachedAuthSize(), equalTo(0L));
+    }
+
+    @Test
+    void shouldInvalidateCacheForSuccessfulBatch() {
+        when(source.getAuth("playerone")).thenReturn(auth("playerone"));
+        dataSource.getAuth("PlayerOne");
+        when(source.saveAuthBatch(any())).thenReturn(true);
+
+        assertThat(dataSource.saveAuthBatch(Arrays.asList(auth("playerone"))), equalTo(true));
+
+        assertThat(dataSource.getCachedAuths().getIfPresent("playerone"), nullValue());
     }
 
     @Test

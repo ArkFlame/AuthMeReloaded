@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -26,6 +27,7 @@ class ConverterUtilsImportRowsTest extends AbstractConverterTest {
         ResultSet rs = mock(ResultSet.class);
         given(rs.next()).willReturn(true, true, false);
         DataSource dataSource = mock(DataSource.class);
+        given(dataSource.saveAuthBatch(any())).willReturn(false);
         given(dataSource.saveAuth(any(PlayerAuth.class))).willReturn(true, false);
         CommandSender sender = mock(CommandSender.class);
         String[] names = {"first", "second"};
@@ -44,7 +46,7 @@ class ConverterUtilsImportRowsTest extends AbstractConverterTest {
         ResultSet rs = mock(ResultSet.class);
         given(rs.next()).willReturn(true, true, true, false);
         DataSource dataSource = mock(DataSource.class);
-        given(dataSource.saveAuth(any(PlayerAuth.class))).willReturn(true);
+        given(dataSource.saveAuthBatch(any())).willReturn(true);
         CommandSender sender = mock(CommandSender.class);
         String[] names = {"first", "broken", "third"};
         int[] index = {0};
@@ -58,7 +60,8 @@ class ConverterUtilsImportRowsTest extends AbstractConverterTest {
                 return PlayerAuth.builder().name(name).build();
             });
 
-        verify(dataSource, times(2)).saveAuth(any(PlayerAuth.class));
+        verify(dataSource, times(1)).saveAuthBatch(any());
+        verify(dataSource, never()).saveAuth(any(PlayerAuth.class));
         verify(sender).sendMessage(contains("2 account(s) imported"));
         verify(sender).sendMessage(contains("1 row(s) could not be imported"));
     }
@@ -68,7 +71,7 @@ class ConverterUtilsImportRowsTest extends AbstractConverterTest {
         ResultSet rs = mock(ResultSet.class);
         given(rs.next()).willReturn(true, true, true, false);
         DataSource dataSource = mock(DataSource.class);
-        given(dataSource.saveAuth(any(PlayerAuth.class))).willReturn(true);
+        given(dataSource.saveAuthBatch(any())).willReturn(true);
         CommandSender sender = mock(CommandSender.class);
         String[] names = {null, "", "valid"};
         int[] index = {0};
@@ -77,7 +80,8 @@ class ConverterUtilsImportRowsTest extends AbstractConverterTest {
             row -> names[index[0]++],
             (row, name) -> PlayerAuth.builder().name(name).build());
 
-        verify(dataSource, times(1)).saveAuth(any(PlayerAuth.class));
+        verify(dataSource, times(1)).saveAuthBatch(any());
+        verify(dataSource, never()).saveAuth(any(PlayerAuth.class));
         verify(sender).sendMessage(contains("1 account(s) imported"));
     }
 }

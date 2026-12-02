@@ -20,9 +20,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -469,6 +471,67 @@ public class SQLite extends AbstractSqlDataSource {
     @Override
     public synchronized boolean saveAuth(PlayerAuth auth) {
         return super.saveAuth(auth);
+    }
+
+    @Override
+    public synchronized boolean saveAuthBatch(Collection<PlayerAuth> auths) {
+        if (auths.isEmpty()) {
+            return true;
+        }
+        try {
+            con.setAutoCommit(false);
+            try {
+                insertAuths(auths);
+                con.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                // Roll back the whole batch instead of undoing rows one by one via removeAuth.
+                try {
+                    con.rollback();
+                } catch (SQLException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                }
+                if (e instanceof SQLException) {
+                    logSqlException((SQLException) e);
+                } else {
+                    logger.logException("Could not save converter batch, rolled back:", e);
+                }
+                return false;
+            } finally {
+                con.setAutoCommit(true);
+            }
+        } catch (SQLException e) {
+            logSqlException(e);
+            return false;
+        }
+    }
+
+    /**
+     * Inserts all given accounts on the single write connection. SQLite has no {@code DEFAULT}
+     * keyword in INSERT values, so a missing email is bound as null. The caller owns the transaction.
+     */
+    private void insertAuths(Collection<PlayerAuth> auths) throws SQLException {
+        Map<Boolean, PreparedStatement> statements = new HashMap<>(2);
+        try {
+            for (PlayerAuth auth : auths) {
+                boolean withLocation = auth.getWorld() != null;
+                PreparedStatement pst = statements.get(withLocation);
+                if (pst == null) {
+                    pst = con.prepareStatement(
+                        AuthBatchInsert.buildSql(col, tableName, withLocation, false));
+                    statements.put(withLocation, pst);
+                }
+                AuthBatchInsert.bind(pst, auth, col, withLocation, false);
+                pst.addBatch();
+            }
+            for (PreparedStatement pst : statements.values()) {
+                pst.executeBatch();
+            }
+        } finally {
+            for (PreparedStatement pst : statements.values()) {
+                pst.close();
+            }
+        }
     }
 
     @Override

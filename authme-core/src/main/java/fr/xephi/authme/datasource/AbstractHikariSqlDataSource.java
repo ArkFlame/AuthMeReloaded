@@ -18,6 +18,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -196,6 +197,94 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
             removeAuth(auth.getNickname());
         }
         return false;
+    }
+
+    @Override
+    public boolean saveAuthBatch(Collection<PlayerAuth> auths) {
+        if (auths.isEmpty()) {
+            return true;
+        }
+        try (Connection con = getConnection()) {
+            con.setAutoCommit(false);
+            try {
+                insertAuths(con, auths);
+                con.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                // A rollback must not go through removeAuth(): unlike the single-row saveAuth path,
+                // nothing is committed yet and the transaction undoes every inserted row at once.
+                try {
+                    con.rollback();
+                } catch (SQLException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                }
+                if (e instanceof SQLException) {
+                    logSqlException((SQLException) e);
+                } else {
+                    LOGGER.logException("Could not save converter batch, rolled back:", e);
+                }
+                return false;
+            } finally {
+                // Do not hand a connection with auto-commit disabled back to the pool.
+                try {
+                    con.setAutoCommit(true);
+                } catch (SQLException ignored) {
+                    // The connection is about to be returned to the pool; closing discards it if broken.
+                }
+            }
+        } catch (SQLException | RuntimeException e) {
+            if (e instanceof SQLException) {
+                logSqlException((SQLException) e);
+            } else {
+                LOGGER.logException("Could not obtain a connection for the converter batch:", e);
+            }
+            return false;
+        }
+    }
+
+    /**
+     * Inserts all given accounts and their extension data on one connection. The caller owns the
+     * transaction. Rows are grouped into at most four prepared statements by whether they carry a
+     * quit location and whether their email must use the SQL {@code DEFAULT} keyword; a homogeneous
+     * batch therefore uses a single prepared INSERT.
+     */
+    private void insertAuths(Connection con, Collection<PlayerAuth> auths) throws SQLException {
+        Map<Integer, PreparedStatement> statements = new HashMap<>();
+        try {
+            for (PlayerAuth auth : auths) {
+                boolean withLocation = auth.getWorld() != null;
+                boolean emailDefault = auth.getEmail() == null;
+                int variant = (withLocation ? 1 : 0) | (emailDefault ? 2 : 0);
+                PreparedStatement pst = statements.get(variant);
+                if (pst == null) {
+                    pst = con.prepareStatement(
+                        AuthBatchInsert.buildSql(col, tableName, withLocation, emailDefault));
+                    statements.put(variant, pst);
+                }
+                AuthBatchInsert.bind(pst, auth, col, withLocation, emailDefault);
+                pst.addBatch();
+            }
+            for (PreparedStatement pst : statements.values()) {
+                pst.executeBatch();
+            }
+        } finally {
+            for (PreparedStatement pst : statements.values()) {
+                pst.close();
+            }
+        }
+        for (PlayerAuth auth : auths) {
+            if (updateOtherUsernamesSql != null) {
+                try (PreparedStatement pst = con.prepareStatement(updateOtherUsernamesSql)) {
+                    int index = 1;
+                    for (String ignored : columnOthers) {
+                        pst.setString(index++, auth.getRealName());
+                    }
+                    pst.setString(index, auth.getNickname());
+                    pst.executeUpdate();
+                }
+            }
+            sqlExtension.saveAuth(auth, con);
+        }
     }
 
     @Override

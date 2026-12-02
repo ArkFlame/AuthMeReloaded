@@ -16,7 +16,9 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
@@ -146,6 +148,7 @@ final class ConverterUtils {
         long skipped = 0;
         long failed = 0;
         int rowNumber = 0;
+        List<PlayerAuth> batch = new ArrayList<>(AbstractDataSourceConverter.BATCH_SIZE);
         while (rs.next()) {
             ++rowNumber;
             String name = null;
@@ -162,11 +165,12 @@ final class ConverterUtils {
                 if (auth == null) {
                     continue;
                 }
-                if (dataSource.saveAuth(auth)) {
-                    ++imported;
-                } else {
-                    ++failed;
-                    logAndSendMessage(sender, pluginName + " conversion: could not save account '" + name + "'");
+                batch.add(auth);
+                if (batch.size() >= AbstractDataSourceConverter.BATCH_SIZE) {
+                    long[] result = saveBatch(dataSource, batch, sender, pluginName, logger);
+                    imported += result[0];
+                    failed += result[1];
+                    batch = new ArrayList<>(AbstractDataSourceConverter.BATCH_SIZE);
                 }
             } catch (RuntimeException e) {
                 ++failed;
@@ -174,10 +178,58 @@ final class ConverterUtils {
                     + (name == null ? "" : " ('" + name + "')") + ", skipping", e);
             }
         }
+        long[] result = saveBatch(dataSource, batch, sender, pluginName, logger);
+        imported += result[0];
+        failed += result[1];
+
         logImportResult(sender, pluginName, imported, skipped);
         if (failed > 0) {
             logAndSendMessage(sender, pluginName + " conversion: " + failed + " row(s) could not be imported");
         }
+    }
+
+    /**
+     * Persists one chunk in a single batch write, returning the imported and failed counts. When the
+     * batch reports failure, each account is retried individually after an existence re-check because
+     * the default implementation may already have written some of them.
+     */
+    private static long[] saveBatch(DataSource dataSource, List<PlayerAuth> batch, CommandSender sender,
+                                    String pluginName, ConsoleLogger logger) {
+        if (batch.isEmpty()) {
+            return new long[]{0, 0};
+        }
+        long imported = 0;
+        long failed = 0;
+        boolean saved;
+        try {
+            saved = dataSource.saveAuthBatch(batch);
+        } catch (RuntimeException e) {
+            logger.logException(pluginName + " conversion: batch insert failed, retrying individually", e);
+            saved = false;
+        }
+        if (saved) {
+            imported = batch.size();
+        } else {
+            for (PlayerAuth auth : batch) {
+                String name = null;
+                try {
+                    name = auth.getNickname();
+                    if (dataSource.isAuthAvailable(name)) {
+                        ++imported;
+                    } else if (dataSource.saveAuth(auth)) {
+                        ++imported;
+                    } else {
+                        ++failed;
+                        logAndSendMessage(sender, pluginName + " conversion: could not save account '" + name + "'");
+                    }
+                } catch (RuntimeException e) {
+                    ++failed;
+                    logger.logException(pluginName + " conversion: could not import account "
+                        + (name == null ? "<unknown>" : "'" + name + "'") + ", skipping", e);
+                }
+            }
+        }
+        return new long[]{imported, failed};
     }
 
     /** Reports how many accounts a conversion imported and how many it skipped. */

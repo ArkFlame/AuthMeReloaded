@@ -21,6 +21,9 @@ public abstract class AbstractDataSourceConverter<S extends DataSource> implemen
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(getClass());
 
+    /** Number of new accounts sent to the destination in one batch insert. */
+    static final int BATCH_SIZE = 200;
+
     private final DataSource destination;
     private final DataSourceType destinationType;
 
@@ -71,19 +74,18 @@ public abstract class AbstractDataSourceConverter<S extends DataSource> implemen
         try {
             List<String> skippedPlayers = new ArrayList<>();
             List<String> failedPlayers = new ArrayList<>();
+            List<PlayerAuth> pending = new ArrayList<>(BATCH_SIZE);
             for (PlayerAuth auth : source.getAllAuths()) {
                 String nickname = null;
                 try {
                     nickname = auth.getNickname();
                     if (destination.isAuthAvailable(nickname)) {
                         skippedPlayers.add(nickname);
-                    } else if (!destination.saveAuth(auth)) {
-                        failedPlayers.add(nickname);
                     } else {
-                        destination.updateSession(auth);
-                        destination.updateQuitLoc(auth);
-                        if (auth.getPremiumUuid() != null) {
-                            destination.updatePremiumUuid(auth);
+                        pending.add(auth);
+                        if (pending.size() >= BATCH_SIZE) {
+                            saveBatch(destination, pending, failedPlayers);
+                            pending = new ArrayList<>(BATCH_SIZE);
                         }
                     }
                 } catch (RuntimeException e) {
@@ -91,6 +93,7 @@ public abstract class AbstractDataSourceConverter<S extends DataSource> implemen
                     logger.logException("Could not convert account '" + nickname + "', skipping", e);
                 }
             }
+            saveBatch(destination, pending, failedPlayers);
 
             if (!skippedPlayers.isEmpty()) {
                 logAndSendMessage(sender, "Skipped conversion for players which were already in "
@@ -109,6 +112,51 @@ public abstract class AbstractDataSourceConverter<S extends DataSource> implemen
         }
     }
 
+    /**
+     * Persists one chunk in a single batch write. When the batch reports failure the accounts are
+     * retried one by one, because the default implementation may have written some of them already;
+     * only accounts still absent are saved again, so a partial write is not reported as a failure.
+     * The chunk itself is left untouched so a caller may still inspect what was sent.
+     */
+    private void saveBatch(DataSource destination, List<PlayerAuth> chunk, List<String> failedPlayers) {
+        if (chunk.isEmpty()) {
+            return;
+        }
+        boolean saved;
+        try {
+            saved = destination.saveAuthBatch(chunk);
+        } catch (RuntimeException e) {
+            logger.logException("Batch insert failed, retrying accounts individually:", e);
+            saved = false;
+        }
+        if (!saved) {
+            for (PlayerAuth auth : chunk) {
+                String nickname = null;
+                try {
+                    nickname = auth.getNickname();
+                    if (destination.isAuthAvailable(nickname)) {
+                        continue;
+                    }
+                    if (!destination.saveAuth(auth)) {
+                        failedPlayers.add(nickname);
+                        continue;
+                    }
+                    // Mirror the original per-row path: a failed batch may have rolled the base row
+                    // back, so session, quit location and premium UUID must be restored too.
+                    destination.updateSession(auth);
+                    if (auth.getWorld() != null) {
+                        destination.updateQuitLoc(auth);
+                    }
+                    if (auth.getPremiumUuid() != null) {
+                        destination.updatePremiumUuid(auth);
+                    }
+                } catch (RuntimeException e) {
+                    failedPlayers.add(nickname != null ? nickname : "<unknown>");
+                    logger.logException("Could not convert account '" + nickname + "', skipping", e);
+                }
+            }
+        }
+    }
     /**
      * @return the data source to convert from
      * @throws Exception during initialization of source
