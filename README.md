@@ -16,13 +16,23 @@ Every commit to `master` is built and published automatically:
 
 | File | For |
 |------|-----|
-| **`AuthMeRemastered-<version>-<sha>-universal.jar`** | **Default download.** Spigot/Paper/Folia 1.16-1.21.x, BungeeCord/Waterfall and Velocity 4.x in one file. Each server loads only its own platform code. Needs Java 25 for the Velocity side; the Spigot side runs on Java 17+. |
+| **`AuthMeRemastered-<version>-<sha>-universal.jar`** | **Default download.** Spigot/Paper/Folia 1.16-1.21.x, BungeeCord/Waterfall and Velocity 4.x in one file. Each server loads only its own platform code. Spigot side: Java 8+ (Java 21 enables the dialog adapter); BungeeCord side: Java 21+; Velocity side: Java 25. See [docs/MIGRATION.md](docs/MIGRATION.md). |
 | `AuthMeRemastered-<version>-<sha>-Spigot.jar` | Spigot 1.8.8+ , Paper and Folia: one jar, adapter chosen at startup (Java 8 base bytecode; Java 21 adds the dialog adapter) |
 | `AuthMeRemastered-<version>-<sha>-Bungee.jar` / `-Velocity.jar` | Proxies |
 | `AuthMeRemastered-API-<version>-<sha>.jar` | Developer API (events only), see [docs/API.md](docs/API.md) |
 
 AuthMeRemastered is a distribution by **ArkFlame Studios**; the plugin id/name stays `AuthMe`, so existing
 configs, permissions and databases keep working.
+
+### Setup
+
+1. Download the `universal` jar and put it in the `plugins/` folder. Keep exactly one AuthMe jar per server.
+2. Start the server once so `plugins/AuthMe/config.yml` is written, then stop it and edit the settings you need.
+3. For BungeeCord or Velocity: copy the `proxySharedSecret` that the proxy generated into `Hooks.proxySharedSecret`
+   on every backend server, then restart. The startup log reports `CONFIGURATION ERROR` for a missing, placeholder
+   or short secret. See [docs/proxies/configuration.md](docs/proxies/configuration.md).
+
+Upgrading from the separate Spigot 1.8, Bungee or Velocity jars: [docs/MIGRATION.md](docs/MIGRATION.md).
 
 ## Remaster goal
 

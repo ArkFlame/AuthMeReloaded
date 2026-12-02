@@ -114,7 +114,16 @@ The shared secret prevents malicious backend servers (or other plugins) from for
 2. Copy that value to `Hooks.proxySharedSecret` in the AuthMe `config.yml` of **every backend server**.
 3. Restart all backend servers (or run `/authme reload`).
 
-If `Hooks.proxySharedSecret` is left empty on a backend, all `perform.login` messages are rejected with a warning — the backend logs `Hooks.proxySharedSecret is not configured` and refuses to auto-authenticate the player. Always copy the proxy-generated secret to every backend before enabling auto-login.
+The secret is checked at startup and every `perform.login` is refused (fail closed) unless it is usable:
+
+| Problem | Startup log | Effect |
+|---------|-------------|--------|
+| Empty or missing | `Invalid value for 'Hooks.proxySharedSecret': is not set` | backend startup error; the backend rejects every `perform.login`. The proxy regenerates an empty secret instead. |
+| Placeholder such as `change-me`, `secret`, `password` | `is a placeholder value` | same as above |
+| Shorter than 16 characters | `is shorter than 16 characters` | same as above |
+| One character repeated (`aaaa...`) | `repeats a single character` | same as above |
+
+The generated secret is 64 hex characters, so the default flow never hits these checks. Always copy the proxy-generated secret to every backend before enabling auto-login. Secrets from an older install that are shorter than 16 characters must be replaced with a generated one (see [docs/MIGRATION.md](../MIGRATION.md)).
 
 ---
 
@@ -332,8 +341,8 @@ Changes to the proxy config file can be applied without restarting the proxy:
 - Check `Hooks.bungeecord: true` in the backend AuthMe config.
 - Check `bungeecord: true` in `spigot.yml` (or Paper equivalent) — plugin messaging won't work without it.
 
-**`Hooks.proxySharedSecret is not configured`** in backend logs
-- `Hooks.proxySharedSecret` is empty in the backend `config.yml`. Copy the value from the proxy config and run `/authme reload`.
+**`Invalid value for 'Hooks.proxySharedSecret': is not set`** (or `is a placeholder value`, `is shorter than 16 characters`) in backend logs
+- The backend `Hooks.proxySharedSecret` is empty, a placeholder, or too short. Copy the value from the proxy config, restart the backend, and run `/authme reload`.
 
 **`Rejected perform.login for <player>: invalid HMAC`** in backend logs
 - The `proxySharedSecret` on this backend does not match the one in the proxy config. Copy it again and reload.
