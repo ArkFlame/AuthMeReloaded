@@ -362,7 +362,8 @@ class UniversalJarIT {
 
             // Java 21 / Paper / Folia adapters link only against paper-api, so they are checked on the Paper loader.
             List<String> paperSet = classesUnder(spigotInput, CORE_PKG).stream()
-                .filter(name -> SPIGOT_JAVA21.matcher(name).matches())
+                // SpigotDialogHelper binds to the modern Spigot dialog API (net.md_5.bungee.api.dialog), not to paper-api.
+                .filter(name -> SPIGOT_JAVA21.matcher(name).matches() && !name.contains("/SpigotDialogHelper"))
                 .toList();
             assertFalse(paperSet.isEmpty(), "no Java 21 / Paper adapter classes found in the Spigot input");
             List<String> paperOwn = failingClasses(paper, paperSet);
