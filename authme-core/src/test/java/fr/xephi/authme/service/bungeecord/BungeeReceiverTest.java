@@ -325,6 +325,20 @@ class BungeeReceiverTest extends BungeeTestFixture {
     }
 
     @Test
+    void shouldNotForgetLiveSignatureWhenReplayCacheIsFull() {
+        // given: the cache is full of signatures that are still inside the replay window
+        givenBungeeReceiverReady();
+        BungeeReceiver receiver = newReceiver(() -> 1_000_000L);
+        for (int i = 0; i < BungeeReceiver.MAX_RECENT_HMAC_KEYS; i++) {
+            assertThat(receiver.recordAndCheckReplay(PLAYER_NAME, i, "hmac-" + i), equalTo(true));
+        }
+        // when: an overflow signature arrives, then the oldest signature is replayed
+        receiver.recordAndCheckReplay(PLAYER_NAME, BungeeReceiver.MAX_RECENT_HMAC_KEYS, "hmac-overflow");
+        // then: the replay of the oldest live signature must still be detected
+        assertThat(receiver.recordAndCheckReplay(PLAYER_NAME, 0L, "hmac-0"), equalTo(false));
+    }
+
+    @Test
     void shouldStripControlCharactersFromProxyNameLog() {
         Logger rawLogger = mock(Logger.class);
         ConsoleLogger.initialize(rawLogger, null);
