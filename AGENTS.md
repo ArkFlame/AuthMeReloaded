@@ -6,10 +6,10 @@ behavior unless the change fixes a documented bug.
 
 ## Subagent model policy
 
-- Every delegated worker runs on `opencode-go/deepseek-v4.1-flash`. HY4 Flash is retired and must not
-  be used for any new worker.
-- The pool ceiling stays at 20 concurrent workers. When a worker finishes, refill that slot so the
-  pool stays full, never above 20.
+- Every delegated worker is a Claude native subagent (Agent tool). OpenCode/DeepSeek workers are
+  retired (user order 2026-12-02).
+- At most 5 concurrent subagents. When one finishes, refill the slot, never above 5.
+- The orchestrator owns integration, root/module POMs, merges to master and the full reactor.
 - Each worker owns exactly one worktree on one `ws/<id>` branch; see `Worker rules` and
   [.agents/README.md](.agents/README.md).
 
