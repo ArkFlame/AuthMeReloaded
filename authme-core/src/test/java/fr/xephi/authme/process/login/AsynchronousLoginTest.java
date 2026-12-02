@@ -28,6 +28,7 @@ import fr.xephi.authme.service.DialogWindowService;
 import fr.xephi.authme.service.SessionService;
 import fr.xephi.authme.service.bungeecord.BungeeSender;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
+import fr.xephi.authme.settings.commandconfig.CommandManager;
 import fr.xephi.authme.settings.properties.EmailSettings;
 import fr.xephi.authme.settings.properties.HooksSettings;
 import fr.xephi.authme.settings.properties.PluginSettings;
@@ -113,6 +114,8 @@ class AsynchronousLoginTest {
     private DialogWindowService dialogWindowService;
     @Mock
     private SyncProcessManager syncProcessManager;
+    @Mock
+    private CommandManager commandManager;
 
     @BeforeAll
     static void initLogger() {
@@ -211,6 +214,53 @@ class AsynchronousLoginTest {
         // The pre-login event still runs (cancelled here), but the account is not read a second time
         verify(bukkitService).callEvent(any(AuthMeAsyncPreLoginEvent.class));
         verify(dataSource, never()).getAuth(anyString());
+    }
+
+    @Test
+    void shouldNotReadOtherAccountsWhenNeitherDisplayNorLoginCommandsUseThem() {
+        String name = "oscar";
+        Player player = mockPlayer(name, "1.1.1.245");
+        given(player.isOnline()).willReturn(true);
+        given(playerCache.isAuthenticated(name)).willReturn(false);
+        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(false);
+        given(commandManager.hasLoginOrFirstLoginCommands()).willReturn(false);
+        given(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
+
+        asynchronousLogin.performLogin(player, PlayerAuth.builder().name(name).build());
+
+        verify(dataSource, never()).getAllAuthsByIp(anyString());
+        verify(syncProcessManager).processSyncPlayerLogin(eq(player), anyBoolean(), any());
+    }
+
+    @Test
+    void shouldReadOtherAccountsWhenLoginCommandsUseThem() {
+        String name = "oscar";
+        Player player = mockPlayer(name, "1.1.1.245");
+        given(player.isOnline()).willReturn(true);
+        given(playerCache.isAuthenticated(name)).willReturn(false);
+        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(false);
+        given(commandManager.hasLoginOrFirstLoginCommands()).willReturn(true);
+        given(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
+        given(dataSource.getAllAuthsByIp("1.1.1.245")).willReturn(Arrays.asList(name, "other"));
+
+        asynchronousLogin.performLogin(player, PlayerAuth.builder().name(name).build());
+
+        verify(dataSource).getAllAuthsByIp("1.1.1.245");
+    }
+
+    @Test
+    void shouldNotReadOtherAccountsForLoginReverted() {
+        String name = "oscar";
+        Player player = mockPlayer(name, "1.1.1.245");
+        // Online at the start of the login, gone at the quit recheck after the auth was committed
+        given(player.isOnline()).willReturn(true, false);
+        given(playerCache.isAuthenticated(name)).willReturn(false);
+        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(true);
+
+        asynchronousLogin.performLogin(player, PlayerAuth.builder().name(name).build());
+
+        verify(playerCache).removePlayer(name);
+        verify(dataSource, never()).getAllAuthsByIp(anyString());
     }
 
     @ParameterizedTest(name = "checked IP {0}")

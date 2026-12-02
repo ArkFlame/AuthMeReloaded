@@ -29,6 +29,7 @@ import fr.xephi.authme.service.DialogStateService;
 import fr.xephi.authme.service.DialogWindowService;
 import fr.xephi.authme.service.SessionService;
 import fr.xephi.authme.service.bungeecord.BungeeSender;
+import fr.xephi.authme.settings.commandconfig.CommandManager;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
 import fr.xephi.authme.settings.properties.EmailSettings;
 import fr.xephi.authme.settings.properties.HooksSettings;
@@ -100,6 +101,9 @@ public class AsynchronousLogin implements AsynchronousProcess {
 
     @Inject
     private DialogStateService dialogStateService;
+
+    @Inject
+    private CommandManager commandManager;
 
     AsynchronousLogin() {
         logger = ConsoleLoggerFactory.get(AsynchronousLogin.class);
@@ -339,9 +343,6 @@ public class AsynchronousLogin implements AsynchronousProcess {
         loginCaptchaManager.resetLoginFailureCount(lowerCaseName);
         tempbanManager.resetCount(ip, lowerCaseName);
 
-        // Look up other accounts before the quit recheck: the result is also needed by the sync task.
-        List<String> auths = dataSource.getAllAuthsByIp(ip);
-
         // makes player loggedin
         playerCache.updatePlayer(auth);
         dataSource.setLogged(lowerCaseName);
@@ -355,6 +356,12 @@ public class AsynchronousLogin implements AsynchronousProcess {
             logger.warning("Player '" + name + "' quit during the login process, login reverted");
             return;
         }
+
+        // Other accounts are read only when something consumes them: the display or the login commands.
+        // Read after the quit recheck so a reverted login does not query them at all.
+        List<String> auths = needsOtherAccounts()
+            ? dataSource.getAllAuthsByIp(ip)
+            : Collections.<String>emptyList();
 
         // Announce only a login that survived the quit recheck; a reverted login must not report success.
         service.send(player, MessageKey.LOGIN_SUCCESS);
@@ -371,6 +378,11 @@ public class AsynchronousLogin implements AsynchronousProcess {
         } else {
             syncProcessManager.processSyncPlayerLogin(player, isFirstLogin, auths);
         }
+    }
+
+    private boolean needsOtherAccounts() {
+        return service.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)
+            || commandManager.hasLoginOrFirstLoginCommands();
     }
 
     /** Sends info about the other accounts owned by the given player to the configured users. */
