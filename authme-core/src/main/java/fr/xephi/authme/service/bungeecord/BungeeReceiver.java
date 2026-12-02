@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
 public class BungeeReceiver implements PluginMessageListener, SettingsDependent {
@@ -68,6 +69,9 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
     private boolean channelRegistered;
     // Clients can send on this channel too: at most one premium-list query runs at a time
     private final AtomicBoolean premiumListInFlight = new AtomicBoolean();
+    /** Minimum time between two premium-list queries triggered by proxy.started (unsigned, client-reachable). */
+    static final long PREMIUM_LIST_MIN_INTERVAL_MILLIS = 10_000L;
+    private final AtomicLong nextPremiumListAllowedAt = new AtomicLong();
     private volatile long lastRejectionLogMillis;
 
     // Insertion-ordered so eviction drops the oldest accepted signature. Guarded by itself.
@@ -145,7 +149,14 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
 
         if (messageType == ProxyMessageType.PROXY_STARTED) {
             logger.info("Proxy plugin '" + sanitizeForLog(argument) + "' has started and registered the authme:main channel");
+            // proxy.started is unsigned and any client can send it: at most one premium-list query per interval
             if (!premiumListInFlight.compareAndSet(false, true)) {
+                return;
+            }
+            if (!claimPremiumListSlot()) {
+                premiumListInFlight.set(false);
+                logger.debug("Ignored proxy.started: premium list was sent within the last {0} ms",
+                    PREMIUM_LIST_MIN_INTERVAL_MILLIS);
                 return;
             }
             bukkitService.runTaskAsynchronously(() -> {
@@ -167,6 +178,13 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
                 performLogin(verified.name, verified.verifiedPremiumUuid);
             }
         }
+    }
+
+    /** Reserves the next premium-list slot if the interval since the last one has passed. */
+    private boolean claimPremiumListSlot() {
+        long now = clockMillis.getAsLong();
+        long allowedAt = nextPremiumListAllowedAt.get();
+        return now >= allowedAt && nextPremiumListAllowedAt.compareAndSet(allowedAt, now + PREMIUM_LIST_MIN_INTERVAL_MILLIS);
     }
 
     private void sendPremiumList(Player player, String proxyName, List<String> premiumNames) {
