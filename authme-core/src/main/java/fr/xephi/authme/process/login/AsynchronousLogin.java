@@ -350,7 +350,10 @@ public class AsynchronousLogin implements AsynchronousProcess {
 
         // Recheck after committing the auth: a quit may have started while the database was busy.
         if (!player.isOnline() || ProcessSharedActions.isQuittingNormalized(lowerCaseName)) {
-            playerCache.removePlayer(lowerCaseName);
+            // Drop only the entry this login wrote: a newer connection may have authenticated since.
+            if (playerCache.getAuth(lowerCaseName) == auth) {
+                playerCache.removePlayer(lowerCaseName);
+            }
             dataSource.setUnlogged(lowerCaseName);
             sessionService.revokeSession(lowerCaseName);
             logger.warning("Player '" + name + "' quit during the login process, login reverted");

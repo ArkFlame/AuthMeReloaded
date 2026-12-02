@@ -226,6 +226,28 @@ class BungeeReceiverTest extends BungeeTestFixture {
     }
 
     @Test
+    void shouldNotQueueConfigPhasePremiumUuidRejectedByValidator() {
+        // given
+        long timestamp = System.currentTimeMillis();
+        String uuid = "11111111-2222-4333-8444-555555555555";
+        String hmac = HashUtils.hmacSha256(SHARED_SECRET, PLAYER_NAME + ":" + timestamp + ":" + uuid);
+
+        given(settings.getProperty(HooksSettings.BUNGEECORD)).willReturn(true);
+        given(settings.getProperty(HooksSettings.PROXY_SHARED_SECRET)).willReturn(SHARED_SECRET);
+        given(proxyLoginRequestValidator.validateConfigPhase(any(), any())).willReturn(false);
+
+        BungeeReceiver receiver = newReceiver();
+
+        // when
+        String result = receiver.handleConfigPhasePerformLogin(
+            buildPerformLoginPayload(PLAYER_NAME, timestamp, uuid, hmac));
+
+        // then
+        assertThat(result, nullValue());
+        verify(proxySessionManager, never()).processProxySessionMessage(any(), any());
+    }
+
+    @Test
     void shouldRejectConfigPhasePerformLoginWithInvalidHmac() {
         // given
         long timestamp = System.currentTimeMillis();

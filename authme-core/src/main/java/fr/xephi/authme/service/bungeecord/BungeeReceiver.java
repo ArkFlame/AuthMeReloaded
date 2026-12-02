@@ -273,6 +273,13 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         if (verified == null) {
             return null;
         }
+        // Fail closed: a premium UUID the validator does not accept is not queued; the post-join
+        // perform.login is still validated in full.
+        if (verified.verifiedPremiumUuid != null
+            && !proxyLoginRequestValidator.validateConfigPhase(verified.name, verified.verifiedPremiumUuid)) {
+            logger.debug("Config-phase perform.login rejected: premium UUID not verified for {0}", verified.name);
+            return null;
+        }
         proxySessionManager.processProxySessionMessage(verified.name, verified.verifiedPremiumUuid);
         logger.debug("Config-phase perform.login validated and queued for {0}", verified.name);
         return verified.name.toLowerCase(Locale.ROOT);

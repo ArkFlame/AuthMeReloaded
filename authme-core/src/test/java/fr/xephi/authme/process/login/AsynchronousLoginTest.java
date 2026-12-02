@@ -53,6 +53,7 @@ import org.mockito.stubbing.Answer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
@@ -256,11 +257,31 @@ class AsynchronousLoginTest {
         given(player.isOnline()).willReturn(true, false);
         given(playerCache.isAuthenticated(name)).willReturn(false);
         given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(true);
+        AtomicReference<PlayerAuth> cached = new AtomicReference<>();
+        doAnswer(invocation -> {
+            cached.set(invocation.getArgument(0));
+            return null;
+        }).when(playerCache).updatePlayer(any(PlayerAuth.class));
+        given(playerCache.getAuth(name)).willAnswer(invocation -> cached.get());
 
         asynchronousLogin.performLogin(player, PlayerAuth.builder().name(name).build());
 
         verify(playerCache).removePlayer(name);
         verify(dataSource, never()).getAllAuthsByIp(anyString());
+    }
+
+    @Test
+    void shouldKeepNewerConnectionEntryWhenRevertingStaleLogin() {
+        String name = "oscar";
+        Player player = mockPlayer(name, "1.1.1.245");
+        given(player.isOnline()).willReturn(true, false);
+        given(playerCache.isAuthenticated(name)).willReturn(false);
+        // A newer connection has authenticated meanwhile: its entry is not the one this login wrote
+        given(playerCache.getAuth(name)).willReturn(PlayerAuth.builder().name(name).build());
+
+        asynchronousLogin.performLogin(player, PlayerAuth.builder().name(name).build());
+
+        verify(playerCache, never()).removePlayer(name);
     }
 
     @ParameterizedTest(name = "checked IP {0}")
