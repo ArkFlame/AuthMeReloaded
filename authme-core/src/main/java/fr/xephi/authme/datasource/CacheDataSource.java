@@ -557,6 +557,11 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     }
 
     @Override
+    public boolean enableTotpKey(String user, String totpKey) {
+        return updateCacheOnSuccess(() -> source.enableTotpKey(user, totpKey), normalize(user), cachedAuths::invalidate);
+    }
+
+    @Override
     public void invalidateCache(String playerName) {
         cachedAuths.invalidate(normalize(playerName));
     }

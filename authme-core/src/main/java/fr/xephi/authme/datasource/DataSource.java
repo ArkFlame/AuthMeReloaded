@@ -303,6 +303,16 @@ public interface DataSource extends Reloadable {
     boolean setTotpKey(String user, String totpKey);
 
     /**
+     * Stores a TOTP key only if the account does not have one yet, in a single conditional write. Used when
+     * a player confirms a new key: a stale confirmation must not replace a key that is already in place.
+     *
+     * @param user the name of the player to modify
+     * @param totpKey the totp key to store
+     * @return true if the key was stored, false if the account already had a key or the write failed
+     */
+    boolean enableTotpKey(String user, String totpKey);
+
+    /**
      * Removes the TOTP key if present of the given player's account.
      *
      * @param user the name of the player to modify
