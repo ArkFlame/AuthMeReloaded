@@ -659,6 +659,19 @@ class AsynchronousLoginTest {
         }
     }
 
+    @Test
+    void shouldNotLookUpAccountsWhenNoOnlinePlayerMaySeeThem() {
+        Player viewer = mock(Player.class);
+        given(viewer.getName()).willReturn("regular");
+        given(bukkitService.getOnlinePlayers()).willReturn(List.of(viewer));
+        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(true);
+
+        asynchronousLogin.displayOtherAccounts(List.of("Bobby", "bobby2"), "Bobby");
+
+        verify(bukkitService, never()).getPlayerExact(anyString());
+        verify(bukkitService, never()).runOnGlobalRegion(any(Runnable.class));
+    }
+
     private void givenExistingPlayerWithValidPassword(PlayerAuth auth) {
         given(dataSource.getAuth("bobby")).willReturn(auth);
         given(commonService.getProperty(DatabaseSettings.MYSQL_COL_GROUP)).willReturn("");

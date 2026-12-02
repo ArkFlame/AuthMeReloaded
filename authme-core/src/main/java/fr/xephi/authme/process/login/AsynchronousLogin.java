@@ -395,28 +395,12 @@ public class AsynchronousLogin implements AsynchronousProcess {
             return;
         }
 
-        // Build the final message in one pass: no intermediate list, joined String or concatenated copies
-        StringBuilder builder = new StringBuilder(16 + accountCount * 24).append(ChatColor.GRAY);
-        boolean first = true;
-        for (String currentName : auths) {
-            if (!first) {
-                builder.append(", ");
-            }
-            first = false;
-            Player currentPlayer = bukkitService.getPlayerExact(currentName);
-            if (currentPlayer != null && currentPlayer.isOnline()) {
-                builder.append(ChatColor.GREEN).append(currentPlayer.getName()).append(ChatColor.GRAY);
-            } else {
-                builder.append(currentName);
-            }
-        }
-        String message = builder.append('.').toString();
-
         logger.fine("The user " + playerName + " has " + accountCount + " accounts:");
-        logger.fine(message);
         String countArg = Integer.toString(accountCount);
         // Resolve the recipients once, then send everything in a single global-region task instead of
         // scheduling one task per recipient (a restart with many players otherwise queues O(n^2) tasks).
+        // Recipients are resolved before the account names are looked up: with nobody allowed to see the
+        // list, the per-account lookups and the message are never built.
         List<Player> recipients = new ArrayList<>();
         List<String> headers = new ArrayList<>();
         for (Player onlinePlayer : bukkitService.getOnlinePlayers()) {
@@ -436,6 +420,9 @@ public class AsynchronousLogin implements AsynchronousProcess {
         if (recipients.isEmpty()) {
             return;
         }
+
+        String message = buildOtherAccountsMessage(auths, accountCount);
+        logger.fine(message);
         bukkitService.runOnGlobalRegion(() -> {
             for (int i = 0; i < recipients.size(); i++) {
                 Player recipient = recipients.get(i);
@@ -443,6 +430,25 @@ public class AsynchronousLogin implements AsynchronousProcess {
                 recipient.sendMessage(message);
             }
         });
+    }
+
+    /** Builds the one-line account list; online accounts are highlighted in green. */
+    private String buildOtherAccountsMessage(List<String> auths, int accountCount) {
+        StringBuilder builder = new StringBuilder(16 + accountCount * 24).append(ChatColor.GRAY);
+        boolean first = true;
+        for (String currentName : auths) {
+            if (!first) {
+                builder.append(", ");
+            }
+            first = false;
+            Player currentPlayer = bukkitService.getPlayerExact(currentName);
+            if (currentPlayer != null && currentPlayer.isOnline()) {
+                builder.append(ChatColor.GREEN).append(currentPlayer.getName()).append(ChatColor.GRAY);
+            } else {
+                builder.append(currentName);
+            }
+        }
+        return builder.append('.').toString();
     }
 
     /** True when the maximum number of logged in players per IP address has been reached. */
