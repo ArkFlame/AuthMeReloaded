@@ -54,3 +54,57 @@ Spigot 1.8 jar any more.
   entries across the three inputs, every input entry kept, Multi-Release header, classloader isolation with one
   platform API per classpath, and a size report at `authme-universal/target/universal-size-report.txt`.
 - Run it with `mvn -o -pl authme-universal -am verify` on Java 25 after `package` of the upstream modules.
+
+## Cross-JDK verification
+
+`scripts/verify-universal-jdks.sh [universal.jar]` runs `scripts/universal-probe/CrossJdkProbe.java` on the real
+installed JDKs (`/usr/lib/jvm/zulu8-ca-amd64`, `zulu21`, `zulu25-ca-amd64`; override with `JDK8`, `JDK21`, `JDK25`).
+The probe is compiled with `javac --release 8`, so one class file runs on every JDK. API jars are discovered under
+`~/.m2/repository` (override with `M2_REPO`); a missing JDK or API jar prints `SKIP` with the reason.
+
+Matrix and what each run asserts:
+
+| Run | JDK | API jar (offline, `~/.m2`) | Asserts |
+|-----|-----|----------------------------|---------|
+| spigot | 8 | spigot-api 1.8.8 | every `fr.xephi.authme` class (non-Bungee, non-Velocity) with class major 52 loads with `Class.forName(init=false)`; classes compiled for newer majors are rejected with `UnsupportedClassVersionError` (counted as gated) |
+| spigot | 21, 25 | paper-api 1.21.x | same loading rules, and every class with major at or below the runtime loads |
+| bungee | 21 | bungeecord-api 1.21 | `fr.xephi.authme.bungee` classes load, `AuthMeBungeePlugin` is reached |
+| velocity | 25 | velocity-api 4.x | `fr.xephi.authme.velocity` classes load, `AuthMeVelocityPlugin` is reached |
+
+Each run uses an isolated `URLClassLoader` whose parent is the platform loader. It holds only the universal jar, the
+one platform API jar, and (Spigot runs only) the Adventure 4.x `adventure-key` and `adventure-api` jars. The probe
+FAILs when:
+
+- any class whose major is at or below the runtime throws `UnsupportedClassVersionError` or any other error except
+  `NoClassDefFoundError`;
+- a class above the runtime major loads (the version gate is missing);
+- the entrypoint or no class at all loads;
+- the platform API class is not visible, the other platform's API is visible, or the probe's own classes leak in.
+
+Exit 0 means all runs PASS or SKIP. Exit 1 means at least one run FAILed. Exit 2 means a setup error (missing universal
+jar, missing javac on JDK 25). A negative check was run: the Bungee probe on JDK 8 FAILs with `gatedNewerClasses=24`
+and `loaded=0`, so a broken matrix cannot pass silently.
+
+What is covered:
+
+- The class file version gate per JDK: Java 8 base classes load on JDK 8, modern Spigot classes are gated on JDK 8, and
+  Bungee and Velocity classes load on their required runtimes.
+- Classloader isolation of each platform API and of the probe classpath.
+- Loadability of every class that the JVM parses at `Class.forName` time (class file parsing, version check, and
+  superclass resolution against the supplied API jars).
+
+What is not covered:
+
+- No server is started, no plugin is enabled, and no `onEnable` or event code runs. This is loading, not behavior.
+- `NoClassDefFoundError` for optional third-party libraries (netty, packetevents, log4j, prometheus, codahale, and
+  Adventure beyond key/api) is reported as `versionAcceptedDepMissing` and does not fail. The JVM accepts the class
+  file version before it resolves supertypes, so the version is verified; the missing library is not. Those libraries
+  are not on the probe classpath.
+- The Spigot JDK 8 run uses spigot-api 1.8.8 without Paper's adventure stack, so `AuthMe` itself reports a missing
+  `net/kyori/adventure` dependency on that run only if the Adventure jars are absent; this script adds them.
+- Versions are whatever is installed in `~/.m2`. The paper-api is the newest 1.21.x, the Bungee API is 1.21, and the
+  Velocity API is 4.x. Other API versions are not tested.
+- The script checks the jar path it is given and does not rebuild it. Run `mvn -o -pl authme-universal -am package`
+  first so the jar matches the source tree.
+- Velocity is not run on JDK 21 or Bungee on JDK 25; the descriptor-required runtimes are the only ones probed.
+- `UniversalJarIT` remains the Maven gate. This script is a manual, offline, cross-JDK complement, not a CI step.
