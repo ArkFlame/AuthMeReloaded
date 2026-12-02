@@ -57,6 +57,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.mockito.stubbing.Answer;
 
+import java.lang.reflect.Field;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -64,9 +65,12 @@ import static fr.xephi.authme.process.ProcessTestFixtures.mockOnlinePlayer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
+import static org.mockito.Mockito.verify;
+import static fr.xephi.authme.listener.TestPlayerUtils.mockInline;
 
 /**
  * Pins the DataSource and scheduler call counts on the auth hot path (password login, forceLogin,
@@ -115,7 +119,8 @@ class HotPathCountsTest {
     @Mock private EmailService emailService;
     @Mock private RecoveryCodeService recoveryCodeService;
     @Mock private AsyncRegister asyncRegister;
-    @Mock private AuthMe plugin;
+    /** Inline mock (set in wireJoinAndQuit): AuthMe.isEnabled() is final, so a plain mock cannot stub it. */
+    private AuthMe plugin;
     @Mock private SpawnLoader spawnLoader;
     @Mock private VerificationCodeManager codeManager;
     @Mock private TeleportationService teleportationService;
@@ -136,6 +141,23 @@ class HotPathCountsTest {
     void useDefaultSettings() {
         doAnswer(invocation -> ((Property<?>) invocation.getArgument(0)).getDefaultValue())
             .when(commonService).getProperty(any());
+    }
+
+    /**
+     * Wires what @InjectMocks cannot: the join must call the same AsynchronousLogin spy the login tests use
+     * (a @Spy that is itself @InjectMocks is not a reliable injection candidate), and quit needs an inline AuthMe.
+     */
+    @BeforeEach
+    void wireJoinAndQuit() throws ReflectiveOperationException {
+        plugin = mockInline(AuthMe.class);
+        setField(asynchronousJoin, "asynchronousLogin", asynchronousLogin);
+        setField(asynchronousQuit, "plugin", plugin);
+    }
+
+    private static void setField(Object target, String name, Object value) throws ReflectiveOperationException {
+        Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     @Test
@@ -226,6 +248,7 @@ class HotPathCountsTest {
         assertThat(report(dataSource, bukkitService), count(dataSource, "setLogged"), equalTo(1L));
         // resumeSession: scheduleSync (commands on session login) + runTaskOptionallyAsync (forceLogin)
         assertThat(report(dataSource, bukkitService), schedulerHops(bukkitService), equalTo(2L));
+        verify(asynchronousLogin).forceLogin(eq(player), any(PlayerAuth.class));
     }
 
     /** Join of a registered premium player whose UUID is verified (v4): premium bypass, then forceLogin. */
@@ -249,6 +272,7 @@ class HotPathCountsTest {
         assertThat(report(dataSource, bukkitService), count(dataSource, "setLogged"), equalTo(1L));
         // forceLoginAsync: one runTaskOptionallyAsync
         assertThat(report(dataSource, bukkitService), schedulerHops(bukkitService), equalTo(1L));
+        verify(asynchronousLogin).forceLogin(eq(player), any(PlayerAuth.class));
     }
 
     /** Join of a registered player with no bypass: the player is put in limbo and must log in. */
