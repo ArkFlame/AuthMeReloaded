@@ -15,7 +15,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -25,7 +24,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -259,10 +257,11 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
                 int variant = (withLocation ? 1 : 0) | (emailDefault ? 2 : 0);
                 PreparedStatement pst = statements.get(variant);
                 if (pst == null) {
-                    pst = con.prepareStatement(buildBatchInsertSql(withLocation, emailDefault));
+                    pst = con.prepareStatement(
+                        AuthBatchInsert.buildSql(col, tableName, withLocation, emailDefault));
                     statements.put(variant, pst);
                 }
-                bindBatchInsert(pst, auth, withLocation, emailDefault);
+                AuthBatchInsert.bind(pst, auth, col, withLocation, emailDefault);
                 pst.addBatch();
             }
             for (PreparedStatement pst : statements.values()) {
@@ -286,88 +285,6 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
             }
             sqlExtension.saveAuth(auth, con);
         }
-    }
-
-    /** Builds the batch INSERT from the configured table and column names of the AuthMe table. */
-    private String buildBatchInsertSql(boolean withLocation, boolean emailDefault) {
-        StringBuilder names = new StringBuilder("INSERT INTO ").append(tableName).append(" (");
-        StringBuilder values = new StringBuilder(") VALUES (");
-        List<String> columns = new ArrayList<>(20);
-        List<String> placeholders = new ArrayList<>(20);
-        addInsertColumn(columns, placeholders, col.NAME, false);
-        addInsertColumn(columns, placeholders, col.REAL_NAME, false);
-        addInsertColumn(columns, placeholders, col.PASSWORD, false);
-        if (!col.SALT.isEmpty()) {
-            addInsertColumn(columns, placeholders, col.SALT, false);
-        }
-        addInsertColumn(columns, placeholders, col.EMAIL, emailDefault);
-        addInsertColumn(columns, placeholders, col.REGISTRATION_DATE, false);
-        addInsertColumn(columns, placeholders, col.REGISTRATION_IP, false);
-        if (!col.PLAYER_UUID.isEmpty()) {
-            addInsertColumn(columns, placeholders, col.PLAYER_UUID, false);
-        }
-        addInsertColumn(columns, placeholders, col.LAST_IP, false);
-        addInsertColumn(columns, placeholders, col.LAST_LOGIN, false);
-        if (withLocation) {
-            addInsertColumn(columns, placeholders, col.LASTLOC_X, false);
-            addInsertColumn(columns, placeholders, col.LASTLOC_Y, false);
-            addInsertColumn(columns, placeholders, col.LASTLOC_Z, false);
-            addInsertColumn(columns, placeholders, col.LASTLOC_WORLD, false);
-            addInsertColumn(columns, placeholders, col.LASTLOC_YAW, false);
-            addInsertColumn(columns, placeholders, col.LASTLOC_PITCH, false);
-        }
-        if (!col.PREMIUM_UUID.isEmpty()) {
-            addInsertColumn(columns, placeholders, col.PREMIUM_UUID, false);
-        }
-        names.append(String.join(", ", columns)).append(values)
-            .append(String.join(", ", placeholders)).append(");");
-        return names.toString();
-    }
-
-    private static void addInsertColumn(List<String> columns, List<String> placeholders,
-                                        String column, boolean useDefault) {
-        columns.add(column);
-        placeholders.add(useDefault ? "DEFAULT" : "?");
-    }
-
-    /** Binds one auth to the statement built by {@link #buildBatchInsertSql}; returns the next index. */
-    private int bindBatchInsert(PreparedStatement pst, PlayerAuth auth, boolean withLocation,
-                                boolean emailDefault) throws SQLException {
-        int index = 1;
-        pst.setString(index++, auth.getNickname());
-        pst.setString(index++, auth.getRealName());
-        HashedPassword password = auth.getPassword();
-        pst.setString(index++, password.getHash());
-        if (!col.SALT.isEmpty()) {
-            pst.setString(index++, password.getSalt());
-        }
-        if (!emailDefault) {
-            pst.setString(index++, auth.getEmail());
-        }
-        pst.setLong(index++, auth.getRegistrationDate());
-        pst.setString(index++, auth.getRegistrationIp());
-        if (!col.PLAYER_UUID.isEmpty()) {
-            pst.setString(index++, Objects.toString(auth.getUuid(), null));
-        }
-        pst.setString(index++, auth.getLastIp());
-        Long lastLogin = auth.getLastLogin();
-        if (lastLogin == null) {
-            pst.setNull(index++, Types.BIGINT);
-        } else {
-            pst.setLong(index++, lastLogin);
-        }
-        if (withLocation) {
-            pst.setDouble(index++, auth.getQuitLocX());
-            pst.setDouble(index++, auth.getQuitLocY());
-            pst.setDouble(index++, auth.getQuitLocZ());
-            pst.setString(index++, auth.getWorld());
-            pst.setFloat(index++, auth.getYaw());
-            pst.setFloat(index++, auth.getPitch());
-        }
-        if (!col.PREMIUM_UUID.isEmpty()) {
-            pst.setString(index++, Objects.toString(auth.getPremiumUuid(), null));
-        }
-        return index;
     }
 
     @Override

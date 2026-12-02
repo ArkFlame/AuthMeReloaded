@@ -18,10 +18,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -519,10 +517,11 @@ public class SQLite extends AbstractSqlDataSource {
                 boolean withLocation = auth.getWorld() != null;
                 PreparedStatement pst = statements.get(withLocation);
                 if (pst == null) {
-                    pst = con.prepareStatement(buildBatchInsertSql(withLocation));
+                    pst = con.prepareStatement(
+                        AuthBatchInsert.buildSql(col, tableName, withLocation, false));
                     statements.put(withLocation, pst);
                 }
-                bindBatchInsert(pst, auth, withLocation);
+                AuthBatchInsert.bind(pst, auth, col, withLocation, false);
                 pst.addBatch();
             }
             for (PreparedStatement pst : statements.values()) {
@@ -532,79 +531,6 @@ public class SQLite extends AbstractSqlDataSource {
             for (PreparedStatement pst : statements.values()) {
                 pst.close();
             }
-        }
-    }
-
-    /** Builds the batch INSERT from the configured table and column names of the AuthMe table. */
-    private String buildBatchInsertSql(boolean withLocation) {
-        List<String> columns = new ArrayList<>(20);
-        addInsertColumn(columns, col.NAME);
-        addInsertColumn(columns, col.REAL_NAME);
-        addInsertColumn(columns, col.PASSWORD);
-        if (!col.SALT.isEmpty()) {
-            addInsertColumn(columns, col.SALT);
-        }
-        addInsertColumn(columns, col.EMAIL);
-        addInsertColumn(columns, col.REGISTRATION_DATE);
-        addInsertColumn(columns, col.REGISTRATION_IP);
-        if (!col.PLAYER_UUID.isEmpty()) {
-            addInsertColumn(columns, col.PLAYER_UUID);
-        }
-        addInsertColumn(columns, col.LAST_IP);
-        addInsertColumn(columns, col.LAST_LOGIN);
-        if (withLocation) {
-            addInsertColumn(columns, col.LASTLOC_X);
-            addInsertColumn(columns, col.LASTLOC_Y);
-            addInsertColumn(columns, col.LASTLOC_Z);
-            addInsertColumn(columns, col.LASTLOC_WORLD);
-            addInsertColumn(columns, col.LASTLOC_YAW);
-            addInsertColumn(columns, col.LASTLOC_PITCH);
-        }
-        if (!col.PREMIUM_UUID.isEmpty()) {
-            addInsertColumn(columns, col.PREMIUM_UUID);
-        }
-        return "INSERT INTO " + tableName + " (" + String.join(", ", columns) + ") VALUES ("
-            + String.join(", ", Collections.nCopies(columns.size(), "?")) + ");";
-    }
-
-    private static void addInsertColumn(List<String> columns, String column) {
-        columns.add(column);
-    }
-
-    /** Binds one auth to the statement built by {@link #buildBatchInsertSql}. */
-    private void bindBatchInsert(PreparedStatement pst, PlayerAuth auth, boolean withLocation)
-            throws SQLException {
-        int index = 1;
-        pst.setString(index++, auth.getNickname());
-        pst.setString(index++, auth.getRealName());
-        HashedPassword password = auth.getPassword();
-        pst.setString(index++, password.getHash());
-        if (!col.SALT.isEmpty()) {
-            pst.setString(index++, password.getSalt());
-        }
-        pst.setString(index++, auth.getEmail());
-        pst.setLong(index++, auth.getRegistrationDate());
-        pst.setString(index++, auth.getRegistrationIp());
-        if (!col.PLAYER_UUID.isEmpty()) {
-            pst.setString(index++, auth.getUuid() == null ? null : auth.getUuid().toString());
-        }
-        pst.setString(index++, auth.getLastIp());
-        Long lastLogin = auth.getLastLogin();
-        if (lastLogin == null) {
-            pst.setNull(index++, Types.BIGINT);
-        } else {
-            pst.setLong(index++, lastLogin);
-        }
-        if (withLocation) {
-            pst.setDouble(index++, auth.getQuitLocX());
-            pst.setDouble(index++, auth.getQuitLocY());
-            pst.setDouble(index++, auth.getQuitLocZ());
-            pst.setString(index++, auth.getWorld());
-            pst.setFloat(index++, auth.getYaw());
-            pst.setFloat(index++, auth.getPitch());
-        }
-        if (!col.PREMIUM_UUID.isEmpty()) {
-            pst.setString(index, auth.getPremiumUuid() == null ? null : auth.getPremiumUuid().toString());
         }
     }
 
