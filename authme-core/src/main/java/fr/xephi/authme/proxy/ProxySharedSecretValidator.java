@@ -1,6 +1,9 @@
 package fr.xephi.authme.proxy;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -15,9 +18,9 @@ public final class ProxySharedSecretValidator {
     /** Minimum length of a secret. Generated secrets have 64 hex characters. */
     public static final int MIN_LENGTH = 16;
 
-    private static final Set<String> PLACEHOLDERS = Set.of(
+    private static final Set<String> PLACEHOLDERS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "change-me", "change_me", "changeme", "your-secret", "your-secret-here", "secret", "password",
-        "example", "placeholder", "todo");
+        "example", "placeholder", "todo")));
 
     private ProxySharedSecretValidator() {
     }
@@ -29,7 +32,7 @@ public final class ProxySharedSecretValidator {
      * @return the problem as a short phrase, or {@code null} if the secret is acceptable
      */
     public static String findProblem(String secret) {
-        if (secret == null || secret.isBlank()) {
+        if (secret == null || secret.trim().isEmpty()) {
             return "is not set";
         }
         String trimmed = secret.trim();
