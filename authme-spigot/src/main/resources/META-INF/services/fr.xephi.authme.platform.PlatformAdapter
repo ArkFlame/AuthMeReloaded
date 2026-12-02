@@ -2,3 +2,5 @@ fr.xephi.authme.platform.FoliaPlatformAdapter
 fr.xephi.authme.platform.PaperPlatformAdapter
 fr.xephi.authme.platform.Spigot121PlatformAdapter
 fr.xephi.authme.platform.SpigotLegacyPlatformAdapter
+# Java 8 fallback for Spigot 1.8.8 - 1.15: must stay last, selected only when no newer adapter matches
+fr.xephi.authme.platform.SpigotPlatformAdapter
