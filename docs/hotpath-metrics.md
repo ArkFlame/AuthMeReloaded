@@ -1,11 +1,16 @@
 # Auth hot path: DataSource and scheduler counts
 
-Baseline: `d316d0e6f` (pre-optimization). Current: `HEAD` (`c53fac981`).
+Baseline: `d316d0e6f` (pre-optimization). Current: `HEAD`.
 
-Status: **UNVERIFIED**. The counts below are not measured. The `before` column comes from
-reading the code diffs between the baseline and HEAD. The `after` column is not yet asserted by a
-test: `HotPathCountsTest` has not been written or run, because Maven is blocked for this agent.
-The orchestrator must run the test before any number here is treated as measured.
+Test: `authme-core/src/test/java/fr/xephi/authme/process/HotPathCountsTest.java`, 4 tests, all passing
+in the orchestrator's Maven run. Command:
+
+```
+JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o -T1 test -pl authme-core -Dtest=HotPathCountsTest -DfailIfNoTests=false
+```
+
+Covered flows: password login, password login with other-accounts display, forceLogin, forceLogin with a
+persisted account (the register-then-login path). Join and quit are not covered by this test.
 
 ## Optimization commits traced (baseline to HEAD)
 
@@ -18,32 +23,26 @@ The orchestrator must run the test before any number here is treated as measured
 
 ## Counts by flow
 
-`before` is derived by code reading. `after` is pending the test run.
+`before` is derived by code reading of the baseline. `after` is asserted by `HotPathCountsTest` (passing).
 
-| Flow | Call | Before (derived by code reading) | After (asserted by test) |
+| Flow | Call | Before (derived by code reading) | After (asserted by HotPathCountsTest, passing) |
 | --- | --- | --- | --- |
-| join of registered player, auto-login | `DataSource.getAuth` | 2 (join read, then `forceLogin` re-read) | not asserted yet, expected 1 |
-| join of registered player, auto-login | `DataSource.getAllAuthsByIp` | 1 when login completes | not asserted yet, expected 0 unless display or login commands are configured |
-| password login (`AsynchronousLogin.login`) | `DataSource.getAuth` | 1 | not asserted yet, expected 1 |
-| password login | `DataSource.getAllAuthsByIp` | 1 | not asserted yet, expected 0 with default config |
-| password login | `DataSource.updateSession`, `setLogged` | 1 each | not asserted yet, unchanged, expected 1 each |
-| forceLogin after register | `DataSource.getAuth` | 1 (re-read after persist) | not asserted yet, expected 0 |
-| forceLogin after register | `DataSource.getAllAuthsByIp` | 1 | not asserted yet, expected 0 with default config |
-| quit | `DataSource.updateSession`, `updateOnQuit`, `setUnlogged` | 1 each on the traced path | not measured; reliability commits may add calls |
-| scheduler hops | `BukkitService.scheduleSyncDelayedTask`, `runTaskOptionallyAsync`, `runTaskLater` | not counted | not measured |
+| password login (`AsynchronousLogin.login`) | `DataSource.getAuth` | 1 | 1 |
+| password login | `DataSource.getAllAuthsByIp` | 1 | 0 with default config |
+| password login, other accounts displayed | `DataSource.getAllAuthsByIp` | 1 | 1 |
+| password login | `DataSource.updateSession`, `setLogged` | 1 each | 1 each |
+| password login | scheduler hops (`runTask*`, `scheduleSync*`, `runOn*`) | not counted | 0 |
+| forceLogin (no known account) | `DataSource.getAuth` | 1 | 1 |
+| forceLogin (no known account) | `DataSource.getAllAuthsByIp` | 1 | 0 with default config |
+| forceLogin after register (persisted account) | `DataSource.getAuth` | 1 (re-read after persist) | 0 |
+| forceLogin after register (persisted account) | `DataSource.getAllAuthsByIp` | 1 | 0 with default config |
+| forceLogin after register (persisted account) | `DataSource.updateSession`, `setLogged` | 1 each | 1 each |
+| join of registered player, auto-login | `DataSource.getAuth` | 2 (join read, then `forceLogin` re-read) | not covered |
+| join of registered player, auto-login | `DataSource.getAllAuthsByIp` | 1 when login completes | not covered |
+| quit | `DataSource.updateSession`, `updateOnQuit`, `setUnlogged` | 1 each on the traced path | not covered |
 
-## Not done
+## Notes
 
-- `HotPathCountsTest` (`authme-core/src/test/java/fr/xephi/authme/process/HotPathCountsTest.java`)
-  covers password login, password login with other-accounts display, forceLogin, and forceLogin with
-  a persisted account. Counts come from the Mockito invocation log. The expected values are best
-  expectations and have not been run. The first Maven run is the authority.
-- Join and quit are not covered by the test. The join path has many config-dependent branches. The
-  forceLogin-after-register test calls `forceLogin(player, persisted)` directly and does not exercise
-  the `AbstractPasswordRegisterExecutor` wrapper.
-
-## Command for the orchestrator
-
-```
-mvn -o test -pl authme-core -Dtest=HotPathCountsTest -DfailIfNoTests=false
-```
+- The forceLogin-after-register row calls `AsynchronousLogin.forceLogin(player, persisted)` directly. It does
+  not exercise the `AbstractPasswordRegisterExecutor` wrapper that selects the persisted account.
+- The join and quit rows are not covered by any count test yet.
