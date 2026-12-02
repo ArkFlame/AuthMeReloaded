@@ -188,8 +188,13 @@ public class TeleportationService implements Reloadable {
         Location joinLocation = resolveJoinLocation(player, limbo);
         String worldName = joinLocation == null || joinLocation.getWorld() == null
             ? null : joinLocation.getWorld().getName();
+        // The limbo location may have been moved to the spawn world while unauthenticated,
+        // so prefer the stored quit world when it is a real quit location (not the schema default).
+        if (auth.getWorld() != null && !hasDefaultStoredQuitLocation(auth)) {
+            worldName = auth.getWorld();
+        }
 
-        // The world in LimboPlayer is from where the player comes, before any teleportation by AuthMe
+        // worldName is the world the player was in before any AuthMe teleportation
         if (mustForceSpawnAfterLogin(worldName)) {
             logger.debug("Teleporting `{0}` to spawn because of 'force-spawn after login'", player.getName());
             teleportToSpawn(player, true);

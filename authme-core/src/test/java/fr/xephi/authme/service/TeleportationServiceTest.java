@@ -393,6 +393,29 @@ class TeleportationServiceTest extends TeleportationServiceTestFixture {
         verify(platformAdapter).teleportPlayer(player, spawn);
     }
 
+    @Test
+    void shouldUseStoredQuitWorldForForceSpawnAfterLogin() {
+        // given: the limbo location was moved to a non-forced world, but the stored quit world is forced
+        given(settings.getProperty(RestrictionSettings.FORCE_SPAWN_LOCATION_AFTER_LOGIN)).willReturn(true);
+        Player player = mock(Player.class);
+        given(player.isOnline()).willReturn(true);
+        Location spawn = mockLocation();
+        given(spawnLoader.getSpawnLocation(player)).willReturn(spawn);
+        PlayerAuth auth = mock(PlayerAuth.class);
+        given(auth.getWorld()).willReturn("forced1");
+        LimboPlayer limbo = mock(LimboPlayer.class);
+        Location limboLocation = mockLocation();
+        given(limboLocation.getWorld().getName()).willReturn("spawnWorld");
+        given(limbo.getLocation()).willReturn(limboLocation);
+        setBukkitServiceToScheduleSyncEntityTaskFromOptionallyAsyncTask(bukkitService);
+
+        // when
+        teleportationService.teleportOnLogin(player, auth, limbo);
+
+        // then
+        verify(platformAdapter).teleportPlayer(player, spawn);
+    }
+
     // Check that the worlds for "force spawn loc after login" are case-sensitive
     @Test
     void shouldNotTeleportToSpawnForOtherCaseInWorld() {
@@ -419,6 +442,7 @@ class TeleportationServiceTest extends TeleportationServiceTestFixture {
     @ValueSource(booleans = {true, false})
     void shouldTeleportToPlayerAuthLocation(boolean worldFound) {
         // given
+        given(settings.getProperty(RestrictionSettings.FORCE_SPAWN_LOCATION_AFTER_LOGIN)).willReturn(false);
         PlayerAuth auth = createAuthWithQuitLocation();
         World world = mock(World.class);
         given(bukkitService.getWorld("myWorld")).willReturn(worldFound ? world : null);
@@ -445,6 +469,7 @@ class TeleportationServiceTest extends TeleportationServiceTestFixture {
     @Test
     void shouldNotTeleportIfPlayerIsAlreadyAtQuitLocation() {
         // given
+        given(settings.getProperty(RestrictionSettings.FORCE_SPAWN_LOCATION_AFTER_LOGIN)).willReturn(false);
         PlayerAuth auth = createAuthWithQuitLocation();
         World world = mock(World.class);
         given(bukkitService.getWorld("myWorld")).willReturn(world);
@@ -518,6 +543,7 @@ class TeleportationServiceTest extends TeleportationServiceTestFixture {
         // given
         given(settings.getProperty(RestrictionSettings.TELEPORT_UNAUTHED_TO_SPAWN)).willReturn(true);
         given(settings.getProperty(RestrictionSettings.SAVE_QUIT_LOCATION)).willReturn(false);
+        given(settings.getProperty(RestrictionSettings.FORCE_SPAWN_LOCATION_AFTER_LOGIN)).willReturn(false);
 
         PlayerAuth auth = createAuthWithLocation();
         Player player = mock(Player.class);
