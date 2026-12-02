@@ -73,7 +73,7 @@
     </dependencies>
 
     <build>
-        <finalName>${project.jarName}-${project.version}-${module.classifier}-thin</finalName>
+        <finalName>${project.jarName}-${project.version}</finalName>
 
         <resources>
             <resource>
@@ -97,7 +97,6 @@
                     <!-- Thin main artifact stays; the self-contained jar is attached as the Bungee classifier at the standalone file name. -->
                     <shadedArtifactAttached>true</shadedArtifactAttached>
                     <shadedClassifierName>${module.classifier}</shadedClassifierName>
-                    <outputFile>${project.build.directory}/${project.jarName}-${project.version}-${module.classifier}.jar</outputFile>
                 </configuration>
                 <executions>
                     <execution>
