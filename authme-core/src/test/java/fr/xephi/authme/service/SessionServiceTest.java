@@ -23,6 +23,7 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
+import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
@@ -147,7 +148,7 @@ class SessionServiceTest extends SessionServiceTestFixture {
         Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
         String otherName = "Ricky";
         String otherIp = "127.3.12.16";
-        Player other = TestPlayerFactory.mockPlayerWithNameAndIp(otherName, otherIp);
+        Player other = mockPlayer(otherName, otherIp);
         given(dataSource.hasSession(otherName)).willReturn(true);
         given(dataSource.getAuth(otherName))
             .willReturn(playerAuth(otherName, System.currentTimeMillis() - 60 * 1000, otherIp));
@@ -185,7 +186,7 @@ class SessionServiceTest extends SessionServiceTestFixture {
         // given: the datasource blocks the first caller inside its session lookup
         CountDownLatch dbEntered = new CountDownLatch(1);
         CountDownLatch releaseDb = new CountDownLatch(1);
-        Player first = TestPlayerFactory.mockPlayerWithNameAndIp(NAME, IP);
+        Player first = mockPlayer(NAME, IP);
         Player second = mockPlayerWithName(NAME);
         given(dataSource.hasSession(NAME)).willAnswer(invocation -> {
             dbEntered.countDown();
@@ -339,7 +340,7 @@ class SessionServiceTest extends SessionServiceTestFixture {
     }
 
     private Player givenSession(String name, String ip, PlayerAuth auth) {
-        Player player = TestPlayerFactory.mockPlayerWithNameAndIp(name, ip);
+        Player player = mockPlayer(name, ip);
         given(dataSource.hasSession(name)).willReturn(true);
         given(dataSource.getAuth(name)).willReturn(auth);
         return player;

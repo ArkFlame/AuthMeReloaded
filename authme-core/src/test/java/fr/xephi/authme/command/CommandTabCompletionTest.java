@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Collections;
 import java.util.List;
 
+import static fr.xephi.authme.command.TestCommandsUtil.createTestCommand;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
@@ -87,8 +88,8 @@ class CommandTabCompletionTest {
 
     @Test
     void shouldSuggestFirstRegisteredLabelOnlyForDuplicateAlias() {
-        CommandDescription base = command(null, "base");
-        command(base, "dup", "firstAlias");
+        CommandDescription base = createTestCommand(null, "base");
+        createTestCommand(base, "dup", "firstAlias");
         CommandDescription duplicate = CommandDescription.builder()
             .parent(base)
             .labels("DUP", "secondAlias")
@@ -112,7 +113,7 @@ class CommandTabCompletionTest {
         assertThat(mapper.mapPartsToCommand(null, singletonList("does-not-exist")).getResultStatus(),
             equalTo(FoundResultStatus.MISSING_BASE_COMMAND));
 
-        CommandDescription base = command(null, "base");
+        CommandDescription base = createTestCommand(null, "base");
         CommandDescription noLabels = mock(CommandDescription.class);
         given(noLabels.getLabels()).willReturn(Collections.emptyList());
         given(noLabels.getLabelCount()).willReturn(0);
@@ -124,15 +125,5 @@ class CommandTabCompletionTest {
         FoundCommandResult result = localMapper.mapPartsToCommand(null, asList("base", "whatever"));
         assertThat(result.getResultStatus(), equalTo(FoundResultStatus.UNKNOWN_LABEL));
         assertThat(result.getLabels(), empty());
-    }
-
-    private static CommandDescription command(CommandDescription parent, String... labels) {
-        return CommandDescription.builder()
-            .parent(parent)
-            .labels(labels)
-            .description("description")
-            .detailedDescription("Detailed description.")
-            .executableCommand(TestCommandsUtil.TestLoginCommand.class)
-            .register();
     }
 }

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.function.Function;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
+import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,7 +48,7 @@ class SessionServicePendingPremiumTest extends SessionServiceTestFixture {
         // given
         String name = "Bobby";
         String ip = "127.3.12.15";
-        Player player = TestPlayerFactory.mockPlayerWithNameAndIp(name, ip);
+        Player player = mockPlayer(name, ip);
         given(dataSource.hasSession(name)).willReturn(true);
         given(dataSource.getAuth(name)).willReturn(PlayerAuth.builder()
             .name(name)

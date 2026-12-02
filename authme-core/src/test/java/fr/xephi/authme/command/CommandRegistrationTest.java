@@ -12,6 +12,7 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
+import static fr.xephi.authme.command.TestCommandsUtil.createTestCommand;
 import static java.util.Arrays.asList;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -28,22 +29,12 @@ import static org.mockito.Mockito.when;
  */
 class CommandRegistrationTest {
 
-    private static CommandDescription command(CommandDescription parent, String... labels) {
-        return CommandDescription.builder()
-            .parent(parent)
-            .labels(labels)
-            .description("description")
-            .detailedDescription("Detailed description.")
-            .executableCommand(TestLoginCommand.class)
-            .register();
-    }
-
     @Test
     void shouldKeepFirstCommandForDuplicateLabel() {
         // given / when
-        CommandDescription base = command(null, "base");
-        CommandDescription first = command(base, "dup", "firstAlias");
-        CommandDescription rejected = command(base, "DUP", "secondAlias");
+        CommandDescription base = createTestCommand(null, "base");
+        CommandDescription first = createTestCommand(base, "dup", "firstAlias");
+        CommandDescription rejected = createTestCommand(base, "DUP", "secondAlias");
 
         // then
         assertThat(base.getChildren(), contains(first));
@@ -56,10 +47,10 @@ class CommandRegistrationTest {
     @Test
     void shouldAllowSameLabelUnderDifferentParents() {
         // given / when
-        CommandDescription firstBase = command(null, "first");
-        CommandDescription secondBase = command(null, "second");
-        CommandDescription firstChild = command(firstBase, "shared");
-        CommandDescription secondChild = command(secondBase, "shared");
+        CommandDescription firstBase = createTestCommand(null, "first");
+        CommandDescription secondBase = createTestCommand(null, "second");
+        CommandDescription firstChild = createTestCommand(firstBase, "shared");
+        CommandDescription secondChild = createTestCommand(secondBase, "shared");
 
         // then
         assertThat(firstBase.getChildren(), contains(firstChild));
@@ -94,9 +85,9 @@ class CommandRegistrationTest {
         ConsoleLogger.initialize(logger, null);
         try {
             // when
-            CommandDescription base = command(null, "base");
-            command(base, "dup", "dupAlias");
-            command(base, "dup", "dupAlias", "other");
+            CommandDescription base = createTestCommand(null, "base");
+            createTestCommand(base, "dup", "dupAlias");
+            createTestCommand(base, "dup", "dupAlias", "other");
 
             // then
             assertThat(warnings, hasSize(1));
@@ -112,8 +103,8 @@ class CommandRegistrationTest {
     @Test
     void shouldDispatchDuplicateLabelToFirstRegisteredCommand() {
         // given
-        CommandDescription base = command(null, "base");
-        CommandDescription first = command(base, "dup", "firstAlias");
+        CommandDescription base = createTestCommand(null, "base");
+        CommandDescription first = createTestCommand(base, "dup", "firstAlias");
         // Simulate a third-party tree that carries a conflicting child despite the registration guard.
         CommandDescription second = CommandDescription.builder()
             .parent(base)

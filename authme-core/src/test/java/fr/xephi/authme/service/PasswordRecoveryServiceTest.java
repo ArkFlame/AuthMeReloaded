@@ -24,6 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
+import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.not;
@@ -204,9 +205,9 @@ class PasswordRecoveryServiceTest {
     @Test
     void shouldKeepTrackOfSuccessfulRecoversByIp() {
         // given
-        Player bobby = TestPlayerFactory.mockPlayerWithNameAndIp("bobby", "192.168.8.8");
-        Player bobby2 = TestPlayerFactory.mockPlayerWithNameAndIp("bobby", "127.0.0.1");
-        Player other = TestPlayerFactory.mockPlayerWithNameAndIp("other", "192.168.8.8");
+        Player bobby = mockPlayer("bobby", "192.168.8.8");
+        Player bobby2 = mockPlayer("bobby", "127.0.0.1");
+        Player other = mockPlayer("other", "192.168.8.8");
 
         // when
         recoveryService.addSuccessfulRecovery(bobby);
@@ -219,8 +220,8 @@ class PasswordRecoveryServiceTest {
 
     @Test
     void shouldMatchSuccessfulRecoveryCaseInsensitively() {
-        Player added = TestPlayerFactory.mockPlayerWithNameAndIp("Bobby", "192.168.8.8");
-        Player lookedUp = TestPlayerFactory.mockPlayerWithNameAndIp("bobby", "192.168.8.8");
+        Player added = mockPlayer("Bobby", "192.168.8.8");
+        Player lookedUp = mockPlayer("bobby", "192.168.8.8");
 
         recoveryService.addSuccessfulRecovery(added);
 
@@ -233,10 +234,10 @@ class PasswordRecoveryServiceTest {
     @Test
     void shouldRemovePlayerFromSuccessfulRecovers() {
         // given
-        Player bobby = TestPlayerFactory.mockPlayerWithNameAndIp("bobby", "192.168.8.8");
+        Player bobby = mockPlayer("bobby", "192.168.8.8");
         recoveryService.addSuccessfulRecovery(bobby);
 
-        Player other = TestPlayerFactory.mockPlayerWithNameAndIp("other", "8.8.8.8");
+        Player other = mockPlayer("other", "8.8.8.8");
         recoveryService.addSuccessfulRecovery(other);
 
         // when
