@@ -62,7 +62,7 @@ class UniversalJarIT {
 
     /** Test classes from our packages and test frameworks only; third-party classes such as protobuf keep their names. */
     private static final Pattern TEST_CLASS = Pattern.compile(
-        "^fr/xephi/authme/(.*/)?[^/]*(Test|Tests|IT)(\\$[^/]*)?\\.class$"
+        "^fr/xephi/authme/(?!libs/)(.*/)?[^/]*(Test|Tests|IT)(\\$[^/]*)?\\.class$"
             + "|^(org/junit|org/mockito|org/hamcrest|org/opentest4j|org/apiguardian)/");
 
     private static final Pattern MAIN_LINE = Pattern.compile("(?m)^main:\\s*(\\S+)\\s*$");
@@ -172,7 +172,7 @@ class UniversalJarIT {
         int bungeeMax = intProp("universal.bungee.max.major");
         int velocityMax = intProp("universal.velocity.max.major");
         Map<String, byte[]> entries = readEntries(prop("universal.jar"));
-        Set<String> shared = sharedCoreNames();
+        Set<String> shared = coreClassNames();
         List<String> violations = new ArrayList<>();
         for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
             String name = entry.getKey();
@@ -197,15 +197,16 @@ class UniversalJarIT {
         assertTrue(violations.isEmpty(), "class file version violations: " + violations);
     }
 
-    /** Shared core: AuthMe classes with identical bytes in both proxy inputs (not platform packages). */
-    private static Set<String> sharedCoreNames() {
-        Map<String, byte[]> bungeeInput = readEntries(prop("universal.bungee.jar"));
-        Map<String, byte[]> velocityInput = readEntries(prop("universal.velocity.jar"));
-        return bungeeInput.keySet().stream()
+    /**
+     * Core classes: AuthMe classes of the universal jar that are not in the Spigot input and not platform or
+     * relocated-library classes. Core is shaded once, so it appears in no platform input.
+     */
+    private static Set<String> coreClassNames() {
+        Set<String> spigotClasses = readEntries(prop("universal.spigot.jar")).keySet();
+        return readEntries(prop("universal.jar")).keySet().stream()
             .filter(name -> name.endsWith(".class") && name.startsWith(CORE_PKG)
                 && !name.startsWith(BUNGEE_PKG) && !name.startsWith(VELOCITY_PKG) && !name.startsWith(LIBS_PKG)
-                && velocityInput.containsKey(name)
-                && sha256(bungeeInput.get(name)).equals(sha256(velocityInput.get(name))))
+                && !spigotClasses.contains(name))
             .collect(Collectors.toSet());
     }
 
@@ -301,8 +302,8 @@ class UniversalJarIT {
             Map<String, byte[]> bungeeInput = readEntries(prop("universal.bungee.jar"));
             Map<String, byte[]> velocityInput = readEntries(prop("universal.velocity.jar"));
             Map<String, byte[]> spigotInput = readEntries(prop("universal.spigot.jar"));
-            List<String> sharedCore = sharedCoreNames().stream().sorted().toList();
-            assertFalse(sharedCore.isEmpty(), "no shared core classes found between proxy inputs");
+            List<String> sharedCore = coreClassNames().stream().sorted().toList();
+            assertFalse(sharedCore.isEmpty(), "no core classes found in the universal jar");
             List<String> coreOnBungee = failingClasses(bungee, sharedCore);
             List<String> coreOnVelocity = failingClasses(velocity, sharedCore);
             assertTrue(coreOnBungee.isEmpty(), "core not loadable with Bungee API only: " + coreOnBungee);
@@ -394,9 +395,11 @@ class UniversalJarIT {
         System.out.println(report);
         Files.writeString(prop("universal.jar").resolveSibling("universal-size-report.txt"), report);
         assertTrue(bytes > 0);
-        // Core and libraries are shared once, so the universal jar must not exceed the sum of its inputs.
-        long inputBytes = Files.size(prop("universal.spigot.jar")) + Files.size(prop("universal.bungee.jar"))
+        // Regression bound (not a size target): the standalone Spigot jar already holds core and the Spigot libraries,
+        // so the universal jar should only add the Bungee and Velocity code. Bungee/Velocity libraries are not counted
+        // separately; if this fails, the report shows the real composition.
+        long bound = Files.size(prop("universal.spigot.standalone.jar")) + Files.size(prop("universal.bungee.jar"))
             + Files.size(prop("universal.velocity.jar"));
-        assertTrue(bytes <= inputBytes, "universal jar " + bytes + " bytes exceeds sum of inputs " + inputBytes);
+        assertTrue(bytes <= bound, "universal jar " + bytes + " bytes exceeds regression bound " + bound);
     }
 }

@@ -19,9 +19,11 @@
         <module.classifier>universal</module.classifier>
         <!-- Input jars produced by the platform modules (shaded fat jars, see their finalName). -->
         <universal.inputs.dir>${project.basedir}/../authme-spigot/target</universal.inputs.dir>
-        <universal.spigot.jar>${project.basedir}/../authme-spigot/target/${project.jarName}-${project.version}-Spigot.jar</universal.spigot.jar>
-        <universal.bungee.jar>${project.basedir}/../authme-bungee/target/${project.jarName}-${project.version}-Bungee.jar</universal.bungee.jar>
-        <universal.velocity.jar>${project.basedir}/../authme-velocity/target/${project.jarName}-${project.version}-Velocity.jar</universal.velocity.jar>
+        <universal.spigot.jar>${project.basedir}/../authme-spigot/target/${project.jarName}-${project.version}.jar</universal.spigot.jar>
+        <universal.bungee.jar>${project.basedir}/../authme-bungee/target/${project.jarName}-${project.version}.jar</universal.bungee.jar>
+        <universal.velocity.jar>${project.basedir}/../authme-velocity/target/${project.jarName}-${project.version}.jar</universal.velocity.jar>
+        <!-- Standalone self-contained Spigot jar (classifier Spigot), used only for the size bound. -->
+        <universal.spigot.standalone.jar>${project.basedir}/../authme-spigot/target/${project.jarName}-${project.version}-Spigot.jar</universal.spigot.standalone.jar>
         <!-- Class file major versions: 52 = Java 8, 61 = Java 17, 65 = Java 21, 69 = Java 25. -->
         <!-- Contract once the Java 8 Spigot base merge lands: base classes 52; modern adapter classes are isolated (SPIGOT_JAVA21). -->
         <universal.spigot.base.major>52</universal.spigot.base.major>
@@ -33,24 +35,31 @@
 
     <dependencies>
         <!-- Shade inputs only. Their transitive dependencies are excluded by the artifactSet below. -->
-        <!-- Select the self-contained platform jars (shaded, classifier-attached), not the thin main artifacts. -->
+        <!-- Thin platform jars plus core and api: every class is shaded once into the universal jar. -->
         <dependency>
             <groupId>fr.xephi</groupId>
             <artifactId>authme-spigot</artifactId>
             <version>${project.version}</version>
-            <classifier>Spigot</classifier>
         </dependency>
         <dependency>
             <groupId>fr.xephi</groupId>
             <artifactId>authme-bungee</artifactId>
             <version>${project.version}</version>
-            <classifier>Bungee</classifier>
         </dependency>
         <dependency>
             <groupId>fr.xephi</groupId>
             <artifactId>authme-velocity</artifactId>
             <version>${project.version}</version>
-            <classifier>Velocity</classifier>
+        </dependency>
+        <dependency>
+            <groupId>fr.xephi</groupId>
+            <artifactId>authme-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>fr.xephi</groupId>
+            <artifactId>authme-api</artifactId>
+            <version>${project.version}</version>
         </dependency>
 
         <!-- Isolation test: one platform API per classloader, nothing else. -->
@@ -116,13 +125,32 @@
                         <configuration>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <shadedArtifactAttached>false</shadedArtifactAttached>
+                            <!-- Platform APIs are provided by the server; never shade them. Everything else (core, api, libraries) is shaded once. -->
                             <artifactSet>
-                                <includes>
-                                    <include>fr.xephi:authme-spigot:jar:Spigot</include>
-                                    <include>fr.xephi:authme-bungee:jar:Bungee</include>
-                                    <include>fr.xephi:authme-velocity:jar:Velocity</include>
-                                </includes>
+                                <excludes>
+                                    <exclude>org.spigotmc:*</exclude>
+                                    <exclude>net.md-5:*</exclude>
+                                    <exclude>com.velocitypowered:*</exclude>
+                                    <exclude>io.papermc:*</exclude>
+                                </excludes>
                             </artifactSet>
+                            <!-- One relocation set for the whole jar (the same libraries Spigot relocates in authme-spigot). -->
+                            <relocations>
+                                <relocation><pattern>ch.jalu</pattern><shadedPattern>fr.xephi.authme.libs.ch.jalu</shadedPattern></relocation>
+                                <relocation><pattern>com.zaxxer.hikari</pattern><shadedPattern>fr.xephi.authme.libs.com.zaxxer.hikari</shadedPattern></relocation>
+                                <relocation><pattern>org.slf4j</pattern><shadedPattern>fr.xephi.authme.libs.org.slf4j</shadedPattern></relocation>
+                                <relocation><pattern>javax.annotation</pattern><shadedPattern>fr.xephi.authme.libs.javax.annotation</shadedPattern></relocation>
+                                <relocation><pattern>com.google.common</pattern><shadedPattern>fr.xephi.authme.libs.com.google.common</shadedPattern></relocation>
+                                <relocation><pattern>com.google.thirdparty</pattern><shadedPattern>fr.xephi.authme.libs.com.google.thirdparty</shadedPattern></relocation>
+                                <relocation><pattern>com.google.j2objc</pattern><shadedPattern>fr.xephi.authme.libs.com.google.j2objc</shadedPattern></relocation>
+                                <relocation><pattern>com.google.errorprone</pattern><shadedPattern>fr.xephi.authme.libs.com.google.errorprone</shadedPattern></relocation>
+                                <relocation><pattern>com.google.gson</pattern><shadedPattern>fr.xephi.authme.libs.com.google.gson</shadedPattern></relocation>
+                                <relocation><pattern>com.maxmind</pattern><shadedPattern>fr.xephi.authme.libs.com.maxmind</shadedPattern></relocation>
+                                <relocation><pattern>net.ricecode.similarity</pattern><shadedPattern>fr.xephi.authme.libs.net.ricecode.similarity</shadedPattern></relocation>
+                                <relocation><pattern>com.warrenstrange</pattern><shadedPattern>fr.xephi.authme.libs.com.warrenstrange</shadedPattern></relocation>
+                                <relocation><pattern>org.bouncycastle</pattern><shadedPattern>fr.xephi.authme.libs.org.bouncycastle</shadedPattern></relocation>
+                                <relocation><pattern>org.bstats</pattern><shadedPattern>fr.xephi.authme.libs.org.bstats</shadedPattern></relocation>
+                            </relocations>
                             <!-- combine.self=override: the root pluginManagement lists would otherwise merge by position. -->
                             <filters combine.self="override">
                                 <filter>
