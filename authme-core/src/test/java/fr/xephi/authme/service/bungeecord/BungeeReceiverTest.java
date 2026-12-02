@@ -388,7 +388,8 @@ class BungeeReceiverTest extends BungeeTestFixture {
     void shouldRunOnlyOnePremiumListQueryWhileAnotherProxyStartedIsInFlight() {
         // given
         Player carrier = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
-        BungeeReceiver receiver = receiverForProxyStartedNotification(carrier);
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        BungeeReceiver receiver = receiverForProxyStartedNotification(carrier, clock::get);
         java.util.concurrent.atomic.AtomicBoolean reentered = new java.util.concurrent.atomic.AtomicBoolean();
         given(dataSource.getPremiumUsernames()).willAnswer(invocation -> {
             if (reentered.compareAndSet(false, true)) {
@@ -405,18 +406,39 @@ class BungeeReceiverTest extends BungeeTestFixture {
         verify(dataSource, org.mockito.Mockito.times(1)).getPremiumUsernames();
         verify(bungeeSender).sendPremiumList(carrier, List.of("Alice"));
 
-        // and a later notification runs a fresh query
+        // and a later notification after the interval runs a fresh query
+        clock.addAndGet(BungeeReceiver.PREMIUM_LIST_MIN_INTERVAL_MILLIS);
         receiver.onPluginMessageReceived("authme:main", carrier, buildProxyStartedPayload("velocity"));
         verify(dataSource, org.mockito.Mockito.times(2)).getPremiumUsernames();
     }
 
+    @Test
+    void shouldIgnoreProxyStartedFloodWithinInterval() {
+        // given: an unsigned proxy.started can be sent by any client
+        Player carrier = mock(Player.class, withSettings().mockMaker(MockMakers.INLINE));
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        BungeeReceiver receiver = receiverForProxyStartedNotification(carrier, clock::get);
+        given(dataSource.getPremiumUsernames()).willReturn(List.of("Alice"));
+        // when: many messages arrive within the interval
+        for (int i = 0; i < 50; i++) {
+            receiver.onPluginMessageReceived("authme:main", carrier, buildProxyStartedPayload("client"));
+        }
+        // then: only one database query and one premium-list send
+        verify(dataSource, org.mockito.Mockito.times(1)).getPremiumUsernames();
+        verify(bungeeSender, org.mockito.Mockito.times(1)).sendPremiumList(carrier, List.of("Alice"));
+    }
+
     /** Sets up the common stub state for a proxy-started notification with one online player. */
     private BungeeReceiver receiverForProxyStartedNotification(Player carrier) {
+        return receiverForProxyStartedNotification(carrier, System::currentTimeMillis);
+    }
+
+    private BungeeReceiver receiverForProxyStartedNotification(Player carrier, LongSupplier clockMillis) {
         given(settings.getProperty(HooksSettings.BUNGEECORD)).willReturn(true);
         setBukkitServiceToRunTaskAsynchronously(bukkitService);
         setBukkitServiceToScheduleSyncTaskFromOptionallyAsyncTask(bukkitService);
         given(bukkitService.getOnlinePlayers()).willReturn(List.of(carrier));
-        return newReceiver();
+        return newReceiver(clockMillis);
     }
 
     @Test
