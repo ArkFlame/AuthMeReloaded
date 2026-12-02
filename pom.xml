@@ -198,6 +198,7 @@
                 <module>authme-bungee</module>
                 <module>authme-spigot</module>
                 <module>authme-velocity</module>
+                <module>authme-universal</module>
             </modules>
         </profile>
         <!-- Skip long hash tests, reduce the test time of 20-30 seconds -->

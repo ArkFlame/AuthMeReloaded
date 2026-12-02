@@ -52,9 +52,9 @@ The final performance and reliability systems are:
 so one copy is shaded into every server jar. Platform differences live behind the small
 `fr.xephi.authme.platform.PlatformAdapter` contracts, discovered with `ServiceLoader` and selected at
 startup by `AuthMe.loadPlatformAdapter()` through capability detection. `authme-api` publishes the
-public events surface; `authme-tools` is build-time tooling with no server jar. Spigot 1.8 keeps its
-own shaded Java 8 jar, Spigot/Paper/Folia share one two-pass `-Spigot.jar`, and the BungeeCord and
-Velocity proxies stay separate because they target different APIs. See
+public events surface; `authme-tools` is build-time tooling with no server jar. Spigot 1.8.8 and newer,
+Paper and Folia share one two-pass `-Spigot.jar`, the BungeeCord and Velocity proxies stay standalone
+because they target different APIs, and `authme-universal` packages all three into one default download. See
 [ARCHITECTURE.md](ARCHITECTURE.md) for the adapter and scheduler design.
 
 The final refactor wave kept those boundaries while hardening the hot paths: configuration values are
@@ -75,24 +75,25 @@ logger stays alive until core disable so the final "disabled!" line is not lost 
 The remaster works toward a single Java 8 server jar that selects platform behavior through runtime
 capability detection instead of separate bytecode builds. What exists today (final outcome):
 
-- `authme-core` compiles to Java 8 bytecode and is shared by every server jar; Spigot 1.8 remains
-  supported through `authme-spigot-1.8`.
+- `authme-core` compiles to Java 8 bytecode and is shared by every server jar; Spigot 1.8.8 remains
+  supported inside the single `authme-spigot` jar.
 - Spigot, Paper and Folia already share one `-Spigot.jar`; the adapter is chosen at startup.
+- The universal jar (`-universal.jar`) is the default download and packages Spigot, Bungee and Velocity.
 - The BungeeCord and Velocity proxies stay separate jars because they target different APIs.
 
 ## Module map
 
-Seven submodules: four in the default reactor and three added by the `java21-modules` profile on
-JDK 21+, plus the root aggregator — eight reactor modules in total.
+Four submodules in the default reactor and the `java21-modules` profile (JDK 21+) adds the proxy,
+universal and Velocity modules, plus the root aggregator.
 
 | Module | Reactor | Java release | Deliverable |
 | --- | --- | --- | --- |
 | `authme-api` | default | 8 (tests on the reactor JDK) | API jar, events only |
 | `authme-core` | default | 8 (`core.java.version=8`) | shaded into every server jar |
 | `authme-tools` | default | 17 | converter/tooling, no server jar |
-| `authme-spigot-1.8` | default | 8 | `-Spigot-1.8.jar`, Spigot 1.8.8–1.15.2 |
+| `authme-spigot` | default | 8 base pass + 21 adapter pass | `-Spigot.jar`, Spigot/Paper/Folia 1.8.8+ |
 | `authme-bungee` | `java21-modules` | 21 | `-Bungee.jar` |
-| `authme-spigot` | `java21-modules` | 17 pass + 21 pass | `-Spigot.jar`, Spigot/Paper/Folia 1.16–1.21.x |
+| `authme-universal` | `java21-modules` | 25 | `-universal.jar`, packages Spigot, Bungee and Velocity |
 | `authme-velocity` | `java21-modules` | 25 | `-Velocity.jar` |
 
 The two-pass Spigot compile and the `ServiceLoader` adapter order are described in
@@ -124,9 +125,9 @@ hash benchmarks in worker runs.
 | Proxy modules | `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -pl authme-bungee,authme-spigot,authme-velocity -am` |
 | One core test class | `mvn -o test -pl authme-core -Dtest=ClassName -DfailIfNoTests=false` |
 
-The default reactor runs on Java 17; `authme-api`, `authme-core` and `authme-spigot-1.8` emit Java 8
-bytecode, `authme-tools` uses Java 17, `authme-bungee` and `authme-spigot` use Java 21 (the Spigot
-jar also has a Java 17 pass), and `authme-velocity` needs Java 25. Set
+The default reactor runs on Java 17; `authme-api`, `authme-core` and `authme-spigot` emit Java 8
+bytecode (the Spigot jar adds Java 21 adapter classes), `authme-tools` uses Java 17, `authme-bungee`
+uses Java 21, and `authme-universal` and `authme-velocity` need Java 25. Set
 `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64` for the full reactor. A worker's passing tests are evidence
 for its scope only; after merging, the orchestrator runs module tests and then the full
 `mvn -o test` with JDK 25. Only a green reactor counts as PASS.

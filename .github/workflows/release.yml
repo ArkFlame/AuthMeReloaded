@@ -26,8 +26,9 @@ jobs:
           java-version: '27'
           cache: maven
 
-      - name: Build and test
-        run: mvn -B clean package
+      # verify (not package) so authme-universal's post-package UniversalJarIT checks the shaded jar.
+      - name: Build, test and verify the universal jar
+        run: mvn -B clean verify
 
       - name: Collect release assets
         id: assets
@@ -36,10 +37,13 @@ jobs:
           SHORT_SHA="$(git rev-parse --short=7 HEAD)"
           VERSION="$(sed -n 's:.*<revision>\([^<]*\)</revision>.*:\1:p' pom.xml | head -n1)"
           mkdir -p dist
-          for jar in authme-*/target/AuthMeRemastered-"${VERSION}"-*.jar; do
+          # Maven names attached classifier jars authme-<module>-<ver>-<Platform>.jar and the universal
+          # finalName AuthMeRemastered-<ver>-universal.jar; rename them to the published AuthMeRemastered names here.
+          for jar in authme-*/target/authme-*-"${VERSION}"-*.jar authme-*/target/AuthMeRemastered-"${VERSION}"-universal.jar; do
+            [ -f "$jar" ] || continue
             name="$(basename "$jar")"
-            case "$name" in *-sources.jar|*-javadoc.jar|original-*) continue ;; esac
-            classifier="${name#"AuthMeRemastered-${VERSION}-"}"
+            case "$name" in *-sources.jar|*-javadoc.jar|*-tests.jar|original-*) continue ;; esac
+            classifier="${name#*-"${VERSION}"-}"
             cp "$jar" "dist/AuthMeRemastered-${VERSION}-${SHORT_SHA}-${classifier}"
           done
           cp "authme-api/target/authme-api-${VERSION}.jar" "dist/AuthMeRemastered-API-${VERSION}-${SHORT_SHA}.jar"
@@ -55,8 +59,10 @@ jobs:
           name: AuthMeRemastered ${{ steps.assets.outputs.version }} (${{ steps.assets.outputs.short_sha }})
           body: |
             Automated build of commit ${{ github.sha }}.
-            Plugin jars are named `AuthMeRemastered-<version>-<shortsha>-<platform>.jar`; the developer API is
-            `AuthMeRemastered-API-<version>-<shortsha>.jar`.
+            **Download `AuthMeRemastered-<version>-<shortsha>-universal.jar`.** It is the one default jar: it runs
+            on Spigot/Paper, BungeeCord and Velocity 4.x, and loads only the code for the platform it starts on.
+            Platform-only jars (`-Spigot`, `-Bungee`, `-Velocity`) are kept for servers that want the smaller file.
+            The developer API is `AuthMeRemastered-API-<version>-<shortsha>.jar`.
           files: dist/*.jar
           make_latest: true
           fail_on_unmatched_files: true

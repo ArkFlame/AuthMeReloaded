@@ -68,7 +68,7 @@
     </dependencies>
 
     <build>
-        <finalName>${project.jarName}-${project.version}-${module.classifier}</finalName>
+        <finalName>${project.jarName}-${project.version}</finalName>
 
         <resources>
             <resource>
@@ -97,6 +97,11 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
+                <configuration>
+                    <!-- Thin main artifact stays; the self-contained jar is attached as the Velocity classifier at the standalone file name. -->
+                    <shadedArtifactAttached>true</shadedArtifactAttached>
+                    <shadedClassifierName>${module.classifier}</shadedClassifierName>
+                </configuration>
                 <executions>
                     <execution>
                         <id>shade</id>

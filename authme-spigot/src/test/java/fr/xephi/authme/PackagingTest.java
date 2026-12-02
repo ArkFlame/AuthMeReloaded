@@ -38,13 +38,13 @@ public class PackagingTest {
         "com/mysql/cj/jdbc/Driver.class",
         "org/mariadb/jdbc/Driver.class",
         "org/postgresql/Driver.class",
-        "org/bouncycastle/crypto/generators/Argon2BytesGenerator.class",
-        "com/maxmind/geoip2/DatabaseReader.class",
-        "com/warrenstrange/googleauth/GoogleAuthenticator.class",
+        "fr/xephi/authme/libs/org/bouncycastle/crypto/generators/Argon2BytesGenerator.class",
+        "fr/xephi/authme/libs/com/maxmind/geoip2/DatabaseReader.class",
+        "fr/xephi/authme/libs/com/warrenstrange/googleauth/GoogleAuthenticator.class",
         "org/apache/commons/mail/Email.class",
         "javax/mail/Session.class",
-        "org/bstats/bukkit/Metrics.class",
-        "net/ricecode/similarity/SimilarityStrategy.class");
+        "fr/xephi/authme/libs/org/bstats/bukkit/Metrics.class",
+        "fr/xephi/authme/libs/net/ricecode/similarity/SimilarityStrategy.class");
 
     private static final List<String> FORBIDDEN_FRAGMENTS = List.of(
         "org/junit/", "org/mockito/", "org/hamcrest/", "org/opentest4j/");

@@ -16,8 +16,8 @@ Every commit to `master` is built and published automatically:
 
 | File | For |
 |------|-----|
-| `AuthMeRemastered-<version>-<sha>-Spigot.jar` | Spigot 1.16-1.21.x, Paper and Folia (one jar, adapter chosen at startup; Java 17+; Java 21 enables the dialog adapter) |
-| `AuthMeRemastered-<version>-<sha>-Spigot-1.8.jar` | Spigot 1.8.8-1.15.2 (Java 8) |
+| **`AuthMeRemastered-<version>-<sha>-universal.jar`** | **Default download.** Spigot/Paper/Folia 1.16-1.21.x, BungeeCord/Waterfall and Velocity 4.x in one file. Each server loads only its own platform code. Needs Java 25 for the Velocity side; the Spigot side runs on Java 17+. |
+| `AuthMeRemastered-<version>-<sha>-Spigot.jar` | Spigot 1.8.8+ , Paper and Folia: one jar, adapter chosen at startup (Java 8 base bytecode; Java 21 adds the dialog adapter) |
 | `AuthMeRemastered-<version>-<sha>-Bungee.jar` / `-Velocity.jar` | Proxies |
 | `AuthMeRemastered-API-<version>-<sha>.jar` | Developer API (events only), see [docs/API.md](docs/API.md) |
 
@@ -42,17 +42,18 @@ for the two-pass Spigot build and adapter selection, and [docs/build.md](docs/bu
 
 The reactor builds **seven submodules** — four by default and three through the `java21-modules`
 profile — plus the root aggregator, for **eight reactor modules** in total.
-Together they produce four plugin jars (Spigot-1.8, Spigot, Bungee, Velocity) plus the API jar; Paper
-and Folia ship inside the `Spigot` jar.
+Together they produce the `universal` jar (Spigot, Bungee and Velocity in one file, the default download),
+the standalone `Spigot`, `Bungee` and `Velocity` jars, and the API jar. Paper and Folia ship inside the
+`Spigot` jar.
 
 | Module | Artifact | Target |
 | --- | --- | --- |
 | `authme-api` | `AuthMeRemastered-API-*.jar` | Java 8, public events API |
 | `authme-core` | shaded into every server jar | Java 8, shared authentication logic |
 | `authme-tools` | build/converter tooling (no server jar) | Java 17 |
-| `authme-spigot-1.8` | `-Spigot-1.8.jar` | Spigot 1.8.8–1.15.2, Java 8, shaded libraries |
-| `authme-spigot` | `-Spigot.jar` | merged Spigot 1.16–1.21.x, Java 17+, shaded libraries (ConfigMe, HikariCP, JDBC drivers, …) |
+| `authme-spigot` | `-Spigot.jar` (shaded, Maven classifier `Spigot`: `authme-spigot-<ver>-Spigot.jar`; published as `AuthMeRemastered-<ver>-<sha>-Spigot.jar`) | single Spigot jar for 1.8.8+, Java 8 base bytecode, Java 21 adapter, shaded libraries (ConfigMe, HikariCP, JDBC drivers, …) |
 | `authme-bungee` | `-Bungee.jar` | BungeeCord/Waterfall, Java 21 |
+| `authme-universal` | `-universal.jar` (default download) | Packages the Spigot, Bungee and Velocity module outputs into one jar; no sources are copied. Verified by `UniversalJarIT` in `verify` |
 | `authme-velocity` | `-Velocity.jar` | Velocity 4.x (built against 4.3.1), Java 25 |
 
 ## Description
@@ -70,7 +71,7 @@ You can also create your own translation file and, if you want, you can share it
 
 #### Features:
 <ul>
-  <li>Dedicated builds for <strong>Spigot 1.8</strong> (1.8.8–1.15.2) and one <strong>Spigot</strong> jar for Spigot/Paper/Folia 1.16–1.21.x (adapter chosen at startup)</li>
+  <li>One <strong>Spigot</strong> jar for Spigot 1.8.8 and newer, Paper and Folia (adapter chosen at startup)</li>
   <li>Native proxy plugins for <strong>BungeeCord</strong> and <strong>Velocity</strong></li>
   <li><strong>E-Mail Recovery System!</strong></li>
   <li>Username spoofing protection.</li>
@@ -173,8 +174,8 @@ Minecraft login phase — no password prompt is ever shown.
 ## Requirements
 
 ##### Compiling requirements:
->- JDK 17+ for the default modules: `authme-api`, `authme-core`, `authme-tools` and `authme-spigot-1.8`
->- JDK 21+ for the `java21-modules` profile (`authme-bungee`, `authme-spigot` (Spigot, Paper and Folia))
+>- JDK 17+ for the default modules: `authme-api`, `authme-core`, `authme-tools` and `authme-spigot`
+>- JDK 21+ for the `java21-modules` profile (`authme-bungee`, `authme-universal`, `authme-velocity` needs JDK 25)
 >- JDK 25+ for `authme-velocity` (Java 25 bytecode), so the full reactor requires JDK 25+
 >- Maven (3.8.8+)
 >- Git/GitHub (Optional)
@@ -183,7 +184,7 @@ Minecraft login phase — no password prompt is ever shown.
 >- Clone the project with Git/GitHub
 >- Execute command `mvn clean package`
 >- With JDK 17, Maven builds only the four default modules
->- With JDK 21+, Maven also builds the `java21-modules` profile; `authme-spigot` compiles in two passes (Java 17 and Java 21 bytecode) into one `-Spigot.jar`
+>- With JDK 21+, Maven also builds the `java21-modules` profile; `authme-spigot` compiles in two passes (Java 8 base and Java 21 adapter bytecode) into one `-Spigot.jar`; `authme-universal` then packages the Spigot, Bungee and Velocity jars into the `-universal.jar`
 >- The full reactor requires JDK 25+ for `authme-velocity`
 >- Build and tooling command reference: [docs/build.md](docs/build.md)
 
@@ -204,8 +205,8 @@ green reactor counts as PASS. See [docs/REMASTER.md](docs/REMASTER.md) and [AGEN
 
 ##### Running requirements:
 >- Use the jar matching your server platform/version:
->  - Java 8+: `AuthMeRemastered-*-Spigot-1.8.jar` — Bukkit/Spigot 1.8.8–1.15.2
->  - Java 17+: `AuthMeRemastered-*-Spigot.jar` — one merged jar for Spigot, Paper and Folia 1.16.x–1.21.x (Java 21 enables the dialog adapter)
+>  - Any server: `AuthMeRemastered-*-universal.jar` — default download, Spigot/Paper/Folia, BungeeCord and Velocity in one file
+>  - Java 8+: `AuthMeRemastered-*-Spigot.jar` — one jar for Spigot, Paper and Folia 1.8.8+ (Java 21 enables the dialog adapter)
 >  - Java 21+: `AuthMeRemastered-*-Bungee.jar` — BungeeCord / Waterfall proxy (built against the 1.21 API)
 >  - Java 25+: `AuthMeRemastered-*-Velocity.jar` — Velocity 4.x proxy (built against 4.3.1)
 >- [PacketEvents](https://github.com/retrooper/packetevents) 2.x (optional plugin; required for inventory protection, tab-complete blocking, and premium bypass in direct-connection mode)
