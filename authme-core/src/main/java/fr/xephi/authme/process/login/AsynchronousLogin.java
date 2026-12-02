@@ -112,12 +112,29 @@ public class AsynchronousLogin implements AsynchronousProcess {
 
     /** Logs a player in without requiring a password. */
     public void forceLogin(Player player) {
-        login(player, null, false, false);
+        login(player, null, false, false, null);
+    }
+
+    /**
+     * Logs a player in without a password, reusing the account the caller already fetched in the same
+     * flow instead of reading it again. The caller guarantees the auth belongs to this player.
+     */
+    public void forceLogin(Player player, PlayerAuth knownAuth) {
+        login(player, null, false, false, knownAuth);
     }
 
     /** Logs a player in without a password, initiated by the proxy: quiet and no BungeeCord redirect. */
     public void forceLoginFromProxy(Player player) {
-        login(player, null, true, true);
+        login(player, null, true, true, null);
+    }
+
+    /** Proxy-initiated passwordless login that reuses an account already fetched by the caller. */
+    public void forceLoginFromProxy(Player player, PlayerAuth knownAuth) {
+        login(player, null, true, true, knownAuth);
+    }
+
+    void login(Player player, String password, boolean quiet, boolean proxyInitiated) {
+        login(player, password, quiet, proxyInitiated, null);
     }
 
     /**
@@ -127,8 +144,11 @@ public class AsynchronousLogin implements AsynchronousProcess {
      * @param proxyInitiated the login came from the proxy, so no BungeeCord redirect is sent;
      *                       deliberately separate from {@code quiet} so a future quiet non-proxy
      *                       path still redirects the player back to the correct backend
+     * @param knownAuth the account already fetched for this player in the current flow, or null to
+     *                  read it from the data source
      */
-    void login(Player player, String password, boolean quiet, boolean proxyInitiated) {
+    private void login(Player player, String password, boolean quiet, boolean proxyInitiated,
+                       PlayerAuth knownAuth) {
         String name = player.getName();
         String lowerCaseName = name.toLowerCase(Locale.ROOT);
         // A quit already in progress owns the auth state; do not log a departing player back in.
@@ -140,7 +160,7 @@ public class AsynchronousLogin implements AsynchronousProcess {
             return;
         }
         try {
-            PlayerAuth auth = getPlayerAuth(player, lowerCaseName, quiet);
+            PlayerAuth auth = getPlayerAuth(player, lowerCaseName, quiet, knownAuth);
             if (auth == null) {
                 return;
             }
@@ -169,14 +189,17 @@ public class AsynchronousLogin implements AsynchronousProcess {
         }
     }
 
-    /** Returns the player's auth object, or null if the player does not exist or may not log in. */
-    private PlayerAuth getPlayerAuth(Player player, String lowerCaseName, boolean quiet) {
+    /**
+     * Returns the player's auth object, or null if the player does not exist or may not log in.
+     * A non-null {@code knownAuth} replaces the data source lookup; the remaining checks still apply.
+     */
+    private PlayerAuth getPlayerAuth(Player player, String lowerCaseName, boolean quiet, PlayerAuth knownAuth) {
         if (playerCache.isAuthenticated(lowerCaseName)) {
             sendUnlessQuiet(player, MessageKey.ALREADY_LOGGED_IN_ERROR, quiet);
             return null;
         }
 
-        PlayerAuth auth = dataSource.getAuth(lowerCaseName);
+        PlayerAuth auth = knownAuth != null ? knownAuth : dataSource.getAuth(lowerCaseName);
         if (auth == null) {
             sendUnlessQuiet(player, MessageKey.UNKNOWN_USER, quiet);
             // Recreate the message task to immediately send the message again as response
