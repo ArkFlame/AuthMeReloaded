@@ -387,7 +387,7 @@ public class AsynchronousJoin implements AsynchronousProcess {
         // Bedrock players verified by Floodgate (Xbox account) — same idea as premium below
         if (floodgateService.canAutoLogin(playerId)) {
             logger.info("The Bedrock player " + player.getName() + " has been automatically logged in (Floodgate).");
-            forceLoginAsync(player, false);
+            forceLoginAsync(player, false, auth);
             return true;
         }
 
@@ -395,7 +395,7 @@ public class AsynchronousJoin implements AsynchronousProcess {
         // which would send a misleading SESSION_RECONNECTION message and run session commands.
         if (canBypassWithPremium(player, auth, playerId)) {
             // Behind a proxy the login is quiet and must not trigger a backend-side redirect.
-            forceLoginAsync(player, bungeeSender.isEnabled());
+            forceLoginAsync(player, bungeeSender.isEnabled(), auth);
             return true;
         }
 
@@ -405,14 +405,14 @@ public class AsynchronousJoin implements AsynchronousProcess {
             && proxyLoginRequestValidator.validate(player, proxyLoginRequest.verifiedPremiumUuid())) {
             if (!playerCache.isAuthenticated(name)) {
                 // Quiet login (no BungeeCord redirect): a concurrent perform.login makes this a no-op.
-                resumeSession(player, true);
+                resumeSession(player, true, auth);
                 logger.info("The user " + player.getName()
                     + " has been automatically logged in, as present in autologin queue.");
             }
             return true;
         }
         if (sessionService.canResumeSession(player)) {
-            resumeSession(player, false);
+            resumeSession(player, false, auth);
             return true;
         }
         return false;
@@ -507,11 +507,12 @@ public class AsynchronousJoin implements AsynchronousProcess {
      *
      * @param player the player to log in
      * @param fromProxy whether the login was initiated through the proxy (quiet, no redirect)
+     * @param auth the registered account already read by this join, reused instead of a second lookup
      */
-    private void forceLoginAsync(Player player, boolean fromProxy) {
+    private void forceLoginAsync(Player player, boolean fromProxy, PlayerAuth auth) {
         bukkitService.runTaskOptionallyAsync(fromProxy
-            ? () -> asynchronousLogin.forceLoginFromProxy(player)
-            : () -> asynchronousLogin.forceLogin(player));
+            ? () -> asynchronousLogin.forceLoginFromProxy(player, auth)
+            : () -> asynchronousLogin.forceLogin(player, auth));
     }
 
     /**
@@ -520,12 +521,13 @@ public class AsynchronousJoin implements AsynchronousProcess {
      *
      * @param player the player resuming a session
      * @param proxyInitiated whether the login was initiated through the proxy
+     * @param auth the registered account already read by this join
      */
-    private void resumeSession(Player player, boolean proxyInitiated) {
+    private void resumeSession(Player player, boolean proxyInitiated, PlayerAuth auth) {
         service.send(player, MessageKey.SESSION_RECONNECTION);
         bukkitService.scheduleSyncTaskFromOptionallyAsyncTask(player,
             () -> commandManager.runCommandsOnSessionLogin(player));
-        forceLoginAsync(player, proxyInitiated);
+        forceLoginAsync(player, proxyInitiated, auth);
     }
 
     private Runnable pickPendingAction(Player player, String name,
