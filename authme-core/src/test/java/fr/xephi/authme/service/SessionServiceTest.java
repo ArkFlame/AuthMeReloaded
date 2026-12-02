@@ -279,7 +279,7 @@ class SessionServiceTest extends SessionServiceTestFixture {
     void concurrentRestoreOfSameSessionSucceedsOnlyOnce() throws Exception {
         CountDownLatch listenerEntered = new CountDownLatch(1);
         CountDownLatch releaseListener = new CountDownLatch(1);
-        Player first = mockPlayerWithName(NAME);
+        Player first = mockPlayer(NAME, IP);
         Player second = mockPlayerWithName(NAME);
         given(dataSource.getAuth(NAME)).willReturn(playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
         given(dataSource.hasSession(NAME)).willReturn(true);
