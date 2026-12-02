@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.mockito.InOrder;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
@@ -28,6 +29,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.only;
@@ -227,6 +229,81 @@ class SessionServiceTest extends SessionServiceTestFixture {
 
         // The slot was released after the first failed lookup, so the second call reaches the datasource again.
         verify(dataSource, times(2)).hasSession(NAME);
+    }
+
+    @Test
+    void cancelledRestoreEventKeepsStoredSession() {
+        Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
+        given(bukkitService.createAndCallEvent(any(Function.class))).willAnswer(invocation -> {
+            RestoreSessionEvent event = new RestoreSessionEvent(player, false);
+            event.setCancelled(true);
+            return event;
+        });
+
+        assertThat(sessionService.canResumeSession(player), equalTo(false));
+
+        // The session was not consumed, so it must still be stored and resumable later.
+        verify(dataSource, never()).revokeSession(NAME);
+        verify(dataSource, never()).setUnlogged(NAME);
+    }
+
+    @Test
+    void restoreEventFiresBeforeSessionIsRevoked() {
+        Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
+        given(bukkitService.createAndCallEvent(any(Function.class)))
+            .willReturn(new RestoreSessionEvent(player, false));
+
+        assertThat(sessionService.canResumeSession(player), equalTo(true));
+
+        InOrder order = inOrder(bukkitService, dataSource);
+        order.verify(bukkitService).createAndCallEvent(any(Function.class));
+        order.verify(dataSource).revokeSession(NAME);
+    }
+
+    @Test
+    void consumedSessionCannotBeReplayed() {
+        Player player = givenSession(NAME, IP, playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
+        // The stored session disappears once it has been revoked.
+        given(dataSource.hasSession(NAME)).willReturn(true, false);
+        given(bukkitService.createAndCallEvent(any(Function.class)))
+            .willReturn(new RestoreSessionEvent(player, false));
+
+        assertThat(sessionService.canResumeSession(player), equalTo(true));
+        assertThat(sessionService.canResumeSession(player), equalTo(false));
+
+        verify(dataSource, times(1)).revokeSession(NAME);
+        verify(bukkitService, times(1)).createAndCallEvent(any(Function.class));
+    }
+
+    @Test
+    void concurrentRestoreOfSameSessionSucceedsOnlyOnce() throws Exception {
+        CountDownLatch listenerEntered = new CountDownLatch(1);
+        CountDownLatch releaseListener = new CountDownLatch(1);
+        Player first = mockPlayerWithName(NAME);
+        Player second = mockPlayerWithName(NAME);
+        given(dataSource.getAuth(NAME)).willReturn(playerAuth(NAME, System.currentTimeMillis() - 60 * 1000, IP));
+        given(dataSource.hasSession(NAME)).willReturn(true);
+        given(bukkitService.createAndCallEvent(any(Function.class))).willAnswer(invocation -> {
+            listenerEntered.countDown();
+            if (!releaseListener.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Restore listener was never released");
+            }
+            return new RestoreSessionEvent(first, false);
+        });
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> firstResult = executor.submit(() -> sessionService.canResumeSession(first));
+            assertThat(listenerEntered.await(5, TimeUnit.SECONDS), equalTo(true));
+            Future<Boolean> secondResult = executor.submit(() -> sessionService.canResumeSession(second));
+
+            assertThat(secondResult.get(2, TimeUnit.SECONDS), equalTo(false));
+            releaseListener.countDown();
+            assertThat(firstResult.get(5, TimeUnit.SECONDS), equalTo(true));
+        } finally {
+            releaseListener.countDown();
+            executor.shutdownNow();
+        }
+        verify(dataSource, times(1)).revokeSession(NAME);
     }
 
     @Test

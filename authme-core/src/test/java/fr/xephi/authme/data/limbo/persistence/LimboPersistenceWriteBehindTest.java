@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -384,5 +386,55 @@ class LimboPersistenceWriteBehindTest {
         persistence.flush();
 
         assertThat(protectedFile.exists(), is(true));
+    }
+
+    @Test
+    void shouldRunWriteInlineInsteadOfLosingItWhenWriterIsAlreadyClosed() {
+        ExecutorService closedWriter = Executors.newSingleThreadExecutor();
+        closedWriter.shutdown();
+        LimboPersistence closed = newPersistenceWithWriter(closedWriter);
+        Player player = mockPlayer(UUID.randomUUID());
+        LimboPlayer limbo = mock(LimboPlayer.class);
+
+        closed.saveLimboPlayer(player, limbo);
+
+        verify(handler).saveLimboPlayer(player, limbo);
+        closed.shutdown();
+    }
+
+    @Test
+    void shouldRunRemovalInlineWhenWriterIsAlreadyClosed() {
+        ExecutorService closedWriter = Executors.newSingleThreadExecutor();
+        closedWriter.shutdown();
+        LimboPersistence closed = newPersistenceWithWriter(closedWriter);
+        Player player = mockPlayer(UUID.randomUUID());
+
+        closed.removeLimboPlayer(player);
+
+        verify(handler).removeLimboPlayer(player);
+        closed.shutdown();
+    }
+
+    @Test
+    void shouldDrainPendingWritesOnShutdownExactlyOnceAndStayIdempotent() {
+        LimboPersistence instance = newPersistenceWithWriter(Executors.newSingleThreadExecutor());
+        Player queued = mockPlayer(UUID.randomUUID());
+        LimboPlayer queuedLimbo = mock(LimboPlayer.class);
+        instance.saveLimboPlayer(queued, queuedLimbo);
+
+        instance.shutdown();
+        instance.shutdown();
+
+        verify(handler, times(1)).saveLimboPlayer(queued, queuedLimbo);
+        Player late = mockPlayer(UUID.randomUUID());
+        LimboPlayer lateLimbo = mock(LimboPlayer.class);
+        instance.saveLimboPlayer(late, lateLimbo);
+        verify(handler).saveLimboPlayer(late, lateLimbo);
+    }
+
+    private LimboPersistence newPersistenceWithWriter(ExecutorService writer) {
+        LimboPersistence instance = new LimboPersistence(settings, handlerFactory, writer);
+        ReflectionTestUtils.setField(LimboPersistence.class, instance, "handler", handler);
+        return instance;
     }
 }
