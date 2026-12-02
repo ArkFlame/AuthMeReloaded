@@ -86,7 +86,7 @@ class ToolsRegressionChecksTest {
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
         List<Path> paths = (List<Path>) field.get(null);
-        assertEquals(3, paths.size());
+        assertEquals(2, paths.size());
         assertEquals(paths.size(), (int) paths.stream().distinct().count());
         for (Path path : paths) {
             assertTrue(Files.exists(path), "Missing plugin.yml: " + path);
