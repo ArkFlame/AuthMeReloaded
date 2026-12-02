@@ -9,6 +9,7 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.Striped;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.data.auth.PlayerAuth;
@@ -20,6 +21,7 @@ import fr.xephi.authme.util.Utils;
 import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +34,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Lock;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -44,6 +48,8 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     static final int CACHE_RELOAD_THREADS = 4;
     /** Bounds pending reloads so a slow data source cannot cause unbounded thread/queue growth. */
     static final int CACHE_RELOAD_QUEUE_CAPACITY = 64;
+    /** Number of lock stripes guarding per-key cache loads and writes. */
+    private static final int KEY_LOCK_STRIPES = 64;
 
     private static final ConsoleLogger LOGGER = ConsoleLoggerFactory.get(CacheDataSource.class);
     private static final AtomicBoolean VIRTUAL_THREAD_FAILURE_LOGGED = new AtomicBoolean();
@@ -51,6 +57,12 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     private final DataSource source;
     private final PlayerCache playerCache;
     private final LoadingCache<String, Optional<PlayerAuth>> cachedAuths;
+    /**
+     * Serializes, per key, a database read that fills the cache with the write that changes that row
+     * and its invalidation. Without this, a load started before a save could store the pre-save row
+     * after the save has already invalidated the entry, and that stale row would live for minutes.
+     */
+    private final Striped<Lock> keyLocks = Striped.lock(KEY_LOCK_STRIPES);
     private final ListeningExecutorService executorService;
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -77,7 +89,13 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
             .build(new CacheLoader<String, Optional<PlayerAuth>>() {
                 @Override
                 public Optional<PlayerAuth> load(String key) {
-                    return Optional.ofNullable(source.getAuth(key));
+                    Lock lock = keyLocks.get(key);
+                    lock.lock();
+                    try {
+                        return Optional.ofNullable(source.getAuth(key));
+                    } finally {
+                        lock.unlock();
+                    }
                 }
 
                 @Override
@@ -165,13 +183,23 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
      * Applies a cache change only when the underlying data source update succeeded. On failure the
      * entry is dropped instead, because the cache may no longer reflect the database state.
      */
-    private boolean updateCacheOnSuccess(boolean succeeded, String key, Consumer<String> cacheChange) {
-        if (succeeded) {
-            cacheChange.accept(key);
-        } else if (key != null) {
-            cachedAuths.invalidate(key);
+    private boolean updateCacheOnSuccess(BooleanSupplier write, String key, Consumer<String> cacheChange) {
+        if (key == null) {
+            return write.getAsBoolean();
         }
-        return succeeded;
+        Lock lock = keyLocks.get(key);
+        lock.lock();
+        try {
+            boolean succeeded = write.getAsBoolean();
+            if (succeeded) {
+                cacheChange.accept(key);
+            } else {
+                cachedAuths.invalidate(key);
+            }
+            return succeeded;
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Override
@@ -223,60 +251,79 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public boolean saveAuth(PlayerAuth auth) {
-        return updateCacheOnSuccess(source.saveAuth(auth), auth.getNickname(), cachedAuths::invalidate);
+        return updateCacheOnSuccess(() -> source.saveAuth(auth), auth.getNickname(), cachedAuths::invalidate);
     }
 
     @Override
     public boolean saveAuthBatch(Collection<PlayerAuth> auths) {
         // Best-effort by contract: a false result may still have persisted some rows, so the caller
-        // falls back to per-row writes that repopulate the cache. Only a fully successful batch is
-        // known to be in the database, and then dropping the entries keeps the next read truthful.
-        boolean saved = source.saveAuthBatch(auths);
-        if (saved) {
-            for (PlayerAuth auth : auths) {
-                cachedAuths.invalidate(normalize(auth.getNickname()));
+        // falls back to per-row writes. Every touched entry is dropped whatever the outcome, so no
+        // partially persisted row can stay cached; the key locks keep concurrent loads out of the batch.
+        List<String> keys = new ArrayList<>(auths.size());
+        for (PlayerAuth auth : auths) {
+            keys.add(normalize(auth.getNickname()));
+        }
+        List<Lock> locks = new ArrayList<>(keys.size());
+        for (Lock lock : keyLocks.bulkGet(keys)) { // Guava returns the stripes in a deadlock-free order
+            lock.lock();
+            locks.add(lock);
+        }
+        try {
+            boolean saved = source.saveAuthBatch(auths);
+            for (String key : keys) {
+                cachedAuths.invalidate(key);
+            }
+            return saved;
+        } finally {
+            for (Lock lock : locks) {
+                lock.unlock();
             }
         }
-        return saved;
     }
 
     @Override
     public boolean updatePassword(PlayerAuth auth) {
-        return updateCacheOnSuccess(source.updatePassword(auth), auth.getNickname(), cachedAuths::invalidate);
+        return updateCacheOnSuccess(() -> source.updatePassword(auth), auth.getNickname(), cachedAuths::invalidate);
     }
 
     @Override
     public boolean updatePassword(String user, HashedPassword password) {
         String key = normalize(user);
-        return updateCacheOnSuccess(source.updatePassword(key, password), key, cachedAuths::invalidate);
+        return updateCacheOnSuccess(() -> source.updatePassword(key, password), key, cachedAuths::invalidate);
     }
 
     @Override
     public boolean updateOnQuit(PlayerAuth auth) {
         String key = normalize(auth.getNickname());
-        // One read gives the snapshot for the single conditional removal below. getAuth() would load
-        // a missing entry from the source, and a second read could miss a concurrent replacement.
-        Optional<PlayerAuth> cached = cachedAuths.getIfPresent(key);
-        // Sources without a batched implementation inherit the composed default; either way the
-        // delegate is entered once, so no per-column cache updates are layered on top of it.
-        boolean updated = source.updateOnQuit(auth);
-        if (updated) {
-            removeCachedUnlessSameInstance(key, cached, auth);
-        } else {
-            cachedAuths.invalidate(key);
+        // The key lock keeps the snapshot below and the write in one unit: no load can fill the entry
+        // between them. getAuth() would load a missing entry from the source, so only peek.
+        Lock lock = keyLocks.get(key);
+        lock.lock();
+        try {
+            Optional<PlayerAuth> cached = cachedAuths.getIfPresent(key);
+            // Sources without a batched implementation inherit the composed default; either way the
+            // delegate is entered once, so no per-column cache updates are layered on top of it.
+            boolean updated = source.updateOnQuit(auth);
+            if (updated) {
+                removeCachedUnlessSameInstance(key, cached, auth);
+            } else {
+                cachedAuths.invalidate(key);
+            }
+            return updated;
+        } finally {
+            lock.unlock();
         }
-        return updated;
     }
 
     @Override
     public boolean updateSession(PlayerAuth auth) {
-        return updateCacheOnSuccess(source.updateSession(auth), auth.getNickname(),
+        return updateCacheOnSuccess(() -> source.updateSession(auth), auth.getNickname(),
             key -> dropCachedEntryUnlessSameInstance(key, auth));
     }
 
     @Override
     public boolean updateQuitLoc(final PlayerAuth auth) {
-        return updateCacheOnSuccess(source.updateQuitLoc(auth), auth.getNickname(),
+        return updateCacheOnSuccess(() -> source.updateQuitLoc(auth), auth.getNickname(),
             key -> dropCachedEntryUnlessSameInstance(key, auth));
     }
 
@@ -324,7 +371,7 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     @Override
     public boolean removeAuth(String name) {
         String key = normalize(name);
-        return updateCacheOnSuccess(source.removeAuth(key), key, cachedAuths::invalidate);
+        return updateCacheOnSuccess(() -> source.removeAuth(key), key, cachedAuths::invalidate);
     }
 
     @Override
@@ -345,12 +392,12 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public boolean updateEmail(final PlayerAuth auth) {
-        return updateCacheOnSuccess(source.updateEmail(auth), auth.getNickname(), cachedAuths::invalidate);
+        return updateCacheOnSuccess(() -> source.updateEmail(auth), auth.getNickname(), cachedAuths::invalidate);
     }
 
     @Override
     public boolean updatePremiumUuid(PlayerAuth auth) {
-        return updateCacheOnSuccess(source.updatePremiumUuid(auth), auth.getNickname(),
+        return updateCacheOnSuccess(() -> source.updatePremiumUuid(auth), auth.getNickname(),
             key -> cachedAuths.put(key, Optional.of(auth)));
     }
 
@@ -371,8 +418,27 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public void purgeRecords(Collection<String> banned) {
-        source.purgeRecords(banned);
-        banned.forEach(name -> cachedAuths.invalidate(normalize(name)));
+        // Purged accounts must not stay servable from the cache, so a concurrent load of one of them
+        // has to finish before the delete and its invalidation run as a unit.
+        List<String> keys = new ArrayList<>(banned.size());
+        for (String name : banned) {
+            keys.add(normalize(name));
+        }
+        List<Lock> locks = new ArrayList<>(keys.size());
+        for (Lock lock : keyLocks.bulkGet(keys)) {
+            lock.lock();
+            locks.add(lock);
+        }
+        try {
+            source.purgeRecords(banned);
+            for (String key : keys) {
+                cachedAuths.invalidate(key);
+            }
+        } finally {
+            for (Lock lock : locks) {
+                lock.unlock();
+            }
+        }
     }
 
     @Override
@@ -431,7 +497,7 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public boolean updateRealName(String user, String realName) {
-        return updateCacheOnSuccess(source.updateRealName(user, realName), normalize(user), cachedAuths::invalidate);
+        return updateCacheOnSuccess(() -> source.updateRealName(user, realName), normalize(user), cachedAuths::invalidate);
     }
 
     @Override
@@ -461,7 +527,7 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public boolean setTotpKey(String user, String totpKey) {
-        return updateCacheOnSuccess(source.setTotpKey(user, totpKey), normalize(user), cachedAuths::invalidate);
+        return updateCacheOnSuccess(() -> source.setTotpKey(user, totpKey), normalize(user), cachedAuths::invalidate);
     }
 
     @Override
