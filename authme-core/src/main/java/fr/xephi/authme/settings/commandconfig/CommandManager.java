@@ -92,6 +92,13 @@ public class CommandManager implements Reloadable {
     }
 
     /**
+     * @return true if a login or first-login command is configured, i.e. the other-accounts list is consumed
+     */
+    public boolean hasLoginOrFirstLoginCommands() {
+        return !replacers.onLogin.isEmpty() || !replacers.onFirstLogin.isEmpty();
+    }
+
+    /**
      * Runs the configured commands for when a player logs in the first time.
      *
      * @param player the player that has logged in for the first time

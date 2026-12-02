@@ -42,6 +42,13 @@ public class WrappedTagReplacer<T, A> {
     }
 
     /**
+     * @return true if there are no items, so adapting them for any argument yields nothing
+     */
+    public boolean isEmpty() {
+        return items.isEmpty();
+    }
+
+    /**
      * Creates adapted items for the given argument.
      *
      * @param argument the argument to adapt the items for

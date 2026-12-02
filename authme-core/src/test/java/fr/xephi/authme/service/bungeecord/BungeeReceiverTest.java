@@ -226,6 +226,28 @@ class BungeeReceiverTest extends BungeeTestFixture {
     }
 
     @Test
+    void shouldNotQueueConfigPhasePremiumUuidRejectedByValidator() {
+        // given
+        long timestamp = System.currentTimeMillis();
+        String uuid = "11111111-2222-4333-8444-555555555555";
+        String hmac = HashUtils.hmacSha256(SHARED_SECRET, PLAYER_NAME + ":" + timestamp + ":" + uuid);
+
+        given(settings.getProperty(HooksSettings.BUNGEECORD)).willReturn(true);
+        given(settings.getProperty(HooksSettings.PROXY_SHARED_SECRET)).willReturn(SHARED_SECRET);
+        given(proxyLoginRequestValidator.validateConfigPhase(any(), any())).willReturn(false);
+
+        BungeeReceiver receiver = newReceiver();
+
+        // when
+        String result = receiver.handleConfigPhasePerformLogin(
+            buildPerformLoginPayload(PLAYER_NAME, timestamp, uuid, hmac));
+
+        // then
+        assertThat(result, nullValue());
+        verify(proxySessionManager, never()).processProxySessionMessage(any(), any());
+    }
+
+    @Test
     void shouldRejectConfigPhasePerformLoginWithInvalidHmac() {
         // given
         long timestamp = System.currentTimeMillis();
@@ -322,6 +344,20 @@ class BungeeReceiverTest extends BungeeTestFixture {
         }
         // then
         assertThat(receiver.recentHmacKeyCount(), equalTo(BungeeReceiver.MAX_RECENT_HMAC_KEYS));
+    }
+
+    @Test
+    void shouldNotForgetLiveSignatureWhenReplayCacheIsFull() {
+        // given: the cache is full of signatures that are still inside the replay window
+        givenBungeeReceiverReady();
+        BungeeReceiver receiver = newReceiver(() -> 1_000_000L);
+        for (int i = 0; i < BungeeReceiver.MAX_RECENT_HMAC_KEYS; i++) {
+            assertThat(receiver.recordAndCheckReplay(PLAYER_NAME, i, "hmac-" + i), equalTo(true));
+        }
+        // when: an overflow signature arrives, then the oldest signature is replayed
+        receiver.recordAndCheckReplay(PLAYER_NAME, BungeeReceiver.MAX_RECENT_HMAC_KEYS, "hmac-overflow");
+        // then: the replay of the oldest live signature must still be detected
+        assertThat(receiver.recordAndCheckReplay(PLAYER_NAME, 0L, "hmac-0"), equalTo(false));
     }
 
     @Test
