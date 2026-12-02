@@ -23,8 +23,8 @@ behavior unless the change fixes a documented bug.
 | Proxy module tests | `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -pl authme-bungee,authme-spigot,authme-velocity -am` |
 | One test class | `mvn -o test -pl authme-core -Dtest=ClassName -DfailIfNoTests=false` |
 - Default modules compile with **Java 17 tooling, Java 8 bytecode** (`authme-api`, `authme-core`, `authme-tools`,
-  `authme-spigot` base pass). Never use Java 18+ language or library APIs there.
-  `authme-spigot-1.8`). Never use Java 18+ language or library APIs there.
+  `authme-spigot` base pass). Never use Java 9+ language or library APIs there (no `List.of`, `Set.of`,
+  `String.isBlank`, `var`).
 - `authme-bungee` is Java 21 and the `authme-spigot` modern adapter pass is Java 21; `authme-velocity` is Java 25 and needs
   `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64`.
 - Run only scoped, fast, deterministic Java tests. **No live server tests, no network, no long hash
