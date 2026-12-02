@@ -26,8 +26,9 @@ jobs:
           java-version: '27'
           cache: maven
 
-      - name: Build and test
-        run: mvn -B clean package
+      # verify (not package) so authme-universal's post-package UniversalJarIT checks the shaded jar.
+      - name: Build, test and verify the universal jar
+        run: mvn -B clean verify
 
       - name: Collect release assets
         id: assets
@@ -55,8 +56,10 @@ jobs:
           name: AuthMeRemastered ${{ steps.assets.outputs.version }} (${{ steps.assets.outputs.short_sha }})
           body: |
             Automated build of commit ${{ github.sha }}.
-            Plugin jars are named `AuthMeRemastered-<version>-<shortsha>-<platform>.jar`; the developer API is
-            `AuthMeRemastered-API-<version>-<shortsha>.jar`.
+            **Download `AuthMeRemastered-<version>-<shortsha>-universal.jar`.** It is the one default jar: it runs
+            on Spigot/Paper, BungeeCord and Velocity 4.x, and loads only the code for the platform it starts on.
+            Platform-only jars (`-Spigot`, `-Bungee`, `-Velocity`) are kept for servers that want the smaller file.
+            The developer API is `AuthMeRemastered-API-<version>-<shortsha>.jar`.
           files: dist/*.jar
           make_latest: true
           fail_on_unmatched_files: true

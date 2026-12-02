@@ -16,7 +16,8 @@ Every commit to `master` is built and published automatically:
 
 | File | For |
 |------|-----|
-| `AuthMeRemastered-<version>-<sha>-Spigot.jar` | Spigot 1.16-1.21.x, Paper and Folia (one jar, adapter chosen at startup; Java 17+; Java 21 enables the dialog adapter) |
+| **`AuthMeRemastered-<version>-<sha>-universal.jar`** | **Default download.** Spigot/Paper/Folia 1.16-1.21.x, BungeeCord/Waterfall and Velocity 4.x in one file. Each server loads only its own platform code. Needs Java 25 for the Velocity side; the Spigot side runs on Java 17+. |
+| `AuthMeRemastered-<version>-<sha>-Spigot.jar` | Spigot 1.16-1.21.x, Paper and Folia only (adapter chosen at startup; Java 17+; Java 21 enables the dialog adapter) |
 | `AuthMeRemastered-<version>-<sha>-Spigot-1.8.jar` | Spigot 1.8.8-1.15.2 (Java 8) |
 | `AuthMeRemastered-<version>-<sha>-Bungee.jar` / `-Velocity.jar` | Proxies |
 | `AuthMeRemastered-API-<version>-<sha>.jar` | Developer API (events only), see [docs/API.md](docs/API.md) |
@@ -53,6 +54,7 @@ and Folia ship inside the `Spigot` jar.
 | `authme-spigot-1.8` | `-Spigot-1.8.jar` | Spigot 1.8.8–1.15.2, Java 8, shaded libraries |
 | `authme-spigot` | `-Spigot.jar` | merged Spigot 1.16–1.21.x, Java 17+, shaded libraries (ConfigMe, HikariCP, JDBC drivers, …) |
 | `authme-bungee` | `-Bungee.jar` | BungeeCord/Waterfall, Java 21 |
+| `authme-universal` | `-universal.jar` (default download) | Packages the Spigot, Bungee and Velocity module outputs into one jar; no sources are copied. Verified by `UniversalJarIT` in `verify` |
 | `authme-velocity` | `-Velocity.jar` | Velocity 4.x (built against 4.3.1), Java 25 |
 
 ## Description

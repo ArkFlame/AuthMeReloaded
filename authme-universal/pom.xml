@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns="http://maven.apache.org/POM/4.0.0"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <artifactId>authme-parent</artifactId>
+        <groupId>fr.xephi</groupId>
+        <version>${revision}</version>
+    </parent>
+    <artifactId>authme-universal</artifactId>
+    <packaging>jar</packaging>
+    <name>AuthMe Universal</name>
+    <description>One download for Spigot, BungeeCord and Velocity: packages the three platform jars without copying sources.</description>
+
+    <properties>
+        <!-- Tests load Velocity 4.x classes (class file 69), so the test runtime must be Java 25. -->
+        <module.java.version>25</module.java.version>
+        <module.classifier>universal</module.classifier>
+        <!-- Input jars produced by the platform modules (shaded fat jars, see their finalName). -->
+        <universal.inputs.dir>${project.basedir}/../authme-spigot/target</universal.inputs.dir>
+        <universal.spigot.jar>${project.basedir}/../authme-spigot/target/${project.jarName}-${project.version}-Spigot.jar</universal.spigot.jar>
+        <universal.bungee.jar>${project.basedir}/../authme-bungee/target/${project.jarName}-${project.version}-Bungee.jar</universal.bungee.jar>
+        <universal.velocity.jar>${project.basedir}/../authme-velocity/target/${project.jarName}-${project.version}-Velocity.jar</universal.velocity.jar>
+        <!-- Class file major versions: 52 = Java 8, 61 = Java 17, 65 = Java 21, 69 = Java 25. -->
+        <universal.spigot.base.major>61</universal.spigot.base.major>
+        <universal.spigot.max.major>65</universal.spigot.max.major>
+        <universal.bungee.max.major>65</universal.bungee.max.major>
+        <universal.velocity.max.major>69</universal.velocity.max.major>
+        <universal.core.max.major>52</universal.core.max.major>
+    </properties>
+
+    <dependencies>
+        <!-- Shade inputs only. Their transitive dependencies are excluded by the artifactSet below. -->
+        <!-- Select the self-contained platform jars (shaded, classifier-attached), not the thin main artifacts. -->
+        <dependency>
+            <groupId>fr.xephi</groupId>
+            <artifactId>authme-spigot</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>fr.xephi</groupId>
+            <artifactId>authme-bungee</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>fr.xephi</groupId>
+            <artifactId>authme-velocity</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Isolation test: one platform API per classloader, nothing else. -->
+        <dependency>
+            <groupId>org.spigotmc</groupId>
+            <artifactId>spigot-api</artifactId>
+            <version>1.16.5-R0.1-SNAPSHOT</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.md-5</groupId>
+            <artifactId>bungeecord-api</artifactId>
+            <version>${dependencies.bungeecord.version}</version>
+            <scope>test</scope>
+            <!-- Isolation test loads only the API jar itself; its transitive jars are not needed or cached. -->
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.velocitypowered</groupId>
+            <artifactId>velocity-api</artifactId>
+            <version>${dependencies.velocity.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <repositories>
+        <!-- Same repository as authme-bungee: BungeeCord API artifacts were cached from here. -->
+        <repository>
+            <id>oss-repo</id>
+            <url>https://oss.sonatype.org/content/groups/public</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+
+    <build>
+        <finalName>${project.jarName}-${project.version}-${module.classifier}</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>universal-shade</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <shadedArtifactAttached>false</shadedArtifactAttached>
+                            <artifactSet>
+                                <includes>
+                                    <include>fr.xephi:authme-spigot</include>
+                                    <include>fr.xephi:authme-bungee</include>
+                                    <include>fr.xephi:authme-velocity</include>
+                                </includes>
+                            </artifactSet>
+                            <!-- combine.self=override: the root pluginManagement lists would otherwise merge by position. -->
+                            <filters combine.self="override">
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/*.MF</exclude>
+                                        <exclude>META-INF/DEPENDENCIES</exclude>
+                                        <exclude>META-INF/**/module-info.class</exclude>
+                                        <exclude>module-info.class</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers combine.self="override">
+                                <!-- Multi-release metadata: the Spigot input declares it, keep it on the universal jar. -->
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <manifestEntries>
+                                        <Multi-Release>true</Multi-Release>
+                                        <Implementation-Version>${project.version}</Implementation-Version>
+                                        <Implementation-Title>AuthMe Universal (Spigot, BungeeCord, Velocity)</Implementation-Title>
+                                    </manifestEntries>
+                                </transformer>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheLicenseResourceTransformer"/>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer">
+                                    <addHeader>false</addHeader>
+                                </transformer>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!--
+              Post-package verification of the real universal jar: per-platform descriptors, class versions,
+              classloader isolation, duplicate/conflicting entries across inputs and the jar size report.
+              Runs in verify so the shaded jar exists.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <universal.jar>${project.build.directory}/${project.build.finalName}.jar</universal.jar>
+                        <universal.spigot.jar>${universal.spigot.jar}</universal.spigot.jar>
+                        <universal.bungee.jar>${universal.bungee.jar}</universal.bungee.jar>
+                        <universal.velocity.jar>${universal.velocity.jar}</universal.velocity.jar>
+                        <universal.spigot.base.major>${universal.spigot.base.major}</universal.spigot.base.major>
+                        <universal.spigot.max.major>${universal.spigot.max.major}</universal.spigot.max.major>
+                        <universal.bungee.max.major>${universal.bungee.max.major}</universal.bungee.max.major>
+                        <universal.velocity.max.major>${universal.velocity.max.major}</universal.velocity.max.major>
+                        <universal.core.max.major>${universal.core.max.major}</universal.core.max.major>
+                    </systemPropertyVariables>
+                </configuration>
+                <executions>
+                    <!-- Plain unit tests run in test; the jar check runs only after the shaded jar exists. -->
+                    <execution>
+                        <id>default-test</id>
+                        <configuration>
+                            <excludes>
+                                <exclude>**/UniversalJarIT.java</exclude>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>universal-jar-verify</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <skipTests>${skipTests}</skipTests>
+                            <includes>
+                                <include>**/UniversalJarIT.java</include>
+                            </includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>
