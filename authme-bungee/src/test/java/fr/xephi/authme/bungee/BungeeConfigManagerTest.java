@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -45,6 +46,21 @@ class BungeeConfigManagerTest {
         Files.writeString(tempDirectory.resolve("config.yml"), "proxySharedSecret: \"\"\n");
         BungeeConfigManager configManager = new BungeeConfigManager(tempDirectory);
         assertFalse(configManager.getConfiguration().sharedSecret().isEmpty());
+    }
+
+    @Test
+    void shouldReportNoStartupErrorForGeneratedSecret() {
+        assertTrue(new BungeeConfigManager(tempDirectory).sharedSecretErrors().isEmpty());
+    }
+
+    @Test
+    void shouldReportWeakSharedSecretAtStartup() throws IOException {
+        Files.writeString(tempDirectory.resolve("config.yml"), "proxySharedSecret: short\n");
+
+        List<String> errors = new BungeeConfigManager(tempDirectory).sharedSecretErrors();
+
+        assertEquals(1, errors.size());
+        assertTrue(errors.get(0).contains("'proxySharedSecret': is shorter than 16 characters"));
     }
 
     @Test

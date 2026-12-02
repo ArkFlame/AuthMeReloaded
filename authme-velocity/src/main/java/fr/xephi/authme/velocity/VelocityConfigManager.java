@@ -2,11 +2,13 @@ package fr.xephi.authme.velocity;
 
 import ch.jalu.configme.SettingsManager;
 import ch.jalu.configme.SettingsManagerBuilder;
+import fr.xephi.authme.proxy.ProxySharedSecretValidator;
 import fr.xephi.authme.velocity.config.VelocityConfigProperties;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 final class VelocityConfigManager {
 
@@ -27,6 +29,12 @@ final class VelocityConfigManager {
 
     VelocityProxyConfiguration getConfiguration() {
         return VelocityProxyConfiguration.from(settingsManager);
+    }
+
+    /** Startup problems with the proxy shared secret; empty when it is acceptable. */
+    List<String> sharedSecretErrors() {
+        return ProxySharedSecretValidator.validate(VelocityConfigProperties.PROXY_SHARED_SECRET.getPath(),
+            getConfiguration().sharedSecret());
     }
 
     VelocityProxyConfiguration reload() {

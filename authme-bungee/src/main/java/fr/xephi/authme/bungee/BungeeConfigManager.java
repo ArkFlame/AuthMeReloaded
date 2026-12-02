@@ -3,10 +3,12 @@ package fr.xephi.authme.bungee;
 import ch.jalu.configme.SettingsManager;
 import ch.jalu.configme.SettingsManagerBuilder;
 import fr.xephi.authme.bungee.config.BungeeConfigProperties;
+import fr.xephi.authme.proxy.ProxySharedSecretValidator;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 final class BungeeConfigManager {
 
@@ -27,6 +29,12 @@ final class BungeeConfigManager {
 
     BungeeProxyConfiguration getConfiguration() {
         return BungeeProxyConfiguration.from(settingsManager);
+    }
+
+    /** Startup problems with the proxy shared secret; empty when it is acceptable. */
+    List<String> sharedSecretErrors() {
+        return ProxySharedSecretValidator.validate(BungeeConfigProperties.PROXY_SHARED_SECRET.getPath(),
+            getConfiguration().sharedSecret());
     }
 
     BungeeProxyConfiguration reload() {

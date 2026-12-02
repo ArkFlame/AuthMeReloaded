@@ -48,6 +48,9 @@ public final class AuthMeVelocityPlugin extends AbstractAuthMeVelocityPlugin {
 
     @Subscribe
     public void onProxyInitialize(ProxyInitializeEvent event) {
+        for (String error : configManager.sharedSecretErrors()) {
+            logger.error("CONFIGURATION ERROR: {}", error);
+        }
         logger.info("{} {} initializing on {}", AbstractAuthMeVelocityPlugin.PLUGIN_NAME,
             AbstractAuthMeVelocityPlugin.PLUGIN_VERSION, server.getVersion());
         proxyBridge.registerChannels();

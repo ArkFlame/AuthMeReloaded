@@ -8,6 +8,9 @@ public final class AuthMeBungeePlugin extends AbstractAuthMeBungeePlugin {
     @Override
     public void onEnable() {
         configManager = new BungeeConfigManager(getDataFolder().toPath());
+        for (String error : configManager.sharedSecretErrors()) {
+            getLogger().severe("CONFIGURATION ERROR: " + error);
+        }
         BungeeAuthenticationStore authenticationStore = new BungeeAuthenticationStore();
         proxyBridge = new BungeeProxyBridge(getProxy(), getLogger(), configManager.getConfiguration(),
             authenticationStore, getDataFolder().toPath(), this);

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -49,6 +50,16 @@ class VelocityConfigManagerTest {
     void shouldGenerateSecretForExplicitlyEmptySharedSecret() throws IOException {
         VelocityProxyConfiguration configuration = loadConfiguration("proxySharedSecret: \"\"\n");
         assertFalse(configuration.sharedSecret().isEmpty());
+    }
+
+    @Test
+    void shouldReportWeakSharedSecretAtStartup() throws IOException {
+        Files.writeString(tempDirectory.resolve("config.yml"), "proxySharedSecret: short\n");
+
+        List<String> errors = new VelocityConfigManager(tempDirectory).sharedSecretErrors();
+
+        assertEquals(1, errors.size());
+        assertTrue(errors.get(0).contains("'proxySharedSecret': is shorter than 16 characters"));
     }
 
     @Test
