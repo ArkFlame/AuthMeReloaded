@@ -6,10 +6,10 @@ behavior unless the change fixes a documented bug.
 
 ## Subagent model policy
 
-- Every delegated worker runs on `opencode-go/deepseek-v4.1-flash`. HY4 Flash is retired and must not
-  be used for any new worker.
-- The pool ceiling stays at 20 concurrent workers. When a worker finishes, refill that slot so the
-  pool stays full, never above 20.
+- Every delegated worker is a Claude native subagent (Agent tool). OpenCode/DeepSeek workers are
+  retired (user order 2026-12-02).
+- At most 5 concurrent subagents. When one finishes, refill the slot, never above 5.
+- The orchestrator owns integration, root/module POMs, merges to master and the full reactor.
 - Each worker owns exactly one worktree on one `ws/<id>` branch; see `Worker rules` and
   [.agents/README.md](.agents/README.md).
 
@@ -22,10 +22,10 @@ behavior unless the change fixes a documented bug.
 | API tests | `mvn -o test -pl authme-api` |
 | Proxy module tests | `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o test -pl authme-bungee,authme-spigot,authme-velocity -am` |
 | One test class | `mvn -o test -pl authme-core -Dtest=ClassName -DfailIfNoTests=false` |
-
-- Default modules compile with **Java 17** (`authme-api`, `authme-core`, `authme-tools`,
+- Default modules compile with **Java 17 tooling, Java 8 bytecode** (`authme-api`, `authme-core`, `authme-tools`,
+  `authme-spigot` base pass). Never use Java 18+ language or library APIs there.
   `authme-spigot-1.8`). Never use Java 18+ language or library APIs there.
-- `authme-bungee` and `authme-spigot` are Java 21; `authme-velocity` is Java 25 and needs
+- `authme-bungee` is Java 21 and the `authme-spigot` modern adapter pass is Java 21; `authme-velocity` is Java 25 and needs
   `JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64`.
 - Run only scoped, fast, deterministic Java tests. **No live server tests, no network, no long hash
   benchmarks.** Skip `-P skipLongHashTests` is implied by test selection.
@@ -38,8 +38,7 @@ behavior unless the change fixes a documented bug.
 authme-api        Public API and events (Java 17)
 authme-core       Settings, data, datasource, commands, processes, security, listeners (Java 17)
 authme-bungee     BungeeCord platform adapter (Java 21)
-authme-spigot     Spigot/Paper/Folia platform adapter (Java 21, two-pass jar)
-authme-spigot-1.8 Spigot 1.8 legacy adapter (Java 8 bytecode)
+authme-spigot     Spigot 1.8.8 to modern Spigot/Paper/Folia (Java 8 base pass + Java 21 adapter pass, one jar)
 authme-velocity   Velocity platform adapter (Java 25)
 authme-tools      Standalone tools (converter, hash, etc.)
 ```

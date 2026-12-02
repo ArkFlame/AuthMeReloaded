@@ -60,7 +60,8 @@ public class ConfirmTotpCommand extends AbstractTotpPlayerCommand {
     private void insertTotpKeyIntoDatabase(Player player, PlayerAuth auth, TotpGenerationResult totpDetails) {
         String totpKey = totpDetails.getTotpKey();
         String playerName = player.getName();
-        boolean updated = dataSource.setTotpKey(playerName, totpKey);
+        // Conditional write: a concurrent or stale confirmation must not replace a key that is already set.
+        boolean updated = dataSource.enableTotpKey(playerName, totpKey);
         // Only discard the generated key once it has been persisted, so a failed DB write can be retried
         // without forcing the player to run /totp add (and rescan the QR code) again.
         if (updated) {

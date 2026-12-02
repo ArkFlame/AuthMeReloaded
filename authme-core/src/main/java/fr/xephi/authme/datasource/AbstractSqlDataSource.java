@@ -51,6 +51,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
     protected String findLoggedWithEmptyEmailSql;
     protected String findRecentLoginsSql;
     protected String updateTotpSql;
+    protected String enableTotpSql;
     private String findAuthSql;
     private String findRecordsToPurgeSql;
 
@@ -64,6 +65,7 @@ public abstract class AbstractSqlDataSource implements DataSource {
             + "' OR " + col.EMAIL + " IS NULL OR " + col.EMAIL + " = '');";
         findRecentLoginsSql = "SELECT * FROM " + tableName + " ORDER BY " + col.LAST_LOGIN + " DESC LIMIT 10;";
         updateTotpSql = "UPDATE " + tableName + " SET " + col.TOTP_KEY + " = ? WHERE " + col.NAME + " = ?";
+        enableTotpSql = updateTotpSql + " AND " + col.TOTP_KEY + " IS NULL";
         findAuthSql = "SELECT * FROM " + tableName + " WHERE " + authNameCondition + ";";
         // Equivalent to GREATEST/MAX(COALESCE(lastlogin, 0), COALESCE(regdate, 0)) < ? but leaves both
         // columns bare so an index on either column can be used by the query planner.

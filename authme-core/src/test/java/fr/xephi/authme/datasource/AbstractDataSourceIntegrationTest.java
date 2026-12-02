@@ -421,4 +421,16 @@ public abstract class AbstractDataSourceIntegrationTest {
         dataSource.removeTotpKey("does-not-exist");
         assertThat(dataSource.getAuth("bobby").getTotpKey(), nullValue());
     }
+
+    @Test
+    void shouldNotReplaceAnExistingTotpKeyWhenEnabling() {
+        DataSource dataSource = getDataSource();
+        dataSource.removeTotpKey("bobby"); // the fixture account starts with a key
+
+        assertThat(dataSource.enableTotpKey("BObBy", "first key"), equalTo(true));
+        assertThat(dataSource.enableTotpKey("bobby", "second key"), equalTo(false));
+        assertThat(dataSource.enableTotpKey("does-not-exist", "bogus"), equalTo(false));
+
+        assertThat(dataSource.getAuth("bobby").getTotpKey(), equalTo("first key"));
+    }
 }

@@ -83,7 +83,7 @@ public class ConfirmTotpCommandTest {
         given(generateTotpService.getGeneratedTotpKey(player)).willReturn(new TotpGenerationResult(generatedTotpKey, "url-not-relevant"));
         String totpCode = "954321";
         given(totpAuthenticator.isValidCode(generatedTotpKey, totpCode)).willReturn(true);
-        given(dataSource.setTotpKey(anyString(), anyString())).willReturn(true);
+        given(dataSource.enableTotpKey(anyString(), anyString())).willReturn(true);
 
         // when
         command.runCommand(player, Collections.singletonList(totpCode));
@@ -92,7 +92,7 @@ public class ConfirmTotpCommandTest {
         verify(generateTotpService, times(1)).getGeneratedTotpKey(player);
         verify(totpAuthenticator).isValidCode(generatedTotpKey, totpCode);
         verify(generateTotpService).removeGenerateTotpKey(player);
-        verify(dataSource).setTotpKey(PLAYER_NAME, generatedTotpKey);
+        verify(dataSource).enableTotpKey(PLAYER_NAME, generatedTotpKey);
         ArgumentCaptor<PlayerAuth> cachedAuth = ArgumentCaptor.forClass(PlayerAuth.class);
         verify(playerCache).updatePlayerIfPresent(cachedAuth.capture());
         verify(messages).send(player, MessageKey.TWO_FACTOR_ENABLE_SUCCESS);
@@ -111,7 +111,7 @@ public class ConfirmTotpCommandTest {
             .willReturn(new TotpGenerationResult(generatedTotpKey, "url-not-relevant"));
         String totpCode = "954321";
         given(totpAuthenticator.isValidCode(generatedTotpKey, totpCode)).willReturn(true);
-        given(dataSource.setTotpKey(PLAYER_NAME, generatedTotpKey)).willReturn(false);
+        given(dataSource.enableTotpKey(PLAYER_NAME, generatedTotpKey)).willReturn(false);
 
         // when
         command.runCommand(player, Collections.singletonList(totpCode));

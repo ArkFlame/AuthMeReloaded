@@ -193,6 +193,26 @@ class AsynchronousLoginTest {
         }
     }
 
+    @Test
+    void shouldUseKnownAuthInsteadOfDataSourceLookup() {
+        String name = "oscar";
+        Player player = mockPlayer(name, "1.1.1.245");
+        given(playerCache.isAuthenticated(name)).willReturn(false);
+        given(commonService.getProperty(DatabaseSettings.MYSQL_COL_GROUP)).willReturn("");
+        given(commonService.getProperty(PluginSettings.USE_ASYNC_TASKS)).willReturn(true);
+        doAnswer((Answer<Void>) invocation -> {
+            ((AuthMeAsyncPreLoginEvent) invocation.getArgument(0)).setCanLogin(false);
+            return null;
+        }).when(bukkitService).callEvent(any(AuthMeAsyncPreLoginEvent.class));
+        PlayerAuth knownAuth = PlayerAuth.builder().name(name).build();
+
+        asynchronousLogin.forceLogin(player, knownAuth);
+
+        // The pre-login event still runs (cancelled here), but the account is not read a second time
+        verify(bukkitService).callEvent(any(AuthMeAsyncPreLoginEvent.class));
+        verify(dataSource, never()).getAuth(anyString());
+    }
+
     @ParameterizedTest(name = "checked IP {0}")
     @CsvSource({"1.1.1.1, false", "2.2.2.2, true"})
     void shouldEvaluateMaxLoginPerIpCheck(String checkedIp, boolean expectedExceeded) {

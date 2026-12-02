@@ -6,6 +6,9 @@ import fr.xephi.authme.data.ProxySessionManager;
 import fr.xephi.authme.data.VerificationCodeManager;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.data.auth.PlayerCache;
+import fr.xephi.authme.data.limbo.LimboPlayer;
+import fr.xephi.authme.data.limbo.LimboPlayerState;
+import fr.xephi.authme.data.limbo.LimboService;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.output.ConsoleLoggerFactory;
 import fr.xephi.authme.process.AsynchronousProcess;
@@ -72,6 +75,9 @@ public class AsynchronousQuit implements AsynchronousProcess {
     @Inject
     private PasswordRecoveryService passwordRecoveryService;
 
+    @Inject
+    private LimboService limboService;
+
     AsynchronousQuit() {
     }
 
@@ -94,12 +100,19 @@ public class AsynchronousQuit implements AsynchronousProcess {
         if (!ProcessSharedActions.beginQuitNormalized(name)) {
             return;
         }
+        boolean cacheCleared = false;
         try {
             teleportationService.clearOriginalJoinLocation(name);
             dialogStateService.clearDialogOpen(player);
             passwordRecoveryService.removeFromSuccessfulRecovery(player);
             proxySessionManager.removeLoginRequest(name);
             premiumLoginVerifier.removeVerified(name);
+            // A pending password or 2FA state belongs to this connection only. On Folia the sync quit that
+            // normally discards the limbo never runs, so reset it: the next connection must authenticate again.
+            LimboPlayer limbo = limboService.getLimboPlayer(player);
+            if (limbo != null) {
+                limbo.setState(LimboPlayerState.PASSWORD_REQUIRED);
+            }
             // One lookup supplies both the logged-in flag and the address fallback.
             PlayerAuth cachedAuth = playerCache.getAuth(name);
             boolean wasLoggedIn = cachedAuth != null;
@@ -135,6 +148,7 @@ public class AsynchronousQuit implements AsynchronousProcess {
             } finally {
                 //always unauthenticate the player - use session only for auto logins on the same ip
                 playerCache.removePlayer(name);
+                cacheCleared = true;
                 codeManager.unverify(name);
 
                 try {
@@ -156,6 +170,10 @@ public class AsynchronousQuit implements AsynchronousProcess {
                 }
             }
         } finally {
+            // Fail closed: whichever step threw before the datasource cleanup, the name must not stay authenticated.
+            if (!cacheCleared) {
+                playerCache.removePlayer(name);
+            }
             ProcessSharedActions.endQuitNormalized(name);
         }
     }

@@ -32,6 +32,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -110,6 +111,21 @@ class PasswordRegisterExecutorTest {
             verify(asynchronousLogin).forceLogin(player);
         }
         verify(syncProcessManager).processSyncPasswordRegister(player);
+    }
+
+    @Test
+    void shouldReusePersistedAuthForForceLoginAfterRegistration() {
+        given(commonService.getProperty(RegistrationSettings.FORCE_LOGIN_AFTER_REGISTER)).willReturn(false);
+        given(commonService.getProperty(PluginSettings.USE_ASYNC_TASKS)).willReturn(true);
+        Player player = mock(Player.class);
+        fr.xephi.authme.data.auth.PlayerAuth persisted = mock(fr.xephi.authme.data.auth.PlayerAuth.class);
+        PasswordRegisterParams params = PasswordRegisterParams.of(player, "pass", "mail@example.org");
+        params.setPersistedAuth(persisted);
+
+        executor.executePostPersistAction(params);
+
+        verify(asynchronousLogin).forceLogin(player, persisted);
+        verify(asynchronousLogin, never()).forceLogin(player);
     }
 
 }

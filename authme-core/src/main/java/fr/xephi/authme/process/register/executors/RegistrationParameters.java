@@ -1,5 +1,6 @@
 package fr.xephi.authme.process.register.executors;
 
+import fr.xephi.authme.data.auth.PlayerAuth;
 import org.bukkit.entity.Player;
 
 /**
@@ -10,6 +11,8 @@ public abstract class RegistrationParameters {
     private final Player player;
     /** Single snapshot of the player's name, reused by every step of the registration. */
     private final String playerName;
+    /** The account this registration persisted, set by the registration service once saved; may be null. */
+    private PlayerAuth persistedAuth;
 
     /** Constructor. */
     public RegistrationParameters(Player player) {
@@ -19,6 +22,14 @@ public abstract class RegistrationParameters {
 
     public Player getPlayer() {
         return player;
+    }
+
+    public PlayerAuth getPersistedAuth() {
+        return persistedAuth;
+    }
+
+    public void setPersistedAuth(PlayerAuth persistedAuth) {
+        this.persistedAuth = persistedAuth;
     }
 
     public String getPlayerName() {

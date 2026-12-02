@@ -12,12 +12,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static fr.xephi.authme.TestHelper.auth;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.anyOf;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.sameInstance;
 import static org.hamcrest.Matchers.startsWith;
@@ -110,6 +112,80 @@ class CacheDataSourceTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void shouldNotCacheLoadThatStartedBeforeAConcurrentSave() throws Exception {
+        PlayerAuth oldAuth = auth("playerone");
+        PlayerAuth newAuth = auth("playerone");
+        CountDownLatch loadStarted = new CountDownLatch(1);
+        CountDownLatch releaseLoad = new CountDownLatch(1);
+        AtomicBoolean firstLoad = new AtomicBoolean(true);
+        when(source.getAuth("playerone")).thenAnswer(invocation -> {
+            if (firstLoad.compareAndSet(true, false)) {
+                loadStarted.countDown();
+                assertTrue(releaseLoad.await(5, TimeUnit.SECONDS), "load was not released");
+                return oldAuth; // read from the database before the save commits
+            }
+            return newAuth;
+        });
+        when(source.saveAuth(newAuth)).thenReturn(true);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<PlayerAuth> staleLoad = executor.submit(() -> dataSource.getAuth("playerone"));
+            // The load holds the key lock while it blocks in the source, so the save must wait for it.
+            assertTrue(loadStarted.await(5, TimeUnit.SECONDS), "load did not start");
+            Future<Boolean> save = executor.submit(() -> dataSource.saveAuth(newAuth));
+            releaseLoad.countDown();
+            staleLoad.get(5, TimeUnit.SECONDS);
+            assertThat(save.get(5, TimeUnit.SECONDS), equalTo(true));
+            assertThat(dataSource.getAuth("playerone"), sameInstance(newAuth));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldNotCacheLoadThatStartedBeforeAConcurrentReload() throws Exception {
+        PlayerAuth oldAuth = auth("playerone");
+        PlayerAuth newAuth = auth("playerone");
+        CountDownLatch loadStarted = new CountDownLatch(1);
+        CountDownLatch releaseLoad = new CountDownLatch(1);
+        AtomicBoolean firstLoad = new AtomicBoolean(true);
+        when(source.getAuth("playerone")).thenAnswer(invocation -> {
+            if (firstLoad.compareAndSet(true, false)) {
+                loadStarted.countDown();
+                assertTrue(releaseLoad.await(5, TimeUnit.SECONDS), "load was not released");
+                return oldAuth;
+            }
+            return newAuth;
+        });
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<PlayerAuth> staleLoad = executor.submit(() -> dataSource.getAuth("playerone"));
+            assertTrue(loadStarted.await(5, TimeUnit.SECONDS), "load did not start");
+            Future<?> reload = executor.submit(() -> {
+                dataSource.reload();
+                return null;
+            });
+            releaseLoad.countDown();
+            staleLoad.get(5, TimeUnit.SECONDS);
+            reload.get(5, TimeUnit.SECONDS);
+            assertThat(dataSource.getAuth("playerone"), sameInstance(newAuth));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldDropCachedEntriesWhenBatchFailsAfterPartialWrite() {
+        when(source.getAuth("playerone")).thenReturn(auth("playerone"));
+        assertThat(dataSource.getAuth("playerone"), notNullValue());
+        when(source.saveAuthBatch(any())).thenReturn(false);
+        assertThat(dataSource.saveAuthBatch(Arrays.asList(auth("playerone"))), equalTo(false));
+        when(source.getAuth("playerone")).thenReturn(null);
+        assertThat(dataSource.getAuth("playerone"), nullValue());
+        verify(source, times(2)).getAuth("playerone");
     }
 
     @Test

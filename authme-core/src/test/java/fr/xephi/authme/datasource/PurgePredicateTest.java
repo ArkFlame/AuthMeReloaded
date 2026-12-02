@@ -78,6 +78,11 @@ class PurgePredicateTest {
             }
 
             @Override
+            public boolean enableTotpKey(String user, String totpKey) {
+                return false;
+            }
+
+            @Override
             protected boolean isColumnMissing(DatabaseMetaData metaData, String columnName) {
                 return false;
             }

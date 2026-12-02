@@ -88,6 +88,7 @@ public class AsyncRegister implements AsynchronousProcess {
             return;
         }
         if (database.saveAuth(auth)) {
+            parameters.setPersistedAuth(auth);
             executor.executePostPersistAction(parameters);
         } else {
             service.send(player, MessageKey.ERROR);

@@ -298,6 +298,7 @@ public class AsynchronousJoinTest {
 
             verify(limboService, never()).createLimboPlayer(eq(player), anyBoolean());
             verify(asynchronousLogin, never()).forceLogin(player);
+            verify(asynchronousLogin, never()).forceLogin(player, auth);
             verify(asynchronousLogin, never()).performLogin(eq(player), any(PlayerAuth.class));
         } finally {
             ProcessSharedActions.endQuit("Bobby");
@@ -408,7 +409,7 @@ public class AsynchronousJoinTest {
 
         verify(service).send(player, MessageKey.SESSION_RECONNECTION);
         verify(commandManager).runCommandsOnSessionLogin(player);
-        verify(asynchronousLogin).forceLogin(player);
+        verify(asynchronousLogin).forceLogin(player, auth);
         verify(limboService, never()).createLimboPlayer(player, true);
         verifyNoLoginDialog(player);
         verifySingleAuthLookup("bobby");
@@ -430,8 +431,9 @@ public class AsynchronousJoinTest {
 
         verify(service).send(player, MessageKey.SESSION_RECONNECTION);
         verify(commandManager).runCommandsOnSessionLogin(player);
-        verify(asynchronousLogin).forceLoginFromProxy(player);
+        verify(asynchronousLogin).forceLoginFromProxy(player, auth);
         verify(asynchronousLogin, never()).forceLogin(player);
+        verify(asynchronousLogin, never()).forceLogin(player, auth);
         verify(limboService, never()).createLimboPlayer(player, true);
         verify(player, never()).kickPlayer(any());
     }
@@ -478,7 +480,7 @@ public class AsynchronousJoinTest {
         verify(bungeeSender, never()).sendPremiumUnset("Bobby");
         if (hasQueuedRequest) {
             verify(premiumService).finalizePendingPremium(player, mojangUuid);
-            verify(asynchronousLogin).forceLoginFromProxy(player);
+            verify(asynchronousLogin).forceLoginFromProxy(player, auth);
             verify(limboService, never()).createLimboPlayer(player, true);
         } else {
             verify(pendingPremiumCache, never()).removePending("Bobby");
@@ -498,6 +500,7 @@ public class AsynchronousJoinTest {
 
         verify(limboService).createLimboPlayer(player, true);
         verify(asynchronousLogin, never()).forceLoginFromProxy(player);
+        verify(asynchronousLogin, never()).forceLoginFromProxy(player, auth);
     }
 
     @ParameterizedTest(name = "deferred={0}")
@@ -537,6 +540,7 @@ public class AsynchronousJoinTest {
             continuation.get().run();
             verify(asynchronousLogin, never()).performLogin(eq(player), any(PlayerAuth.class));
             verify(asynchronousLogin, never()).forceLogin(player);
+            verify(asynchronousLogin, never()).forceLogin(player, auth);
         }
         verify(limboService, never()).createLimboPlayer(eq(player), anyBoolean());
     }
@@ -597,7 +601,7 @@ public class AsynchronousJoinTest {
         asynchronousJoin.processJoin(player);
 
         if (canAutoLogin) {
-            verify(asynchronousLogin).forceLogin(player);
+            verify(asynchronousLogin).forceLogin(player, auth);
             verifyNoLoginDialog(player);
             verifySingleAuthLookup(".bobby");
         } else {
@@ -632,6 +636,7 @@ public class AsynchronousJoinTest {
         order.verify(bukkitService).runTaskOptionallyAsync(any(Runnable.class));
         verify(asynchronousLogin).performLogin(player, auth);
         verify(asynchronousLogin, never()).forceLogin(player);
+        verify(asynchronousLogin, never()).forceLogin(player, auth);
         verify(asynchronousLogin, never()).login(eq(player), anyString());
         verifySingleAuthLookup("bobby");
         verify(limboService, never()).createLimboPlayer(eq(player), anyBoolean());
@@ -653,6 +658,7 @@ public class AsynchronousJoinTest {
         assertThat(seen.get().isAsynchronous(), is(false));
         verify(limboService, never()).createLimboPlayer(eq(player), anyBoolean());
         verify(asynchronousLogin, never()).forceLogin(player);
+        verify(asynchronousLogin, never()).forceLogin(player, auth);
         verify(asynchronousLogin, never()).performLogin(eq(player), any(PlayerAuth.class));
         verify(playerCache, never()).updatePlayer(any(PlayerAuth.class));
         verify(bukkitService, never()).runTaskOptionallyAsync(any(Runnable.class));
@@ -745,6 +751,7 @@ public class AsynchronousJoinTest {
         verify(limboService).createLimboPlayer(player, false);
         verify(asynchronousLogin, never()).performLogin(eq(player), any(PlayerAuth.class));
         verify(asynchronousLogin, never()).forceLogin(player);
+        verify(asynchronousLogin, never()).forceLogin(player, auth);
         verifySingleAuthLookup("bobby");
     }
 
@@ -758,6 +765,7 @@ public class AsynchronousJoinTest {
         verify(limboService).createLimboPlayer(player, true);
         verify(asynchronousLogin, never()).performLogin(eq(player), any(PlayerAuth.class));
         verify(asynchronousLogin, never()).forceLogin(player);
+        verify(asynchronousLogin, never()).forceLogin(player, auth);
     }
 
     @Test
@@ -773,7 +781,7 @@ public class AsynchronousJoinTest {
 
         InOrder order = inOrder(bukkitService, asynchronousLogin);
         order.verify(bukkitService).callEvent(any(PlayerPreAuthEvent.class));
-        order.verify(asynchronousLogin).forceLogin(player);
+        order.verify(asynchronousLogin).forceLogin(player, auth);
         verifySingleAuthLookup("bobby");
         verify(limboService, never()).createLimboPlayer(eq(player), anyBoolean());
         verify(bukkitService, times(1)).scheduleSyncTaskFromOptionallyAsyncTask(eq(player), any(Runnable.class));
