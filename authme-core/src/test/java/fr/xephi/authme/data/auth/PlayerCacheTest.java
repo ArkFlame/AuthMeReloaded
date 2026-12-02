@@ -15,6 +15,35 @@ import static org.hamcrest.Matchers.sameInstance;
 class PlayerCacheTest {
 
     @Test
+    void shouldKeepNewerEntryWhenRemovingReplacedAuth() {
+        // given
+        PlayerCache playerCache = new PlayerCache();
+        PlayerAuth stale = PlayerAuth.builder().name("bobby").build();
+        PlayerAuth newer = PlayerAuth.builder().name("bobby").build();
+        playerCache.updatePlayer(newer);
+
+        // when
+        boolean removed = playerCache.removePlayerIfNotReplaced("Bobby", stale);
+
+        // then
+        assertThat(removed, equalTo(false));
+        assertThat(playerCache.getAuth("bobby"), sameInstance(newer));
+    }
+
+    @Test
+    void shouldRemoveOwnEntryOrReportAbsentEntryAsOwned() {
+        // given
+        PlayerCache playerCache = new PlayerCache();
+        PlayerAuth own = PlayerAuth.builder().name("bobby").build();
+        playerCache.updatePlayer(own);
+
+        // when / then
+        assertThat(playerCache.removePlayerIfNotReplaced("bobby", own), equalTo(true));
+        assertThat(playerCache.getAuth("bobby"), nullValue());
+        assertThat(playerCache.removePlayerIfNotReplaced("bobby", own), equalTo(true));
+    }
+
+    @Test
     void shouldNotAuthenticatePlayerWhenRefreshingAbsentEntry() {
         // given
         PlayerCache playerCache = new PlayerCache();

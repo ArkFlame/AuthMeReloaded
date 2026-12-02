@@ -60,6 +60,27 @@ public class PlayerCache {
     }
 
     /**
+     * Atomically removes the player unless the entry was replaced by another auth instance. Absent entries
+     * count as removable. Identity, not equals, decides ownership: a newer connection is never dropped.
+     *
+     * @param user name of the player
+     * @param expected the auth instance this caller wrote
+     * @return true if the entry was removed or absent (the caller may undo its state), false if another
+     *         instance owns it
+     */
+    public boolean removePlayerIfNotReplaced(String user, PlayerAuth expected) {
+        boolean[] ownedOrAbsent = {true};
+        cache.asMap().compute(key(user), (k, current) -> {
+            if (current != null && current != expected) {
+                ownedOrAbsent[0] = false;
+                return current;
+            }
+            return null;
+        });
+        return ownedOrAbsent[0];
+    }
+
+    /**
      * Get whether a player is authenticated (i.e. whether he is present in the player cache).
      *
      * @param user player's name
