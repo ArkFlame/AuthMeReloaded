@@ -323,7 +323,10 @@ class UniversalJarIT {
         // Each platform main class must load with its own API alone (no foreign API, no parent classes).
         // Each loader gets its platform's API closure from the test classpath (API plus transitive libraries
         // such as bungeecord-chat, adventure, PacketEvents, Netty), minus every other platform's API.
-        try (URLClassLoader spigot = isolated(jar, apiClosure("velocity-", "bungeecord-api-",
+        // Spigot (legacy) loader: spigot-api only, no Paper. Paper loader: spigot-api plus paper-api, for the 1.20.5+ set.
+        try (URLClassLoader spigot = isolated(jar, apiClosure("velocity-", "bungeecord-api-", "paper-api-",
+                 "packetevents-bungeecord-", "packetevents-velocity-"));
+             URLClassLoader paper = isolated(jar, apiClosure("velocity-", "bungeecord-api-",
                  "packetevents-bungeecord-", "packetevents-velocity-"));
              URLClassLoader bungee = isolated(jar, apiClosure("spigot-api-", "paper-api-", "velocity-",
                  "packetevents-spigot-", "packetevents-velocity-"));
@@ -350,10 +353,22 @@ class UniversalJarIT {
             List<String> velocityOwn = failingClasses(velocity, classesUnder(velocityInput, VELOCITY_PKG));
             assertTrue(velocityOwn.isEmpty(), "velocity classes not loadable with Velocity API only: " + velocityOwn);
 
-            List<String> spigotOwn = failingClasses(spigot, classesUnder(spigotInput, CORE_PKG).stream()
-                .filter(name -> !name.startsWith(LIBS_PKG))
-                .toList());
+            // Legacy Spigot set (base bytecode, core) must link against spigot-api 1.16.5 alone.
+            List<String> spigotCore = classesUnder(spigotInput, CORE_PKG).stream()
+                .filter(name -> !name.startsWith(LIBS_PKG) && !SPIGOT_JAVA21.matcher(name).matches())
+                .toList();
+            List<String> spigotOwn = failingClasses(spigot, spigotCore);
             assertTrue(spigotOwn.isEmpty(), "spigot classes not loadable with Spigot API only: " + spigotOwn);
+            assertTrue(spigotCore.contains(SPIGOT_MAIN.replace('.', '/') + ".class"),
+                "legacy Spigot entrypoint missing from the legacy set");
+
+            // Java 21 / Paper / Folia adapters link only against paper-api, so they are checked on the Paper loader.
+            List<String> paperSet = classesUnder(spigotInput, CORE_PKG).stream()
+                .filter(name -> SPIGOT_JAVA21.matcher(name).matches())
+                .toList();
+            assertFalse(paperSet.isEmpty(), "no Java 21 / Paper adapter classes found in the Spigot input");
+            List<String> paperOwn = failingClasses(paper, paperSet);
+            assertTrue(paperOwn.isEmpty(), "Paper/Java 21 classes not loadable with Paper API: " + paperOwn);
         }
     }
 
@@ -441,11 +456,16 @@ class UniversalJarIT {
         System.out.println(report);
         Files.writeString(prop("universal.jar").resolveSibling("universal-size-report.txt"), report);
         assertTrue(bytes > 0);
-        // Regression bound (not a size target): the standalone Spigot jar already holds core and the Spigot libraries,
-        // so the universal jar should only add the Bungee and Velocity code. Bungee/Velocity libraries are not counted
-        // separately; if this fails, the report shows the real composition.
-        long bound = Files.size(prop("universal.spigot.standalone.jar")) + Files.size(prop("universal.bungee.jar"))
-            + Files.size(prop("universal.velocity.jar"));
-        assertTrue(bytes <= bound, "universal jar " + bytes + " bytes exceeds regression bound " + bound);
+        // Dedup claim, measured against the standalone fat jars (Spigot, Bungee, Velocity each carry core and libraries).
+        // The universal jar must cost little more than the Spigot fat jar and well under the three fat jars combined.
+        long spigotStandalone = Files.size(prop("universal.spigot.standalone.jar"));
+        long standaloneSum = spigotStandalone + Files.size(prop("universal.bungee.standalone.jar"))
+            + Files.size(prop("universal.velocity.standalone.jar"));
+        System.out.printf("universal/standalone-sum ratio: %.3f (universal %d, sum %d, spigot standalone %d)%n",
+            bytes / (double) standaloneSum, bytes, standaloneSum, spigotStandalone);
+        assertTrue(bytes <= spigotStandalone + 8L * 1024 * 1024,
+            "universal jar " + bytes + " exceeds standalone Spigot " + spigotStandalone + " + 8 MiB");
+        assertTrue(bytes < 0.75 * standaloneSum,
+            "universal jar " + bytes + " is not under 0.75 of the standalone sum " + standaloneSum);
     }
 }
