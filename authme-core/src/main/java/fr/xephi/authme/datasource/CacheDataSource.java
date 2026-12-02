@@ -5,8 +5,6 @@ import ch.jalu.datasourcecolumns.data.DataSourceValueImpl;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
-import com.google.common.util.concurrent.Futures;
-import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningExecutorService;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.Striped;
@@ -83,31 +81,33 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
         executorService = createExecutorService(useVirtualThreads, Executors.class);
         cachedAuths = CacheBuilder.newBuilder()
-            .refreshAfterWrite(5, TimeUnit.MINUTES)
+            // Expiry instead of refresh-after-write: Guava stores an async refresh result after the
+            // refresh finishes, outside any key lock, so it could resurrect a pre-write row. A
+            // synchronous reload on the next access is always stored under the key lock.
+            .expireAfterWrite(5, TimeUnit.MINUTES)
             .expireAfterAccess(15, TimeUnit.MINUTES)
             .maximumSize(MAX_CACHED_AUTHS)
             .build(new CacheLoader<String, Optional<PlayerAuth>>() {
                 @Override
                 public Optional<PlayerAuth> load(String key) {
-                    Lock lock = keyLocks.get(key);
-                    lock.lock();
-                    try {
-                        return Optional.ofNullable(source.getAuth(key));
-                    } finally {
-                        lock.unlock();
-                    }
-                }
-
-                @Override
-                public ListenableFuture<Optional<PlayerAuth>> reload(final String key, Optional<PlayerAuth> oldValue) {
-                    try {
-                        return executorService.submit(() -> load(key));
-                    } catch (RejectedExecutionException e) {
-                        // closeConnection() shuts the pool down while Guava may still refresh a stale entry.
-                        return Futures.immediateFuture(load(key));
-                    }
+                    return Optional.ofNullable(source.getAuth(key));
                 }
             });
+    }
+
+    /**
+     * Loads or reads one entry while holding its key lock, so the database read and the store of its
+     * result are one unit with respect to writes to the same key. Guava stores a loaded value after the
+     * loader returns, so the lock must cover the call to {@code getUnchecked}, not only the loader.
+     */
+    private Optional<PlayerAuth> loadLocked(String key) {
+        Lock lock = keyLocks.get(key);
+        lock.lock();
+        try {
+            return cachedAuths.getUnchecked(key);
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -204,9 +204,33 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public void reload() {
-        source.reload();
         // The backing store may have changed wholesale; cached auths must not outlive a reload.
-        cachedAuths.invalidateAll();
+        withAllKeyLocks(() -> {
+            source.reload();
+            cachedAuths.invalidateAll();
+        });
+    }
+
+    /**
+     * Runs a whole-cache change while holding every key stripe. Stripes are taken in ascending index
+     * order, the same order {@link Striped#bulkGet} uses, so this cannot deadlock with per-key work.
+     * Any load that started before the change is blocked until it finishes, so it cannot store a
+     * pre-change row afterwards.
+     */
+    private void withAllKeyLocks(Runnable change) {
+        List<Lock> held = new ArrayList<>(KEY_LOCK_STRIPES);
+        try {
+            for (int i = 0; i < KEY_LOCK_STRIPES; i++) {
+                Lock lock = keyLocks.getAt(i);
+                lock.lock();
+                held.add(lock);
+            }
+            change.run();
+        } finally {
+            for (Lock lock : held) {
+                lock.unlock();
+            }
+        }
     }
 
     @Override
@@ -230,7 +254,7 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     /** Loads the given cache key on the reload executor, if the pool accepts the task. */
     private void prefetchAuth(String key) {
         try {
-            executorService.execute(() -> cachedAuths.getUnchecked(key));
+            executorService.execute(() -> loadLocked(key));
         } catch (RejectedExecutionException e) {
             // Pool shut down or saturated: the next synchronous lookup loads the entry itself.
         }
@@ -246,7 +270,7 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public PlayerAuth getAuth(String user) {
-        return cachedAuths.getUnchecked(normalize(user)).orElse(null);
+        return loadLocked(normalize(user)).orElse(null);
     }
 
     @Override
@@ -486,8 +510,10 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
 
     @Override
     public void purgeLogged() {
-        source.purgeLogged();
-        cachedAuths.invalidateAll();
+        withAllKeyLocks(() -> {
+            source.purgeLogged();
+            cachedAuths.invalidateAll();
+        });
     }
 
     @Override

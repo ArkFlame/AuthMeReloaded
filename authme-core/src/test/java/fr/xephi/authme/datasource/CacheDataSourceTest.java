@@ -146,6 +146,38 @@ class CacheDataSourceTest {
     }
 
     @Test
+    void shouldNotCacheLoadThatStartedBeforeAConcurrentReload() throws Exception {
+        PlayerAuth oldAuth = auth("playerone");
+        PlayerAuth newAuth = auth("playerone");
+        CountDownLatch loadStarted = new CountDownLatch(1);
+        CountDownLatch releaseLoad = new CountDownLatch(1);
+        AtomicBoolean firstLoad = new AtomicBoolean(true);
+        when(source.getAuth("playerone")).thenAnswer(invocation -> {
+            if (firstLoad.compareAndSet(true, false)) {
+                loadStarted.countDown();
+                assertTrue(releaseLoad.await(5, TimeUnit.SECONDS), "load was not released");
+                return oldAuth;
+            }
+            return newAuth;
+        });
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<PlayerAuth> staleLoad = executor.submit(() -> dataSource.getAuth("playerone"));
+            assertTrue(loadStarted.await(5, TimeUnit.SECONDS), "load did not start");
+            Future<?> reload = executor.submit(() -> {
+                dataSource.reload();
+                return null;
+            });
+            releaseLoad.countDown();
+            staleLoad.get(5, TimeUnit.SECONDS);
+            reload.get(5, TimeUnit.SECONDS);
+            assertThat(dataSource.getAuth("playerone"), sameInstance(newAuth));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void shouldDropCachedEntriesWhenBatchFailsAfterPartialWrite() {
         when(source.getAuth("playerone")).thenReturn(auth("playerone"));
         assertThat(dataSource.getAuth("playerone"), notNullValue());
