@@ -20,8 +20,10 @@ import fr.xephi.authme.settings.commandconfig.CommandManager;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
 import fr.xephi.authme.settings.properties.EmailSettings;
 import fr.xephi.authme.settings.properties.RestrictionSettings;
+import ch.jalu.configme.properties.Property;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,11 +33,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.util.stream.Collectors;
+
 import static fr.xephi.authme.process.ProcessTestFixtures.mockOnlinePlayer;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mockingDetails;
 
 /**
@@ -75,6 +80,13 @@ class HotPathCountsTest {
         TestHelper.setupLogger();
     }
 
+    /** Unstubbed settings return their configured default, so Boolean/String reads never see null. */
+    @BeforeEach
+    void useDefaultSettings() {
+        doAnswer(invocation -> ((Property<?>) invocation.getArgument(0)).getDefaultValue())
+            .when(commonService).getProperty(any());
+    }
+
     @Test
     void passwordLoginReadsAccountOnceAndSkipsOtherAccountsByDefault() {
         // given
@@ -87,11 +99,11 @@ class HotPathCountsTest {
         asynchronousLogin.login(player, "password");
 
         // then
-        assertThat(count(dataSource, "getAuth"), equalTo(1L));
-        assertThat(count(dataSource, "getAllAuthsByIp"), equalTo(0L));
-        assertThat(count(dataSource, "updateSession"), equalTo(1L));
-        assertThat(count(dataSource, "setLogged"), equalTo(1L));
-        assertThat(schedulerHops(bukkitService), equalTo(0L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "getAuth"), equalTo(1L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "getAllAuthsByIp"), equalTo(0L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "updateSession"), equalTo(1L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "setLogged"), equalTo(1L));
+        assertThat(report(dataSource, bukkitService), schedulerHops(bukkitService), equalTo(0L));
     }
 
     @Test
@@ -107,7 +119,7 @@ class HotPathCountsTest {
         asynchronousLogin.login(player, "password");
 
         // then
-        assertThat(count(dataSource, "getAllAuthsByIp"), equalTo(1L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "getAllAuthsByIp"), equalTo(1L));
     }
 
     @Test
@@ -121,8 +133,8 @@ class HotPathCountsTest {
         asynchronousLogin.forceLogin(player);
 
         // then
-        assertThat(count(dataSource, "getAuth"), equalTo(1L));
-        assertThat(count(dataSource, "getAllAuthsByIp"), equalTo(0L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "getAuth"), equalTo(1L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "getAllAuthsByIp"), equalTo(0L));
     }
 
     /** forceLogin after register: the executor passes the persisted account, so the login must not re-read it. */
@@ -137,10 +149,10 @@ class HotPathCountsTest {
         asynchronousLogin.forceLogin(player, persisted);
 
         // then
-        assertThat(count(dataSource, "getAuth"), equalTo(0L));
-        assertThat(count(dataSource, "getAllAuthsByIp"), equalTo(0L));
-        assertThat(count(dataSource, "updateSession"), equalTo(1L));
-        assertThat(count(dataSource, "setLogged"), equalTo(1L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "getAuth"), equalTo(0L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "getAllAuthsByIp"), equalTo(0L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "updateSession"), equalTo(1L));
+        assertThat(report(dataSource, bukkitService), count(dataSource, "setLogged"), equalTo(1L));
     }
 
     private void stubDefaultSettings() {
@@ -158,6 +170,14 @@ class HotPathCountsTest {
         return mockingDetails(mock).getInvocations().stream()
             .filter(i -> i.getMethod().getName().equals(methodName))
             .count();
+    }
+
+    /** Full recorded call list, attached to every assertion so a failure prints the real counts. */
+    private static String report(DataSource dataSource, BukkitService bukkitService) {
+        return "dataSource calls=" + mockingDetails(dataSource).getInvocations().stream()
+            .map(i -> i.getMethod().getName()).collect(Collectors.toList())
+            + " bukkit calls=" + mockingDetails(bukkitService).getInvocations().stream()
+            .map(i -> i.getMethod().getName()).collect(Collectors.toList());
     }
 
     /** Scheduler hops: BukkitService calls that defer work to a task or a region. */
