@@ -18,6 +18,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -123,6 +124,44 @@ class SQLiteIntegrationTest extends AbstractDataSourceIntegrationTest {
         PlayerAuth user = auths.stream().filter(a -> "user".equals(a.getNickname())).findFirst().orElse(null);
         assertThat(user, notNullValue());
         assertThat(user.getUuid(), equalTo(null));
+    }
+
+    @Test
+    void shouldSaveBatchWithSessionLocationAndPremiumFields() {
+        SQLite sqLite = new SQLite(settings, null, con);
+        UUID premium = UUID.fromString("11111111-2222-3333-4444-555555555555");
+        PlayerAuth first = PlayerAuth.builder().name("batchOne").password("hash1", "salt1")
+            .email("one@example.org").lastIp("10.0.0.1").lastLogin(123456L)
+            .locX(1.5).locY(2.5).locZ(3.5).locWorld("nether").locYaw(0.5f).locPitch(0.25f)
+            .premiumUuid(premium).build();
+        PlayerAuth second = PlayerAuth.builder().name("batchTwo").password("hash2", "salt2")
+            .lastIp("10.0.0.2").build();
+
+        boolean saved = sqLite.saveAuthBatch(Arrays.asList(first, second));
+
+        assertThat(saved, equalTo(true));
+        PlayerAuth stored = sqLite.getAuth("batchone");
+        assertThat(stored, notNullValue());
+        assertThat(stored.getEmail(), equalTo("one@example.org"));
+        assertThat(stored.getLastIp(), equalTo("10.0.0.1"));
+        assertThat(stored.getLastLogin(), equalTo(123456L));
+        assertThat(stored.getQuitLocX(), equalTo(1.5));
+        assertThat(stored.getWorld(), equalTo("nether"));
+        assertThat(stored.getPremiumUuid(), equalTo(premium));
+        assertThat(sqLite.getAuth("batchtwo"), notNullValue());
+    }
+
+    @Test
+    void shouldRollBackWholeBatchWhenOneRowIsDuplicate() {
+        SQLite sqLite = new SQLite(settings, null, con);
+        PlayerAuth fresh = PlayerAuth.builder().name("freshBatchRow").password("hash", "salt").build();
+        PlayerAuth duplicate = PlayerAuth.builder().name("bobby").password("hash", "salt").build();
+
+        boolean saved = sqLite.saveAuthBatch(Arrays.asList(fresh, duplicate));
+
+        assertThat(saved, equalTo(false));
+        assertThat(sqLite.getAuth("freshbatchrow"), equalTo(null));
+        assertThat(sqLite.getAuth("bobby"), notNullValue());
     }
 
     @Override

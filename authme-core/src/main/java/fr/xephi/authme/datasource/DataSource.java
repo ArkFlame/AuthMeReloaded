@@ -57,6 +57,39 @@ public interface DataSource extends Reloadable {
     boolean saveAuth(PlayerAuth auth);
 
     /**
+     * Saves the full state of several new accounts, as converters need it: the account row plus its
+     * session fields, quit location (when the auth has a world) and premium UUID (when set).
+     * <p>
+     * The default implementation is best-effort: it applies the same writes as calling
+     * {@link #saveAuth}, {@link #updateSession}, {@link #updateQuitLoc} and {@link #updatePremiumUuid}
+     * per account, so a failure may leave some accounts (or some of their fields) already persisted.
+     * It returns {@code true} only when every step succeeded. SQL implementations override this with
+     * one atomic transaction.
+     *
+     * @param auths the accounts to persist
+     * @return true if every account was persisted, false otherwise
+     */
+    default boolean saveAuthBatch(Collection<PlayerAuth> auths) {
+        boolean allSaved = true;
+        for (PlayerAuth auth : auths) {
+            // Only enrich a row that was just created, matching the per-row converter behavior: an
+            // update on a failed insert would otherwise touch an account this batch did not create.
+            boolean saved = saveAuth(auth);
+            if (saved) {
+                saved = updateSession(auth);
+                if (auth.getWorld() != null) {
+                    saved &= updateQuitLoc(auth);
+                }
+                if (auth.getPremiumUuid() != null) {
+                    saved &= updatePremiumUuid(auth);
+                }
+            }
+            allSaved &= saved;
+        }
+        return allSaved;
+    }
+
+    /**
      * Update the session of a record (IP, last login, real name).
      *
      * @param auth The PlayerAuth object to update in the database

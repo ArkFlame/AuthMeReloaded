@@ -227,6 +227,20 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     }
 
     @Override
+    public boolean saveAuthBatch(Collection<PlayerAuth> auths) {
+        // Best-effort by contract: a false result may still have persisted some rows, so the caller
+        // falls back to per-row writes that repopulate the cache. Only a fully successful batch is
+        // known to be in the database, and then dropping the entries keeps the next read truthful.
+        boolean saved = source.saveAuthBatch(auths);
+        if (saved) {
+            for (PlayerAuth auth : auths) {
+                cachedAuths.invalidate(normalize(auth.getNickname()));
+            }
+        }
+        return saved;
+    }
+
+    @Override
     public boolean updatePassword(PlayerAuth auth) {
         return updateCacheOnSuccess(source.updatePassword(auth), auth.getNickname(), cachedAuths::invalidate);
     }

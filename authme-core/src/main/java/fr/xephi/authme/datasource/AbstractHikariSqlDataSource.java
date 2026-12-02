@@ -15,14 +15,17 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -196,6 +199,175 @@ public abstract class AbstractHikariSqlDataSource extends AbstractSqlDataSource 
             removeAuth(auth.getNickname());
         }
         return false;
+    }
+
+    @Override
+    public boolean saveAuthBatch(Collection<PlayerAuth> auths) {
+        if (auths.isEmpty()) {
+            return true;
+        }
+        try (Connection con = getConnection()) {
+            con.setAutoCommit(false);
+            try {
+                insertAuths(con, auths);
+                con.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                // A rollback must not go through removeAuth(): unlike the single-row saveAuth path,
+                // nothing is committed yet and the transaction undoes every inserted row at once.
+                try {
+                    con.rollback();
+                } catch (SQLException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                }
+                if (e instanceof SQLException) {
+                    logSqlException((SQLException) e);
+                } else {
+                    LOGGER.logException("Could not save converter batch, rolled back:", e);
+                }
+                return false;
+            } finally {
+                // Do not hand a connection with auto-commit disabled back to the pool.
+                try {
+                    con.setAutoCommit(true);
+                } catch (SQLException ignored) {
+                    // The connection is about to be returned to the pool; closing discards it if broken.
+                }
+            }
+        } catch (SQLException | RuntimeException e) {
+            if (e instanceof SQLException) {
+                logSqlException((SQLException) e);
+            } else {
+                LOGGER.logException("Could not obtain a connection for the converter batch:", e);
+            }
+            return false;
+        }
+    }
+
+    /**
+     * Inserts all given accounts and their extension data on one connection. The caller owns the
+     * transaction. Rows are grouped into at most four prepared statements by whether they carry a
+     * quit location and whether their email must use the SQL {@code DEFAULT} keyword; a homogeneous
+     * batch therefore uses a single prepared INSERT.
+     */
+    private void insertAuths(Connection con, Collection<PlayerAuth> auths) throws SQLException {
+        Map<Integer, PreparedStatement> statements = new HashMap<>();
+        try {
+            for (PlayerAuth auth : auths) {
+                boolean withLocation = auth.getWorld() != null;
+                boolean emailDefault = auth.getEmail() == null;
+                int variant = (withLocation ? 1 : 0) | (emailDefault ? 2 : 0);
+                PreparedStatement pst = statements.get(variant);
+                if (pst == null) {
+                    pst = con.prepareStatement(buildBatchInsertSql(withLocation, emailDefault));
+                    statements.put(variant, pst);
+                }
+                bindBatchInsert(pst, auth, withLocation, emailDefault);
+                pst.addBatch();
+            }
+            for (PreparedStatement pst : statements.values()) {
+                pst.executeBatch();
+            }
+        } finally {
+            for (PreparedStatement pst : statements.values()) {
+                pst.close();
+            }
+        }
+        for (PlayerAuth auth : auths) {
+            if (updateOtherUsernamesSql != null) {
+                try (PreparedStatement pst = con.prepareStatement(updateOtherUsernamesSql)) {
+                    int index = 1;
+                    for (String ignored : columnOthers) {
+                        pst.setString(index++, auth.getRealName());
+                    }
+                    pst.setString(index, auth.getNickname());
+                    pst.executeUpdate();
+                }
+            }
+            sqlExtension.saveAuth(auth, con);
+        }
+    }
+
+    /** Builds the batch INSERT from the configured table and column names of the AuthMe table. */
+    private String buildBatchInsertSql(boolean withLocation, boolean emailDefault) {
+        StringBuilder names = new StringBuilder("INSERT INTO ").append(tableName).append(" (");
+        StringBuilder values = new StringBuilder(") VALUES (");
+        List<String> columns = new ArrayList<>(20);
+        List<String> placeholders = new ArrayList<>(20);
+        addInsertColumn(columns, placeholders, col.NAME, false);
+        addInsertColumn(columns, placeholders, col.REAL_NAME, false);
+        addInsertColumn(columns, placeholders, col.PASSWORD, false);
+        if (!col.SALT.isEmpty()) {
+            addInsertColumn(columns, placeholders, col.SALT, false);
+        }
+        addInsertColumn(columns, placeholders, col.EMAIL, emailDefault);
+        addInsertColumn(columns, placeholders, col.REGISTRATION_DATE, false);
+        addInsertColumn(columns, placeholders, col.REGISTRATION_IP, false);
+        if (!col.PLAYER_UUID.isEmpty()) {
+            addInsertColumn(columns, placeholders, col.PLAYER_UUID, false);
+        }
+        addInsertColumn(columns, placeholders, col.LAST_IP, false);
+        addInsertColumn(columns, placeholders, col.LAST_LOGIN, false);
+        if (withLocation) {
+            addInsertColumn(columns, placeholders, col.LASTLOC_X, false);
+            addInsertColumn(columns, placeholders, col.LASTLOC_Y, false);
+            addInsertColumn(columns, placeholders, col.LASTLOC_Z, false);
+            addInsertColumn(columns, placeholders, col.LASTLOC_WORLD, false);
+            addInsertColumn(columns, placeholders, col.LASTLOC_YAW, false);
+            addInsertColumn(columns, placeholders, col.LASTLOC_PITCH, false);
+        }
+        if (!col.PREMIUM_UUID.isEmpty()) {
+            addInsertColumn(columns, placeholders, col.PREMIUM_UUID, false);
+        }
+        names.append(String.join(", ", columns)).append(values)
+            .append(String.join(", ", placeholders)).append(");");
+        return names.toString();
+    }
+
+    private static void addInsertColumn(List<String> columns, List<String> placeholders,
+                                        String column, boolean useDefault) {
+        columns.add(column);
+        placeholders.add(useDefault ? "DEFAULT" : "?");
+    }
+
+    /** Binds one auth to the statement built by {@link #buildBatchInsertSql}; returns the next index. */
+    private int bindBatchInsert(PreparedStatement pst, PlayerAuth auth, boolean withLocation,
+                                boolean emailDefault) throws SQLException {
+        int index = 1;
+        pst.setString(index++, auth.getNickname());
+        pst.setString(index++, auth.getRealName());
+        HashedPassword password = auth.getPassword();
+        pst.setString(index++, password.getHash());
+        if (!col.SALT.isEmpty()) {
+            pst.setString(index++, password.getSalt());
+        }
+        if (!emailDefault) {
+            pst.setString(index++, auth.getEmail());
+        }
+        pst.setLong(index++, auth.getRegistrationDate());
+        pst.setString(index++, auth.getRegistrationIp());
+        if (!col.PLAYER_UUID.isEmpty()) {
+            pst.setString(index++, Objects.toString(auth.getUuid(), null));
+        }
+        pst.setString(index++, auth.getLastIp());
+        Long lastLogin = auth.getLastLogin();
+        if (lastLogin == null) {
+            pst.setNull(index++, Types.BIGINT);
+        } else {
+            pst.setLong(index++, lastLogin);
+        }
+        if (withLocation) {
+            pst.setDouble(index++, auth.getQuitLocX());
+            pst.setDouble(index++, auth.getQuitLocY());
+            pst.setDouble(index++, auth.getQuitLocZ());
+            pst.setString(index++, auth.getWorld());
+            pst.setFloat(index++, auth.getYaw());
+            pst.setFloat(index++, auth.getPitch());
+        }
+        if (!col.PREMIUM_UUID.isEmpty()) {
+            pst.setString(index++, Objects.toString(auth.getPremiumUuid(), null));
+        }
+        return index;
     }
 
     @Override
