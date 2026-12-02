@@ -4,21 +4,22 @@ This page documents the main build, test, and tooling commands used in this repo
 background on the module layout and the single-jar remaster direction, see
 [ARCHITECTURE.md](ARCHITECTURE.md) and [MODULES.md](MODULES.md).
 
-The reactor comprises **seven submodules**: four built by default and three added by the
-`java21-modules` profile (listed under Requirements below), plus the root aggregator — **eight
-reactor modules** in total. They produce **four plugin jars** — Spigot-1.8, Spigot, Bungee and
-Velocity — plus the API jar. Paper and Folia ship inside the `Spigot` jar. The former
-`authme-spigot-legacy` and `authme-spigot-1.21` modules are now one `authme-spigot` module;
-its two-pass compile is covered below.
+The reactor comprises the default modules (`authme-api`, `authme-core`, `authme-tools`,
+`authme-spigot`) and the `java21-modules` profile (`authme-bungee`, `authme-universal`,
+`authme-velocity`), plus the root aggregator. They produce the **universal jar** (the default
+download: Spigot, Bungee and Velocity in one file), the standalone **Spigot**, **Bungee** and
+**Velocity** jars, and the API jar. Paper and Folia ship inside the `Spigot` jar. There is no
+separate Spigot 1.8 jar: `authme-spigot` is one jar for Spigot 1.8.8 and newer, and its two-pass
+compile is covered below.
 
 ## Requirements
 
 - JDK 17+ for the default reactor modules: `authme-api`, `authme-core`, `authme-tools` and
-  `authme-spigot-1.8` (Spigot 1.8.8, shaded libraries, Java 8 bytecode)
-- JDK 21+ for the `java21-modules` profile, which adds `authme-bungee`, `authme-spigot`,
-  and `authme-velocity`. The merged `authme-spigot` (Spigot, Paper and Folia)
-  module needs JDK 21 at build time to compile its dialog adapter; on a Java 17 server that adapter
-  is skipped at runtime and the legacy adapter is used instead.
+  `authme-spigot` (Java 8 base bytecode, shaded libraries)
+- JDK 21+ for the `java21-modules` profile, which adds `authme-bungee`, `authme-universal`
+  and `authme-velocity`. `authme-spigot` compiles its Java 21 adapter classes only when JDK 21 is
+  available; on a Java 17 server that adapter is skipped at runtime and the legacy adapter is used.
+- `authme-universal` packages the three platform jars and runs `UniversalJarIT` in `verify`.
 - JDK 25+ to compile `authme-velocity` (Java 25 bytecode), so the full reactor requires JDK 25+
 - Maven 3.8.8+
 

@@ -288,7 +288,7 @@
     </dependencies>
 
     <build>
-        <finalName>${project.jarName}-${project.version}-${module.classifier}</finalName>
+        <finalName>${project.jarName}-${project.version}-${module.classifier}-thin</finalName>
 
         <resources>
             <resource>
@@ -376,7 +376,10 @@
                 <artifactId>maven-shade-plugin</artifactId>
                 <configuration>
                     <createDependencyReducedPom>false</createDependencyReducedPom>
-                    <shadedArtifactAttached>false</shadedArtifactAttached>
+                    <!-- Thin main artifact stays out of the release; the self-contained jar is attached as the Spigot classifier at the standalone file name. -->
+                    <shadedArtifactAttached>true</shadedArtifactAttached>
+                    <shadedClassifierName>${module.classifier}</shadedClassifierName>
+                    <outputFile>${project.build.directory}/${project.jarName}-${project.version}-${module.classifier}.jar</outputFile>
                     <filters>
                         <filter>
                             <artifact>*:*</artifact>

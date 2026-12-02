@@ -1,10 +1,11 @@
 # Modules
 
-AuthMeReloaded is built as seven Maven modules. Four of them are plugin jars —
-`Spigot-1.8`, `Spigot`, `Bungee` and `Velocity` — and `authme-api` also produces a
-standalone API jar. Paper and Folia are supported by the single `Spigot` jar, not
-by separate modules. This page lists the modules and explains how that jar is
-built and how it picks a platform adapter at startup.
+AuthMeReloaded is built as several Maven modules. The plugin deliverables are the
+**universal** jar (the default download: Spigot, Bungee and Velocity in one file), the
+standalone **Spigot**, **Bungee** and **Velocity** jars, and the standalone **API** jar
+from `authme-api`. Paper and Folia are supported by the single `Spigot` jar, not by
+separate modules. This page lists the modules and explains how the Spigot jar is built
+and how it picks a platform adapter at startup.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) describes the platform layer and scheduler
 design; [build.md](build.md) covers build commands and JDK requirements.
@@ -14,44 +15,34 @@ design; [build.md](build.md) covers build commands and JDK requirements.
 | Module | Artifact | Purpose |
 | --- | --- | --- |
 | `authme-api` | API jar | Public API other plugins compile against |
-| `authme-core` | — | Platform-independent plugin code shared by every jar; Java 8 bytecode |
+| `authme-core` | — | Platform-independent plugin code; Java 8 bytecode |
 | `authme-tools` | — | Build-time tooling |
-| `authme-spigot-1.8` | `<name>-<version>-Spigot-1.8.jar` | Spigot 1.8.8; Java 8 bytecode, libraries shaded into the jar |
-| `authme-spigot` | `<name>-<version>-Spigot.jar` | Spigot 1.16 through 1.21.x in one jar; two compile passes (see below) |
-| `authme-bungee` | Bungee jar | BungeeCord proxy plugin |
-| `authme-velocity` | Velocity jar | Velocity proxy plugin |
+| `authme-spigot` | `<name>-<version>-Spigot.jar` | Single Spigot jar for 1.8.8 and newer (Spigot, Paper, Folia) |
+| `authme-bungee` | `<name>-<version>-Bungee.jar` | BungeeCord proxy plugin |
+| `authme-velocity` | `<name>-<version>-Velocity.jar` | Velocity 4.x proxy plugin (Java 25) |
+| `authme-universal` | `<name>-<version>-universal.jar` | Packages the Spigot, Bungee and Velocity module outputs into one jar; copies no sources |
 
-`authme-api`, `authme-core`, `authme-tools` and `authme-spigot-1.8` form the default
-reactor. The other three are added by the `java21-modules` profile, active on JDK 21+.
-
-`authme-spigot-legacy` and `authme-spigot-1.21` no longer exist: they were merged into
-the single `authme-spigot` module described below.
+Each platform module keeps a thin main artifact (`-<Platform>-thin.jar`, not shipped) and
+attaches its self-contained shaded jar under the platform classifier at the standalone file
+name shown above. `authme-universal` depends on those classified jars.
 
 ## The unified Spigot jar
 
-`authme-spigot` produces one jar, `<name>-<version>-Spigot.jar`, covering Spigot 1.16
-through 1.21.x. It needs Java 17 at minimum; Java 21 servers also get the dialog
-adapter.
+`authme-spigot` produces one jar, `<name>-<version>-Spigot.jar`, covering Spigot 1.8.8
+and newer. It compiles in two passes into one output:
 
-### Two-pass compile
+1. **Java 8 base pass** — the bytecode every server loads, including the legacy adapter
+   for Spigot 1.8.8 through 1.15.2.
+2. **Java 21 pass** — `Spigot121PlatformAdapter`, `SpigotDialogHelper`,
+   `DialogApiAvailability`, `PlayerSignOpenListener` and the other modern adapter classes.
 
-The module compiles its sources in two passes into one output directory:
+Only the Java 21 classes are compiled at Java 21 bytecode. On a server running an older
+Java version they are never loaded, because the adapter selection below skips them.
 
-1. **Java 17 pass** (`default-compile`) — the baseline loadable on Spigot 1.16–1.20
-   running Java 17, including `SpigotLegacyPlatformAdapter`.
-2. **Java 21 pass** (`compile-java21`) — `Spigot121PlatformAdapter`,
-   `SpigotDialogHelper`, `DialogApiAvailability` and `PlayerSignOpenListener`.
-
-The four Java 21 classes are excluded from the first pass and included only in the
-second, so they stay at Java 21 bytecode while everything else remains at Java 17.
-On a Java 17 server they throw `UnsupportedClassVersionError` when loaded and are
-skipped; the rest of the jar keeps working. This two-pass compile is what resolved
-the earlier Java 17 vs Java 21 blocker.
-
-`plugin.yml` declares `api-version: 1.16`, the lowest supported API, because a plugin
+`plugin.yml` declares `api-version: 1.13`, the lowest supported API, because a plugin
 cannot declare a newer `api-version` than the server it runs on.
 
-### Adapter selection
+## Adapter selection
 
 `META-INF/services/fr.xephi.authme.platform.PlatformAdapter` lists, in order:
 
@@ -59,18 +50,15 @@ cannot declare a newer `api-version` than the server it runs on.
 2. `fr.xephi.authme.platform.SpigotLegacyPlatformAdapter`
 
 `AuthMe.loadPlatformAdapter()` walks those entries and returns the first compatible
-adapter. On Java 21 the 1.21 adapter loads first and is selected; on Java 17 it fails
-to load (`UnsupportedClassVersionError`) and is skipped, so the legacy adapter is
-chosen. Feature checks such as `DialogApiAvailability` keep dialog and sign-open
-behavior behind capability detection, preserving behavior across the whole
-1.16–1.21.x range.
+adapter. On Java 21 the modern adapter loads first and is selected; on an older Java
+version it fails to load (`UnsupportedClassVersionError`) and is skipped, so the legacy
+adapter is chosen. Feature checks such as `DialogApiAvailability` keep dialog and
+sign-open behavior behind capability detection.
 
 ## Still-separate modules
 
-- `authme-spigot-1.8` stays separate for Spigot 1.8.8: it is Java 8 bytecode and
-  shades its libraries, since those servers cannot load libraries from `plugin.yml`.
 - `authme-bungee` and `authme-velocity` are proxy plugins and do not share the Bukkit
-  platform layer.
+  platform layer. They remain standalone jars and are also packaged into the universal jar.
 - `authme-api`, `authme-core` and `authme-tools` are not plugin deliverables;
   `authme-core` remains at Java 8 bytecode and is shared by every plugin jar.
 

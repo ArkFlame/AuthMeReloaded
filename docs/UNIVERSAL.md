@@ -43,8 +43,8 @@ The API jar `AuthMeRemastered-API-<version>-<sha>.jar` is separate and unchanged
 4. Keep `plugins/AuthMe/` unchanged. Configuration keys, messages, permissions and database files are the same.
 5. Start the server and check the log for `AuthMe` enabling without errors.
 
-Spigot-1.8 servers (1.8.8-1.15.2) are not covered by the universal jar. Keep using the `-Spigot-1.8.jar` file
-until that line is merged into the Spigot module.
+Spigot servers from 1.8.8 upward use the Spigot module inside the universal jar. There is no separate
+Spigot 1.8 jar any more.
 
 ## For maintainers
 

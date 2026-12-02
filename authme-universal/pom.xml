@@ -38,16 +38,19 @@
             <groupId>fr.xephi</groupId>
             <artifactId>authme-spigot</artifactId>
             <version>${project.version}</version>
+            <classifier>Spigot</classifier>
         </dependency>
         <dependency>
             <groupId>fr.xephi</groupId>
             <artifactId>authme-bungee</artifactId>
             <version>${project.version}</version>
+            <classifier>Bungee</classifier>
         </dependency>
         <dependency>
             <groupId>fr.xephi</groupId>
             <artifactId>authme-velocity</artifactId>
             <version>${project.version}</version>
+            <classifier>Velocity</classifier>
         </dependency>
 
         <!-- Isolation test: one platform API per classloader, nothing else. -->
@@ -115,9 +118,9 @@
                             <shadedArtifactAttached>false</shadedArtifactAttached>
                             <artifactSet>
                                 <includes>
-                                    <include>fr.xephi:authme-spigot</include>
-                                    <include>fr.xephi:authme-bungee</include>
-                                    <include>fr.xephi:authme-velocity</include>
+                                    <include>fr.xephi:authme-spigot:jar:Spigot</include>
+                                    <include>fr.xephi:authme-bungee:jar:Bungee</include>
+                                    <include>fr.xephi:authme-velocity:jar:Velocity</include>
                                 </includes>
                             </artifactSet>
                             <!-- combine.self=override: the root pluginManagement lists would otherwise merge by position. -->
