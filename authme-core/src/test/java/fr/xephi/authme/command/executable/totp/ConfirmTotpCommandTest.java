@@ -101,6 +101,47 @@ public class ConfirmTotpCommandTest {
     }
 
     @Test
+    public void shouldKeepPendingKeyAfterFirstWrongCode() {
+        // given
+        Player player = mockPlayerWithName(PLAYER_NAME);
+        PlayerAuth auth = PlayerAuth.builder().name(PLAYER_NAME).build();
+        given(playerCache.getAuth(PLAYER_NAME)).willReturn(auth);
+        given(generateTotpService.getGeneratedTotpKey(player))
+            .willReturn(new TotpGenerationResult("totp-key", "url-not-relevant"));
+        given(totpAuthenticator.isValidCode("totp-key", "000000")).willReturn(false);
+        given(generateTotpService.recordFailedConfirmation(player)).willReturn(false);
+
+        // when
+        command.runCommand(player, Collections.singletonList("000000"));
+
+        // then
+        verify(messages).send(player, MessageKey.TWO_FACTOR_ENABLE_ERROR_WRONG_CODE);
+        verify(messages, never()).send(player, MessageKey.TWO_FACTOR_ENABLE_ERROR_NO_CODE);
+        verify(generateTotpService, never()).removeGenerateTotpKey(any(Player.class));
+        verify(dataSource, never()).enableTotpKey(anyString(), anyString());
+    }
+
+    @Test
+    public void shouldDiscardPendingKeyWhenAttemptLimitIsReached() {
+        // given
+        Player player = mockPlayerWithName(PLAYER_NAME);
+        PlayerAuth auth = PlayerAuth.builder().name(PLAYER_NAME).build();
+        given(playerCache.getAuth(PLAYER_NAME)).willReturn(auth);
+        given(generateTotpService.getGeneratedTotpKey(player))
+            .willReturn(new TotpGenerationResult("totp-key", "url-not-relevant"));
+        given(totpAuthenticator.isValidCode("totp-key", "000000")).willReturn(false);
+        given(generateTotpService.recordFailedConfirmation(player)).willReturn(true);
+
+        // when
+        command.runCommand(player, Collections.singletonList("000000"));
+
+        // then
+        verify(generateTotpService, times(1)).recordFailedConfirmation(player);
+        verify(messages).send(player, MessageKey.TWO_FACTOR_ENABLE_ERROR_NO_CODE);
+        verify(dataSource, never()).enableTotpKey(anyString(), anyString());
+    }
+
+    @Test
     public void shouldNotCacheTotpKeyWhenPersistFails() {
         // given
         Player player = mockPlayerWithName(PLAYER_NAME);

@@ -13,13 +13,18 @@ import java.util.concurrent.TimeUnit;
  */
 public class GenerateTotpService implements HasCleanup {
 
+    /** Maximum number of wrong confirmation codes accepted for one pending key before it is discarded. */
+    static final int MAX_FAILED_CONFIRMATIONS = 5;
+
     private final ExpiringMap<String, TotpGenerationResult> totpKeys;
+    private final ExpiringMap<String, Integer> failedConfirmations;
 
     @Inject
     private TotpAuthenticator totpAuthenticator;
 
     GenerateTotpService() {
         this.totpKeys = new ExpiringMap<>(5, TimeUnit.MINUTES);
+        this.failedConfirmations = new ExpiringMap<>(5, TimeUnit.MINUTES);
     }
 
     /**
@@ -30,8 +35,29 @@ public class GenerateTotpService implements HasCleanup {
      */
     public TotpGenerationResult generateTotpKey(Player player) {
         TotpGenerationResult credentials = totpAuthenticator.generateTotpKey(player);
-        totpKeys.put(normalizeName(player), credentials);
+        String name = normalizeName(player);
+        totpKeys.put(name, credentials);
+        failedConfirmations.remove(name);
         return credentials;
+    }
+
+    /**
+     * Records a wrong confirmation code for the player's pending key. A 6-digit code can otherwise be
+     * guessed without limit, so the pending key is discarded once {@link #MAX_FAILED_CONFIRMATIONS} is reached.
+     *
+     * @param player the player who entered a wrong code
+     * @return true if the pending key was discarded because the attempt limit was reached
+     */
+    public synchronized boolean recordFailedConfirmation(Player player) {
+        String name = normalizeName(player);
+        Integer previous = failedConfirmations.get(name);
+        int failures = (previous == null ? 0 : previous) + 1;
+        if (failures >= MAX_FAILED_CONFIRMATIONS) {
+            removeGenerateTotpKey(player);
+            return true;
+        }
+        failedConfirmations.put(name, failures);
+        return false;
     }
 
     /**
@@ -45,7 +71,9 @@ public class GenerateTotpService implements HasCleanup {
     }
 
     public void removeGenerateTotpKey(Player player) {
-        totpKeys.remove(normalizeName(player));
+        String name = normalizeName(player);
+        totpKeys.remove(name);
+        failedConfirmations.remove(name);
     }
 
     /**
@@ -63,6 +91,7 @@ public class GenerateTotpService implements HasCleanup {
     @Override
     public void performCleanup() {
         totpKeys.removeExpiredEntries();
+        failedConfirmations.removeExpiredEntries();
     }
 
     private static String normalizeName(Player player) {
