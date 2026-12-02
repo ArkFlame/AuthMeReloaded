@@ -221,7 +221,12 @@ class LimboPersistenceWriteBehindTest {
 
         // The interrupted barrier wait lets reload finish while the old write task is still queued.
         persistence.reload(settings);
-        reloadInterrupter.join(3000);
+        try {
+            reloadInterrupter.join(3000);
+        } catch (InterruptedException e) {
+            // the interrupt may land after reload returned; it is cleared below either way
+            reloadInterrupter.join(3000);
+        }
         Thread.interrupted();
 
         Set<Player> writeScheduled = ReflectionTestUtils.getFieldValue(
