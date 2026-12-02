@@ -2,56 +2,30 @@ package fr.xephi.authme.velocity;
 
 import ch.jalu.configme.SettingsManager;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
+import fr.xephi.authme.proxy.ProxyConfiguration;
 import fr.xephi.authme.velocity.config.VelocityConfigProperties;
 
 import java.util.Collection;
-import java.util.Locale;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-final class VelocityProxyConfiguration {
+/** Velocity view of the shared {@link ProxyConfiguration}, adding a {@link RegisteredServer} overload. */
+final class VelocityProxyConfiguration extends ProxyConfiguration {
 
-    private final Set<String> authServers;
-    private final boolean allServersAreAuthServers;
-    private final boolean serverSwitchRequiresAuth;
-    private final String serverSwitchKickMessage;
-    private final boolean autoLoginEnabled;
-    private final boolean sendOnLogoutEnabled;
-    private final String sendOnLogoutTarget;
-    private final boolean commandsRequireAuth;
-    private final Set<String> commandWhitelist;
-    private final boolean chatRequiresAuth;
-    private final String loginServer;
-    private final String sharedSecret;
-    private final boolean keepOfflineUuidCompatibility;
-
-    VelocityProxyConfiguration(Set<String> authServers, boolean allServersAreAuthServers,
+    VelocityProxyConfiguration(Collection<String> authServers, boolean allServersAreAuthServers,
                                boolean serverSwitchRequiresAuth, String serverSwitchKickMessage,
                                boolean autoLoginEnabled, boolean sendOnLogoutEnabled,
                                String sendOnLogoutTarget, boolean commandsRequireAuth,
-                               Set<String> commandWhitelist, boolean chatRequiresAuth,
+                               Collection<String> commandWhitelist, boolean chatRequiresAuth,
                                String loginServer, String sharedSecret,
                                boolean keepOfflineUuidCompatibility) {
-        this.authServers = authServers;
-        this.allServersAreAuthServers = allServersAreAuthServers;
-        this.serverSwitchRequiresAuth = serverSwitchRequiresAuth;
-        this.serverSwitchKickMessage = serverSwitchKickMessage;
-        this.autoLoginEnabled = autoLoginEnabled;
-        this.sendOnLogoutEnabled = sendOnLogoutEnabled;
-        this.sendOnLogoutTarget = normalizeServerName(sendOnLogoutTarget);
-        this.commandsRequireAuth = commandsRequireAuth;
-        this.commandWhitelist = commandWhitelist;
-        this.chatRequiresAuth = chatRequiresAuth;
-        this.loginServer = normalizeServerName(loginServer);
-        this.sharedSecret = sharedSecret;
-        this.keepOfflineUuidCompatibility = keepOfflineUuidCompatibility;
+        super(authServers, allServersAreAuthServers, commandsRequireAuth, commandWhitelist,
+            chatRequiresAuth, serverSwitchRequiresAuth, serverSwitchKickMessage, autoLoginEnabled,
+            sendOnLogoutEnabled, sendOnLogoutTarget, loginServer, sharedSecret,
+            keepOfflineUuidCompatibility);
     }
 
     static VelocityProxyConfiguration from(SettingsManager settingsManager) {
         return new VelocityProxyConfiguration(
-            normalizeAndCollect(settingsManager.getProperty(VelocityConfigProperties.AUTH_SERVERS),
-                VelocityProxyConfiguration::normalizeServerName),
+            settingsManager.getProperty(VelocityConfigProperties.AUTH_SERVERS),
             settingsManager.getProperty(VelocityConfigProperties.ALL_SERVERS_ARE_AUTH_SERVERS),
             settingsManager.getProperty(VelocityConfigProperties.SERVER_SWITCH_REQUIRES_AUTH),
             settingsManager.getProperty(VelocityConfigProperties.SERVER_SWITCH_KICK_MESSAGE),
@@ -59,89 +33,14 @@ final class VelocityProxyConfiguration {
             settingsManager.getProperty(VelocityConfigProperties.ENABLE_SEND_ON_LOGOUT),
             settingsManager.getProperty(VelocityConfigProperties.SEND_ON_LOGOUT_TARGET),
             settingsManager.getProperty(VelocityConfigProperties.COMMANDS_REQUIRE_AUTH),
-            normalizeAndCollect(settingsManager.getProperty(VelocityConfigProperties.COMMANDS_WHITELIST),
-                VelocityProxyConfiguration::normalizeCommandAlias),
+            settingsManager.getProperty(VelocityConfigProperties.COMMANDS_WHITELIST),
             settingsManager.getProperty(VelocityConfigProperties.CHAT_REQUIRES_AUTH),
             settingsManager.getProperty(VelocityConfigProperties.LOGIN_SERVER),
             settingsManager.getProperty(VelocityConfigProperties.PROXY_SHARED_SECRET),
             settingsManager.getProperty(VelocityConfigProperties.PREMIUM_KEEP_OFFLINE_UUID_COMPATIBILITY));
     }
 
-    Set<String> authServers() {
-        return authServers;
-    }
-
-    boolean allServersAreAuthServers() {
-        return allServersAreAuthServers;
-    }
-
-    boolean serverSwitchRequiresAuth() {
-        return serverSwitchRequiresAuth;
-    }
-
-    String serverSwitchKickMessage() {
-        return serverSwitchKickMessage;
-    }
-
-    boolean autoLoginEnabled() {
-        return autoLoginEnabled;
-    }
-
-    boolean sendOnLogoutEnabled() {
-        return sendOnLogoutEnabled;
-    }
-
-    String sendOnLogoutTarget() {
-        return sendOnLogoutTarget;
-    }
-
-    boolean commandsRequireAuth() {
-        return commandsRequireAuth;
-    }
-
-    boolean chatRequiresAuth() {
-        return chatRequiresAuth;
-    }
-
-    String loginServer() {
-        return loginServer;
-    }
-
-    String sharedSecret() {
-        return sharedSecret;
-    }
-
-    boolean keepOfflineUuidCompatibility() {
-        return keepOfflineUuidCompatibility;
-    }
-
     boolean isAuthServer(RegisteredServer server) {
-        return allServersAreAuthServers || authServers.contains(normalizeServerName(server.getServerInfo().getName()));
-    }
-
-    boolean isWhitelistedCommand(String command) {
-        return commandWhitelist.contains(normalizeCommandAlias(command));
-    }
-
-    /** Normalizes a collection of values, dropping empty results. */
-    private static Set<String> normalizeAndCollect(Collection<String> values, Function<String, String> normalizer) {
-        return values.stream()
-            .map(normalizer)
-            .filter(value -> !value.isEmpty())
-            .collect(Collectors.toUnmodifiableSet());
-    }
-
-    private static String normalizeServerName(String serverName) {
-        return serverName.trim().toLowerCase(Locale.ROOT);
-    }
-
-    static String normalizeCommandAlias(String command) {
-        String trimmedCommand = command.trim();
-        int firstWhitespace = trimmedCommand.indexOf(' ');
-        String commandAlias = firstWhitespace >= 0 ? trimmedCommand.substring(0, firstWhitespace) : trimmedCommand;
-        if (commandAlias.isEmpty()) {
-            return "";
-        }
-        return (commandAlias.startsWith("/") ? commandAlias : "/" + commandAlias).toLowerCase(Locale.ROOT);
+        return isAuthServer(server.getServerInfo().getName());
     }
 }
