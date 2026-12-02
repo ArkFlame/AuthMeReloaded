@@ -197,6 +197,7 @@
                     <systemPropertyVariables>
                         <universal.jar>${project.build.directory}/${project.build.finalName}.jar</universal.jar>
                         <universal.spigot.jar>${universal.spigot.jar}</universal.spigot.jar>
+                        <universal.spigot.standalone.jar>${universal.spigot.standalone.jar}</universal.spigot.standalone.jar>
                         <universal.bungee.jar>${universal.bungee.jar}</universal.bungee.jar>
                         <universal.velocity.jar>${universal.velocity.jar}</universal.velocity.jar>
                         <universal.spigot.base.major>${universal.spigot.base.major}</universal.spigot.base.major>

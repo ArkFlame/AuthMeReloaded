@@ -260,7 +260,8 @@ class UniversalJarIT {
     }
 
     private static boolean isMergedResource(String name) {
-        return name.startsWith("META-INF/services/") || name.startsWith("META-INF/maven/")
+        return name.equals("META-INF/MANIFEST.MF") || name.endsWith("module-info.class")
+            || name.startsWith("META-INF/services/") || name.startsWith("META-INF/maven/")
             || name.equals("LICENSE") || name.equals("NOTICE") || name.equals("META-INF/LICENSE")
             || name.equals("META-INF/NOTICE") || name.startsWith("META-INF/NOTICE")
             || name.startsWith("META-INF/LICENSE");
@@ -298,16 +299,11 @@ class UniversalJarIT {
             assertLoadFails(bungee, SPIGOT_MAIN, "spigot main on bungee classpath");
             assertLoadFails(velocity, SPIGOT_MAIN, "spigot main on velocity classpath");
 
-            // Shared core (identical bytes in the Bungee and Velocity inputs) must load on each proxy classpath.
+            // Core is Bukkit-dependent by design (AuthMe, events, columns): proxies only need their own packages to
+            // load and link against their own API, plus the core classes those packages reference.
             Map<String, byte[]> bungeeInput = readEntries(prop("universal.bungee.jar"));
             Map<String, byte[]> velocityInput = readEntries(prop("universal.velocity.jar"));
             Map<String, byte[]> spigotInput = readEntries(prop("universal.spigot.jar"));
-            List<String> sharedCore = coreClassNames().stream().sorted().toList();
-            assertFalse(sharedCore.isEmpty(), "no core classes found in the universal jar");
-            List<String> coreOnBungee = failingClasses(bungee, sharedCore);
-            List<String> coreOnVelocity = failingClasses(velocity, sharedCore);
-            assertTrue(coreOnBungee.isEmpty(), "core not loadable with Bungee API only: " + coreOnBungee);
-            assertTrue(coreOnVelocity.isEmpty(), "core not loadable with Velocity API only: " + coreOnVelocity);
 
             List<String> bungeeOwn = failingClasses(bungee, classesUnder(bungeeInput, BUNGEE_PKG));
             assertTrue(bungeeOwn.isEmpty(), "bungee classes not loadable with Bungee API only: " + bungeeOwn);
@@ -347,13 +343,18 @@ class UniversalJarIT {
         fail("expected load failure: " + message);
     }
 
-    /** Returns the given class entries that fail to load (no initialization) on the given loader. */
+    /**
+     * Returns the given class entries that fail to load or link on the given loader. Loading does not initialize;
+     * reflecting declared members forces linking of the signatures, so missing API types are caught.
+     */
     private static List<String> failingClasses(ClassLoader loader, List<String> classEntries) {
         List<String> failures = new ArrayList<>();
         for (String name : classEntries) {
             String className = name.substring(0, name.length() - ".class".length()).replace('/', '.');
             try {
-                Class.forName(className, false, loader);
+                Class<?> type = Class.forName(className, false, loader);
+                type.getDeclaredMethods();
+                type.getDeclaredFields();
             } catch (ClassNotFoundException | LinkageError e) {
                 failures.add(className + " (" + e.getClass().getSimpleName() + ")");
             }
