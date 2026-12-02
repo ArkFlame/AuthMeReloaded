@@ -23,7 +23,8 @@
         <universal.bungee.jar>${project.basedir}/../authme-bungee/target/${project.jarName}-${project.version}-Bungee.jar</universal.bungee.jar>
         <universal.velocity.jar>${project.basedir}/../authme-velocity/target/${project.jarName}-${project.version}-Velocity.jar</universal.velocity.jar>
         <!-- Class file major versions: 52 = Java 8, 61 = Java 17, 65 = Java 21, 69 = Java 25. -->
-        <universal.spigot.base.major>61</universal.spigot.base.major>
+        <!-- Contract once the Java 8 Spigot base merge lands: base classes 52; modern adapter classes are isolated (SPIGOT_JAVA21). -->
+        <universal.spigot.base.major>52</universal.spigot.base.major>
         <universal.spigot.max.major>65</universal.spigot.max.major>
         <universal.bungee.max.major>65</universal.bungee.max.major>
         <universal.velocity.max.major>69</universal.velocity.max.major>

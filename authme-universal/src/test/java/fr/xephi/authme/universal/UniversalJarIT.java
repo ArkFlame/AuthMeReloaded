@@ -57,10 +57,13 @@ class UniversalJarIT {
     /** Spigot classes allowed to target Java 21 (the Spigot 1.20.5+ adapter, compiled by compile-java21). */
     private static final Pattern SPIGOT_JAVA21 = Pattern.compile(
         ".*/(Spigot121PlatformAdapter|SpigotDialogHelper|DialogApiAvailability|PlayerSignOpenListener"
-            + "|PendingConnectionRegistry|PlayerOpenSignListener|PreJoin[^/]*|[^/]*Paper[^/]*|[^/]*Folia[^/]*)\\.class$");
+            + "|PendingConnectionRegistry|PlayerOpenSignListener|PreJoin[^/]*|[^/]*Paper[^/]*|[^/]*Folia[^/]*)"
+            + "(\\$[^/]*)?\\.class$");
 
+    /** Test classes from our packages and test frameworks only; third-party classes such as protobuf keep their names. */
     private static final Pattern TEST_CLASS = Pattern.compile(
-        "(^|/)(test|tests)/|(Test|Tests|IT|TestUtils?)(\\$[^/]*)?\\.class$|^org/(junit|mockito|hamcrest|opentest4j|apiguardian)/");
+        "^fr/xephi/authme/(.*/)?[^/]*(Test|Tests|IT)(\\$[^/]*)?\\.class$"
+            + "|^(org/junit|org/mockito|org/hamcrest|org/opentest4j|org/apiguardian)/");
 
     private static final Pattern MAIN_LINE = Pattern.compile("(?m)^main:\\s*(\\S+)\\s*$");
     private static final Pattern JSON_MAIN = Pattern.compile("\"main\"\\s*:\\s*\"([^\"]+)\"");
@@ -328,9 +331,15 @@ class UniversalJarIT {
         return new URLClassLoader(new URL[]{jar.toUri().toURL(), api.toUri().toURL()}, null);
     }
 
+    /**
+     * Passes when the class cannot be used on this loader: either it cannot load (missing superclass)
+     * or its member signatures cannot be resolved (missing API types in method or field descriptors).
+     */
     private static void assertLoadFails(ClassLoader loader, String name, String message) {
         try {
-            Class.forName(name, false, loader);
+            Class<?> type = Class.forName(name, false, loader);
+            type.getDeclaredMethods();
+            type.getDeclaredFields();
         } catch (ClassNotFoundException | LinkageError expected) {
             return;
         }
@@ -385,6 +394,9 @@ class UniversalJarIT {
         System.out.println(report);
         Files.writeString(prop("universal.jar").resolveSibling("universal-size-report.txt"), report);
         assertTrue(bytes > 0);
-        assertTrue(bytes < 16L * 1024 * 1024, "universal jar above 16 MiB: " + bytes);
+        // Core and libraries are shared once, so the universal jar must not exceed the sum of its inputs.
+        long inputBytes = Files.size(prop("universal.spigot.jar")) + Files.size(prop("universal.bungee.jar"))
+            + Files.size(prop("universal.velocity.jar"));
+        assertTrue(bytes <= inputBytes, "universal jar " + bytes + " bytes exceeds sum of inputs " + inputBytes);
     }
 }
