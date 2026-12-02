@@ -82,6 +82,15 @@ abstract class AbstractPasswordRegisterExecutor<P extends AbstractPasswordRegist
         return !commonService.getProperty(RegistrationSettings.FORCE_LOGIN_AFTER_REGISTER);
     }
 
+    /** Logs in the just-registered player, reusing the persisted account when available (no re-read). */
+    private void loginAfterPersist(Player player, PlayerAuth persisted) {
+        if (persisted != null) {
+            asynchronousLogin.forceLogin(player, persisted);
+        } else {
+            asynchronousLogin.forceLogin(player);
+        }
+    }
+
     @Override
     public void executePostPersistAction(P params) {
         Player player = params.getPlayer();
@@ -89,12 +98,13 @@ abstract class AbstractPasswordRegisterExecutor<P extends AbstractPasswordRegist
         boolean forceLoginDirectly = loginAfterRegister && commonService.getProperty(PluginSettings.USE_ASYNC_TASKS);
         if (loginAfterRegister && !forceLoginDirectly) {
             // The sync path needs a short delay so the saved account is visible to the login lookup.
-            bukkitService.scheduleSyncDelayedTask(player, () -> asynchronousLogin.forceLogin(player), SYNC_LOGIN_DELAY);
+            PlayerAuth persisted = params.getPersistedAuth();
+            bukkitService.scheduleSyncDelayedTask(player, () -> loginAfterPersist(player, persisted), SYNC_LOGIN_DELAY);
         }
         syncProcessManager.processSyncPasswordRegister(player);
         if (forceLoginDirectly) {
             // Already on a worker thread: log in directly, after the sync continuation to preserve order.
-            asynchronousLogin.forceLogin(player);
+            loginAfterPersist(player, params.getPersistedAuth());
         }
     }
 }

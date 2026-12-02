@@ -112,4 +112,19 @@ class PasswordRegisterExecutorTest {
         verify(syncProcessManager).processSyncPasswordRegister(player);
     }
 
+    @Test
+    void shouldReusePersistedAuthForForceLoginAfterRegistration() {
+        given(commonService.getProperty(RegistrationSettings.FORCE_LOGIN_AFTER_REGISTER)).willReturn(false);
+        given(commonService.getProperty(PluginSettings.USE_ASYNC_TASKS)).willReturn(true);
+        Player player = mock(Player.class);
+        fr.xephi.authme.data.auth.PlayerAuth persisted = mock(fr.xephi.authme.data.auth.PlayerAuth.class);
+        PasswordRegisterParams params = PasswordRegisterParams.of(player, "pass", "mail@example.org");
+        params.setPersistedAuth(persisted);
+
+        executor.executePostPersistAction(params);
+
+        verify(asynchronousLogin).forceLogin(player, persisted);
+        verify(asynchronousLogin, never()).forceLogin(player);
+    }
+
 }
