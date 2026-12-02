@@ -53,7 +53,6 @@ import org.mockito.stubbing.Answer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
@@ -258,11 +257,9 @@ class AsynchronousLoginTest {
         given(playerCache.isAuthenticated(name)).willReturn(false);
         // Not read on the reverted path: the display setting is only consulted after the quit recheck
         lenient().when(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).thenReturn(true);
-        givenCacheKeepsWrittenAuth();
-
         asynchronousLogin.performLogin(player, PlayerAuth.builder().name(name).build());
 
-        verify(playerCache).removePlayer(name);
+        verify(playerCache).removePlayerIfNotReplaced(eq(name), any(PlayerAuth.class));
         verify(dataSource, never()).getAllAuthsByIp(anyString());
     }
 
@@ -272,12 +269,14 @@ class AsynchronousLoginTest {
         Player player = mockPlayer(name, "1.1.1.245");
         given(player.isOnline()).willReturn(true, false);
         given(playerCache.isAuthenticated(name)).willReturn(false);
-        // A newer connection has authenticated meanwhile: its entry is not the one this login wrote
-        given(playerCache.getAuth(name)).willReturn(PlayerAuth.builder().name(name).build());
+        // A newer connection has authenticated meanwhile: the cache keeps its entry and reports it as owned
+        given(playerCache.removePlayerIfNotReplaced(eq(name), any(PlayerAuth.class))).willReturn(false);
 
         asynchronousLogin.performLogin(player, PlayerAuth.builder().name(name).build());
 
-        verify(playerCache, never()).removePlayer(name);
+        verify(playerCache).removePlayerIfNotReplaced(eq(name), any(PlayerAuth.class));
+        verify(dataSource, never()).setUnlogged(name);
+        verify(sessionService, never()).revokeSession(name);
     }
 
     @ParameterizedTest(name = "checked IP {0}")
@@ -446,12 +445,12 @@ class AsynchronousLoginTest {
         // A reverted login stops before the success messages, so these settings are not read on this path.
         lenient().when(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).thenReturn(false);
         lenient().when(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).thenReturn(false);
-        givenCacheKeepsWrittenAuth();
+        given(playerCache.removePlayerIfNotReplaced(eq("bobby"), any(PlayerAuth.class))).willReturn(true);
 
         asynchronousLogin.performLogin(player, auth);
 
         verify(playerCache).updatePlayer(any(PlayerAuth.class));
-        verify(playerCache).removePlayer("bobby");
+        verify(playerCache).removePlayerIfNotReplaced(eq("bobby"), any(PlayerAuth.class));
         verify(dataSource).setUnlogged("bobby");
         verify(sessionService).revokeSession("bobby");
         verify(bungeeSender, never()).isEnabled();
@@ -477,7 +476,7 @@ class AsynchronousLoginTest {
         // A reverted login stops before the success messages, so these settings are not read on this path.
         lenient().when(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).thenReturn(false);
         lenient().when(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).thenReturn(false);
-        givenCacheKeepsWrittenAuth();
+        given(playerCache.removePlayerIfNotReplaced(eq("bobby"), any(PlayerAuth.class))).willReturn(true);
         doAnswer(invocation -> {
             ProcessSharedActions.beginQuit("bobby");
             return null;
@@ -485,7 +484,7 @@ class AsynchronousLoginTest {
 
         asynchronousLogin.performLogin(player, auth);
 
-        verify(playerCache).removePlayer("bobby");
+        verify(playerCache).removePlayerIfNotReplaced(eq("bobby"), any(PlayerAuth.class));
         verify(dataSource).setUnlogged("bobby");
         verify(sessionService).revokeSession("bobby");
         verifyNoInteractions(syncProcessManager);
@@ -658,16 +657,6 @@ class AsynchronousLoginTest {
             verify(recipients.get(i)).sendMessage("header" + i);
             verify(recipients.get(i)).sendMessage(startsWith(ChatColor.GRAY.toString()));
         }
-    }
-
-    /** Makes the cache hand back the exact instance the login wrote, as the real PlayerCache does. */
-    private void givenCacheKeepsWrittenAuth() {
-        AtomicReference<PlayerAuth> cached = new AtomicReference<>();
-        doAnswer(invocation -> {
-            cached.set(invocation.getArgument(0));
-            return null;
-        }).when(playerCache).updatePlayer(any(PlayerAuth.class));
-        lenient().when(playerCache.getAuth(anyString())).thenAnswer(invocation -> cached.get());
     }
 
     private void givenExistingPlayerWithValidPassword(PlayerAuth auth) {
