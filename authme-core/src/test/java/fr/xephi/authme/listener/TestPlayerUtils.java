@@ -1,6 +1,7 @@
 package fr.xephi.authme.listener;
 
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.mockito.MockMakers;
 
 import java.net.InetAddress;
@@ -28,6 +29,13 @@ public final class TestPlayerUtils {
     /** Creates a mock with the inline mock maker, required for final classes and methods. */
     public static <T> T mockInline(Class<T> clazz) {
         return mock(clazz, withSettings().mockMaker(MockMakers.INLINE));
+    }
+
+    /** Creates an inline-mocked join event for the given player. */
+    public static PlayerJoinEvent mockJoinEvent(Player player) {
+        PlayerJoinEvent event = mockInline(PlayerJoinEvent.class);
+        given(event.getPlayer()).willReturn(player);
+        return event;
     }
 
     @SuppressWarnings("unchecked")

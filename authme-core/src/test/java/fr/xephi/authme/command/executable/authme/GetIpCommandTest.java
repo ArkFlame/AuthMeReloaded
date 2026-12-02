@@ -4,7 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import fr.xephi.authme.data.auth.PlayerAuth;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.service.BukkitService;
-import fr.xephi.authme.service.TestPlayerFactory;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
@@ -18,6 +17,7 @@ import java.util.Locale;
 
 import static fr.xephi.authme.command.CommandTestFixtures.runTasksImmediately;
 import static fr.xephi.authme.command.CommandTestFixtures.mockSender;
+import static fr.xephi.authme.process.ProcessTestFixtures.mockPlayer;
 import static org.hamcrest.Matchers.both;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.BDDMockito.given;
@@ -62,7 +62,7 @@ class GetIpCommandTest {
         // given: online player with a resolvable address but no auth entry
         String playerName = "Test";
         String ip = "44.111.22.33";
-        Player player = TestPlayerFactory.mockPlayerWithNameAndIp(playerName, ip);
+        Player player = mockPlayer(playerName, ip);
         given(bukkitService.getPlayerExact(playerName)).willReturn(player);
         given(dataSource.getAuth(playerName.toLowerCase(Locale.ROOT))).willReturn(null);
 
@@ -79,7 +79,7 @@ class GetIpCommandTest {
         // given
         String playerName = "charlie";
         String ip = "123.34.56.88";
-        Player player = TestPlayerFactory.mockPlayerWithNameAndIp(playerName, ip);
+        Player player = mockPlayer(playerName, ip);
         given(bukkitService.getPlayerExact(playerName)).willReturn(player);
         PlayerAuth auth = PlayerAuth.builder().name("t").lastIp("44.33.22.11").registrationIp("77.11.44.88").build();
         given(dataSource.getAuth(playerName.toLowerCase(Locale.ROOT))).willReturn(auth);

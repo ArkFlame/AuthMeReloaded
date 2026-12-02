@@ -33,6 +33,7 @@ import static fr.xephi.authme.TestHelper.await;
 import static fr.xephi.authme.TestHelper.TEST_RESOURCES_FOLDER;
 import static fr.xephi.authme.data.limbo.LimboPlayerMatchers.hasLocation;
 import static fr.xephi.authme.data.limbo.LimboPlayerMatchers.isLimbo;
+import static fr.xephi.authme.data.limbo.persistence.PersistenceTestFixtures.mockPlayer;
 import static java.util.UUID.fromString;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
@@ -125,14 +126,14 @@ class DistributedFilesPersistenceHandlerTest {
         assertExistingLimboPlayers();
 
         // Check that unknown players are null (whose segment file exists and does not exist)
-        assertThat(persistenceHandler.getLimboPlayer(mockPlayerWithUuid(UNKNOWN_UUID)), nullValue());
-        assertThat(persistenceHandler.getLimboPlayer(mockPlayerWithUuid(UNKNOWN_UUID2)), nullValue());
+        assertThat(persistenceHandler.getLimboPlayer(mockPlayer(UNKNOWN_UUID)), nullValue());
+        assertThat(persistenceHandler.getLimboPlayer(mockPlayer(UNKNOWN_UUID2)), nullValue());
     }
 
     @Test
     void shouldRemovePlayer() {
-        Player playerToRemove = mockPlayerWithUuid(UUID_STAFF);
-        Player unknownPlayerToRemove = mockPlayerWithUuid(UNKNOWN_UUID);
+        Player playerToRemove = mockPlayer(UUID_STAFF);
+        Player unknownPlayerToRemove = mockPlayer(UNKNOWN_UUID);
 
         persistenceHandler.removeLimboPlayer(playerToRemove);
         persistenceHandler.removeLimboPlayer(unknownPlayerToRemove);
@@ -140,7 +141,7 @@ class DistributedFilesPersistenceHandlerTest {
         assertThat(persistenceHandler.getLimboPlayer(playerToRemove), nullValue());
         assertThat(persistenceHandler.getLimboPlayer(unknownPlayerToRemove), nullValue());
         // Player in same segment should still exist...
-        assertThat(persistenceHandler.getLimboPlayer(mockPlayerWithUuid(UUID_8C679)), SC679_MATCHER);
+        assertThat(persistenceHandler.getLimboPlayer(mockPlayer(UUID_8C679)), SC679_MATCHER);
 
         // Check that we didn't create seg16-4 by deleting UNKNOWN_UUID.
         assertThat(playerDataFolder.list(), arrayContainingInAnyOrder(EXPECTED_SEGMENT_FILES));
@@ -148,10 +149,10 @@ class DistributedFilesPersistenceHandlerTest {
 
     @Test
     void shouldAddPlayer() {
-        Player uuidToAdd1 = mockPlayerWithUuid(UNKNOWN_UUID);
+        Player uuidToAdd1 = mockPlayer(UNKNOWN_UUID);
         Location location1 = mockLocation("1world");
         LimboPlayer limbo1 = new LimboPlayer(location1, false, Collections.singletonList(new UserGroup("group-1")), true, 0.1f, 0.2f);
-        Player uuidToAdd2 = mockPlayerWithUuid(UNKNOWN_UUID2);
+        Player uuidToAdd2 = mockPlayer(UNKNOWN_UUID2);
         Location location2 = mockLocation("2world");
         LimboPlayer limbo2 = new LimboPlayer(location2, true, Collections.emptyList(), false, 0.0f, 0.25f);
 
@@ -170,7 +171,7 @@ class DistributedFilesPersistenceHandlerTest {
         assertThat(invalidFile.exists(), equalTo(false));
         Files.write("not valid json".getBytes(), invalidFile);
 
-        LimboPlayer result = persistenceHandler.getLimboPlayer(mockPlayerWithUuid(UNKNOWN_UUID));
+        LimboPlayer result = persistenceHandler.getLimboPlayer(mockPlayer(UNKNOWN_UUID));
 
         assertThat(result, nullValue());
     }
@@ -198,7 +199,7 @@ class DistributedFilesPersistenceHandlerTest {
         holder.start();
         assertThat(segmentHeld.await(3, TimeUnit.SECONDS), is(true));
 
-        Player otherPlayer = mockPlayerWithUuid(UUID_FAB69);
+        Player otherPlayer = mockPlayer(UUID_FAB69);
         CountDownLatch otherDone = new CountDownLatch(1);
         Thread worker = new Thread(() -> {
             persistenceHandler.getLimboPlayer(otherPlayer);
@@ -218,8 +219,8 @@ class DistributedFilesPersistenceHandlerTest {
 
     @Test
     void shouldKeepBothPlayersWhenSavingSameSegmentConcurrently() throws InterruptedException {
-        Player staff = mockPlayerWithUuid(UUID_STAFF);
-        Player other = mockPlayerWithUuid(UUID_8C679);
+        Player staff = mockPlayer(UUID_STAFF);
+        Player other = mockPlayer(UUID_8C679);
         LimboPlayer staffLimbo = new LimboPlayer(mockLocation("world1"), false,
             Collections.singletonList(new UserGroup("staff-concurrent")), true, 0.11f, 0.22f);
         LimboPlayer otherLimbo = new LimboPlayer(mockLocation("world2"), true,
@@ -241,16 +242,10 @@ class DistributedFilesPersistenceHandlerTest {
     }
 
     private void assertExistingLimboPlayers() {
-        assertThat(persistenceHandler.getLimboPlayer(mockPlayerWithUuid(MIGRATED_UUID)), MIGRATED_LIMBO_MATCHER);
-        assertThat(persistenceHandler.getLimboPlayer(mockPlayerWithUuid(UUID_FAB69)), FAB69_MATCHER);
-        assertThat(persistenceHandler.getLimboPlayer(mockPlayerWithUuid(UUID_STAFF)), STAFF_MATCHER);
-        assertThat(persistenceHandler.getLimboPlayer(mockPlayerWithUuid(UUID_8C679)), SC679_MATCHER);
-    }
-
-    private static Player mockPlayerWithUuid(UUID uuid) {
-        Player player = mock(Player.class);
-        given(player.getUniqueId()).willReturn(uuid);
-        return player;
+        assertThat(persistenceHandler.getLimboPlayer(mockPlayer(MIGRATED_UUID)), MIGRATED_LIMBO_MATCHER);
+        assertThat(persistenceHandler.getLimboPlayer(mockPlayer(UUID_FAB69)), FAB69_MATCHER);
+        assertThat(persistenceHandler.getLimboPlayer(mockPlayer(UUID_STAFF)), STAFF_MATCHER);
+        assertThat(persistenceHandler.getLimboPlayer(mockPlayer(UUID_8C679)), SC679_MATCHER);
     }
 
     private static Location mockLocation(String worldName) {

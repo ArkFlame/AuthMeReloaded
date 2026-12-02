@@ -10,7 +10,6 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -32,6 +31,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockInline;
+import static fr.xephi.authme.listener.TestPlayerUtils.mockJoinEvent;
 
 /**
  * Test for {@link LoginLocationFixListener}.
@@ -61,7 +61,7 @@ class LoginLocationFixListenerTest {
         given(player.getLocation()).willReturn(joinLocation);
 
         try (MockedStatic<TeleportUtils> teleportUtils = mockStatic(TeleportUtils.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            listener.onLoginLocationFix(eventFor(player));
+            listener.onLoginLocationFix(mockJoinEvent(player));
 
             teleportUtils.verifyNoInteractions();
             verify(commonService, never()).send(any(Player.class), any(MessageKey.class));
@@ -90,7 +90,7 @@ class LoginLocationFixListenerTest {
         given(neighbor.getLocation()).willReturn(new Location(mockInline(World.class), 10, 64, 10));
 
         try (MockedStatic<TeleportUtils> teleportUtils = mockStatic(TeleportUtils.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            listener.onLoginLocationFix(eventFor(player));
+            listener.onLoginLocationFix(mockJoinEvent(player));
 
             teleportUtils.verify(() -> TeleportUtils.teleport(eq(player), any(Location.class)));
             verify(commonService).send(player, MessageKey.LOCATION_FIX_PORTAL);
@@ -132,7 +132,7 @@ class LoginLocationFixListenerTest {
         given(world.getBlockAt(10, 65, 10)).willReturn(candidate);
 
         try (MockedStatic<TeleportUtils> teleportUtils = mockStatic(TeleportUtils.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            listener.onLoginLocationFix(eventFor(player));
+            listener.onLoginLocationFix(mockJoinEvent(player));
 
             teleportUtils.verify(() -> TeleportUtils.teleport(eq(player), any(Location.class)));
             verify(commonService).send(player, MessageKey.LOCATION_FIX_UNDERGROUND);
@@ -170,7 +170,7 @@ class LoginLocationFixListenerTest {
 
         ArgumentCaptor<Location> target = ArgumentCaptor.forClass(Location.class);
         try (MockedStatic<TeleportUtils> teleportUtils = mockStatic(TeleportUtils.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            listener.onLoginLocationFix(eventFor(player));
+            listener.onLoginLocationFix(mockJoinEvent(player));
 
             teleportUtils.verify(() -> TeleportUtils.teleport(eq(player), target.capture()));
             verify(commonService).send(player, MessageKey.LOCATION_FIX_UNDERGROUND_CANT_FIX);
@@ -200,7 +200,7 @@ class LoginLocationFixListenerTest {
         given(neighbor.getLocation()).willReturn(new Location(mockInline(World.class), 10, 64, 10));
 
         try (MockedStatic<TeleportUtils> teleportUtils = mockStatic(TeleportUtils.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            listener.onLoginLocationFix(eventFor(player));
+            listener.onLoginLocationFix(mockJoinEvent(player));
 
             teleportUtils.verify(() -> TeleportUtils.teleport(eq(player), any(Location.class)), times(1));
             verify(commonService).send(player, MessageKey.LOCATION_FIX_PORTAL);
@@ -216,19 +216,13 @@ class LoginLocationFixListenerTest {
         Player player = mockInline(Player.class);
 
         try (MockedStatic<TeleportUtils> teleportUtils = mockStatic(TeleportUtils.class, withSettings().mockMaker(MockMakers.INLINE))) {
-            listener.onLoginLocationFix(eventFor(player));
+            listener.onLoginLocationFix(mockJoinEvent(player));
 
             verify(commonService).getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_PORTAL);
             verify(commonService).getProperty(SecuritySettings.LOGIN_LOC_FIX_SUB_UNDERGROUND);
             teleportUtils.verifyNoInteractions();
             verify(commonService, never()).send(any(Player.class), any(MessageKey.class));
         }
-    }
-
-    private static PlayerJoinEvent eventFor(Player player) {
-        PlayerJoinEvent event = mockInline(PlayerJoinEvent.class);
-        given(event.getPlayer()).willReturn(player);
-        return event;
     }
 
     private static Material portalMaterial() {

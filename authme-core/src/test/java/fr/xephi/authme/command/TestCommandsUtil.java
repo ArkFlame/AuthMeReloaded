@@ -110,6 +110,23 @@ public final class TestCommandsUtil {
         return new CommandArgumentDescription(label, "'" + label + "' argument description", isOptional);
     }
 
+    /**
+     * Creates a command description with fixed test metadata for the given parent and labels.
+     *
+     * @param parent The parent command, or null for a root command
+     * @param labels The command labels
+     * @return The registered command description
+     */
+    public static CommandDescription createTestCommand(CommandDescription parent, String... labels) {
+        return CommandDescription.builder()
+            .parent(parent)
+            .labels(labels)
+            .description("description")
+            .detailedDescription("Detailed description.")
+            .executableCommand(TestLoginCommand.class)
+            .register();
+    }
+
     /** Removes all color and formatting codes from the given text. */
     public static String removeColors(String text) {
         for (ChatColor color : ChatColor.values()) {

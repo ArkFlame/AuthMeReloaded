@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
 
+import static fr.xephi.authme.listener.TestPlayerUtils.mockJoinEvent;
 import static fr.xephi.authme.listener.TestPlayerUtils.mockPlayerWithName;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -72,7 +73,7 @@ class DoubleLoginFixListenerTest {
         }).given(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(eq(duplicate), any(Runnable.class));
 
         withBukkitServer(serverWithPlayers(first, duplicate),
-            () -> listener.onDuplicateNameJoin(joinEventFor(duplicate)));
+            () -> listener.onDuplicateNameJoin(mockJoinEvent(duplicate)));
 
         verify(first, never()).kickPlayer("Doubled login");
         verify(duplicate).kickPlayer("Doubled login");
@@ -94,7 +95,7 @@ class DoubleLoginFixListenerTest {
             ? serverWithPlayers(joiner, existing)
             : serverWithPlayers(existing, joiner);
 
-        withBukkitServer(server, () -> listener.onDuplicateNameJoin(joinEventFor(joiner)));
+        withBukkitServer(server, () -> listener.onDuplicateNameJoin(mockJoinEvent(joiner)));
 
         verify(joiner).kickPlayer("Doubled login");
         verify(existing, never()).kickPlayer(anyString());
@@ -107,7 +108,7 @@ class DoubleLoginFixListenerTest {
         Player second = mockPlayerWithName("Bob");
 
         withBukkitServer(serverWithPlayers(first, second),
-            () -> listener.onDuplicateNameJoin(joinEventFor(second)));
+            () -> listener.onDuplicateNameJoin(mockJoinEvent(second)));
 
         verify(first, never()).kickPlayer(anyString());
         verify(second, never()).kickPlayer(anyString());
@@ -121,7 +122,7 @@ class DoubleLoginFixListenerTest {
         Player named = mockPlayerWithName("Alice");
 
         withBukkitServer(serverWithPlayers(nameless, named),
-            () -> listener.onDuplicateNameJoin(joinEventFor(named)));
+            () -> listener.onDuplicateNameJoin(mockJoinEvent(named)));
 
         verify(nameless, never()).kickPlayer(anyString());
         verify(named, never()).kickPlayer(anyString());
@@ -150,11 +151,5 @@ class DoubleLoginFixListenerTest {
         Server server = mockInline(Server.class);
         doReturn(Arrays.asList(players)).when(server).getOnlinePlayers();
         return server;
-    }
-
-    private static PlayerJoinEvent joinEventFor(Player player) {
-        PlayerJoinEvent event = mockInline(PlayerJoinEvent.class);
-        given(event.getPlayer()).willReturn(player);
-        return event;
     }
 }
