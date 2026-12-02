@@ -24,7 +24,6 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
 import javax.inject.Inject;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -240,7 +239,8 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
             return null;
         }
         if (!recordAndCheckReplay(playerName, timestamp, hmac)) {
-            warnThrottled("Rejected replayed perform.login for " + sanitizeForLog(playerName));
+            warnThrottled("Rejected perform.login for " + sanitizeForLog(playerName)
+                + ": replayed or replay cache full");
             return null;
         }
         return new VerifiedProxyLogin(playerName, premiumUuid);
@@ -271,6 +271,13 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
         }
         VerifiedProxyLogin verified = parseAndVerifyPerformLogin(in, argument);
         if (verified == null) {
+            return null;
+        }
+        // Fail closed: a premium UUID the validator does not accept is not queued; the post-join
+        // perform.login is still validated in full.
+        if (verified.verifiedPremiumUuid != null
+            && !proxyLoginRequestValidator.validateConfigPhase(verified.name, verified.verifiedPremiumUuid)) {
+            logger.debug("Config-phase perform.login rejected: premium UUID not verified for {0}", verified.name);
             return null;
         }
         proxySessionManager.processProxySessionMessage(verified.name, verified.verifiedPremiumUuid);
@@ -322,12 +329,12 @@ public class BungeeReceiver implements PluginMessageListener, SettingsDependent 
             if (seenAt != null) {
                 return false;
             }
-            recentHmacKeys.put(key, now);
-            while (recentHmacKeys.size() > MAX_RECENT_HMAC_KEYS) {
-                Iterator<String> oldest = recentHmacKeys.keySet().iterator();
-                oldest.next();
-                oldest.remove();
+            // Fail closed: evicting a signature that is still inside the window would let a captured
+            // message replay once the cache overflows. Only authentic signed messages reach this map.
+            if (recentHmacKeys.size() >= MAX_RECENT_HMAC_KEYS) {
+                return false;
             }
+            recentHmacKeys.put(key, now);
             return true;
         }
     }

@@ -49,6 +49,36 @@ public class ProxyLoginRequestValidator {
     private Settings settings;
 
     /**
+     * Read-only check of a proxy-verified premium UUID during the configuration phase, when no
+     * {@link Player} exists yet. It never consumes the pending entry, sends messages or finalizes
+     * premium: the post-join {@link #validate} still does that. Fails closed on any mismatch.
+     *
+     * @param playerName the proxy-supplied player name
+     * @param verifiedPremiumUuid the Mojang UUID verified by the proxy, or null for a regular session resume
+     * @return true if the UUID may be queued, false otherwise
+     */
+    public boolean validateConfigPhase(String playerName, UUID verifiedPremiumUuid) {
+        if (verifiedPremiumUuid == null) {
+            return true;
+        }
+        if (playerName == null || verifiedPremiumUuid.version() != 4
+            || !settings.getProperty(PremiumSettings.ENABLE_PREMIUM)) {
+            return false;
+        }
+        PlayerAuth auth = playerCache.getAuth(playerName);
+        if (auth == null) {
+            auth = dataSource.getAuth(playerName.toLowerCase(Locale.ROOT));
+            if (auth == null) {
+                return false;
+            }
+        }
+        if (auth.isPremium()) {
+            return verifiedPremiumUuid.equals(auth.getPremiumUuid());
+        }
+        return verifiedPremiumUuid.equals(pendingPremiumCache.getPendingUuid(playerName));
+    }
+
+    /**
      * Validates an optional premium UUID coming from the proxy and finalizes pending premium
      * enrollment when the UUID was verified by the proxy and matches the pending entry.
      *

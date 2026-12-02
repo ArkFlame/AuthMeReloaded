@@ -46,6 +46,8 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
     static final int CACHE_RELOAD_THREADS = 4;
     /** Bounds pending reloads so a slow data source cannot cause unbounded thread/queue growth. */
     static final int CACHE_RELOAD_QUEUE_CAPACITY = 64;
+    /** Seconds given to in-flight reloads to finish on close before they are interrupted. */
+    static final long CLOSE_TIMEOUT_SECONDS = 5;
     /** Number of lock stripes guarding per-key cache loads and writes. */
     private static final int KEY_LOCK_STRIPES = 64;
 
@@ -62,6 +64,7 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
      */
     private final Striped<Lock> keyLocks = Striped.lock(KEY_LOCK_STRIPES);
     private final ListeningExecutorService executorService;
+    private final long closeTimeoutSeconds;
     private final AtomicBoolean closed = new AtomicBoolean();
 
     public CacheDataSource(DataSource source, PlayerCache playerCache) {
@@ -76,10 +79,24 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
      * @param useVirtualThreads whether to attempt the use of virtual threads
      */
     public CacheDataSource(DataSource source, PlayerCache playerCache, boolean useVirtualThreads) {
+        this(source, playerCache, createExecutorService(useVirtualThreads, Executors.class), CLOSE_TIMEOUT_SECONDS);
+    }
+
+    /**
+     * Constructor with an injected reload executor and close timeout (tests and custom wiring).
+     *
+     * @param source the source
+     * @param playerCache the player cache
+     * @param executorService the executor running asynchronous reloads
+     * @param closeTimeoutSeconds seconds to wait for reloads to finish on close, before forcing them to stop
+     */
+    CacheDataSource(DataSource source, PlayerCache playerCache, ListeningExecutorService executorService,
+                    long closeTimeoutSeconds) {
         this.source = source;
         this.playerCache = playerCache;
+        this.executorService = executorService;
+        this.closeTimeoutSeconds = closeTimeoutSeconds;
 
-        executorService = createExecutorService(useVirtualThreads, Executors.class);
         cachedAuths = CacheBuilder.newBuilder()
             // Expiry instead of refresh-after-write: Guava stores an async refresh result after the
             // refresh finishes, outside any key lock, so it could resurrect a pre-write row. A
@@ -403,15 +420,26 @@ public class CacheDataSource implements DataSource, SqlConnectionSource {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
+        // The source is closed only once no reload can still run against it: reloads that outlive the
+        // timeout are interrupted, and the source is closed after a second bounded wait for them to unwind.
         executorService.shutdown();
-        try {
-            executorService.awaitTermination(5, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
-            LOGGER.logException("Could not close executor service:", e);
-            Thread.currentThread().interrupt();
+        if (!awaitReloads()) {
+            executorService.shutdownNow();
+            awaitReloads();
         }
         cachedAuths.invalidateAll();
         source.closeConnection();
+    }
+
+    /** Waits up to the close timeout for the reload executor; false if it did not terminate in time. */
+    private boolean awaitReloads() {
+        try {
+            return executorService.awaitTermination(closeTimeoutSeconds, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            LOGGER.logException("Could not close executor service:", e);
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     @Override
