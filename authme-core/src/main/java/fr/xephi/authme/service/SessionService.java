@@ -99,11 +99,17 @@ public class SessionService implements Reloadable {
             }
             return false;
         }
-        database.setUnlogged(name);
-        database.revokeSession(name);
+        // The event runs while this name holds the in-flight claim, so a concurrent restore is rejected
+        // until the outcome is known. The stored session is consumed only when no listener cancelled it;
+        // a cancelled restore leaves the session in place for a later join.
         RestoreSessionEvent event = bukkitService.createAndCallEvent(
             isAsync -> new RestoreSessionEvent(player, isAsync));
-        return !event.isCancelled();
+        if (event.isCancelled()) {
+            return false;
+        }
+        database.setUnlogged(name);
+        database.revokeSession(name);
+        return true;
     }
 
     /**

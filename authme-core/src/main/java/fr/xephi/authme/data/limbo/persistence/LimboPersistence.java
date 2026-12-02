@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -59,13 +60,22 @@ public class LimboPersistence implements SettingsDependent {
     private final Set<Player> pendingDeletions = ConcurrentHashMap.newKeySet();
     /** Invalidates write tasks queued before a reload so they cannot touch the new handler's state. */
     private volatile long writeGeneration;
-    private final ThreadPoolExecutor writer = createWriter();
+    private final ExecutorService writer;
+    /** Set under {@link #writeLock}; once true no snapshot or deletion is queued for later flushing. */
     private volatile boolean shuttingDown;
     private volatile Thread shutdownHook;
 
     @Inject
     LimboPersistence(Settings settings, Factory<LimboPersistenceHandler> handlerFactory) {
+        this(settings, handlerFactory, createWriter());
+    }
+
+    /**
+     * Test seam: allows injecting the write-behind executor.
+     */
+    LimboPersistence(Settings settings, Factory<LimboPersistenceHandler> handlerFactory, ExecutorService writer) {
         this.handlerFactory = handlerFactory;
+        this.writer = writer;
         reload(settings);
         Thread hook = new Thread(this::shutdown, "AuthMe-limbo-flush");
         shutdownHook = hook;
@@ -149,16 +159,26 @@ public class LimboPersistence implements SettingsDependent {
      */
     public void saveLimboPlayer(Player player, LimboPlayer limbo) {
         writeCache(player.getUniqueId(), limbo);
-        if (shuttingDown) {
-            writeToDisk(new PendingWrite(player, limbo));
-            return;
-        }
+        PendingWrite direct = null;
         synchronized (writeLock) {
-            pendingWrites.put(player, new PendingWrite(player, limbo));
-            if (writeScheduled.add(player)) {
-                long generation = writeGeneration;
-                scheduleWrite(player, generation);
+            if (shuttingDown) {
+                direct = new PendingWrite(player, limbo);
+            } else {
+                PendingWrite write = new PendingWrite(player, limbo);
+                pendingWrites.put(player, write);
+                if (writeScheduled.add(player) && !submitWrite(player, writeGeneration)) {
+                    writeScheduled.remove(player);
+                    if (writer.isShutdown()) {
+                        // Writer closed: nothing will flush this snapshot later, so write it now.
+                        pendingWrites.remove(player, write);
+                        direct = write;
+                    }
+                    // Otherwise the queue is saturated: keep the snapshot pending for flush()/shutdown().
+                }
             }
+        }
+        if (direct != null) {
+            writeToDisk(direct);
         }
     }
 
@@ -170,13 +190,21 @@ public class LimboPersistence implements SettingsDependent {
      */
     public void removeLimboPlayer(Player player) {
         invalidateCache(player.getUniqueId());
+        boolean inline = false;
         synchronized (writeLock) {
             pendingWrites.remove(player);
+            if (shuttingDown) {
+                inline = true;
+            } else if (!submitDeletion(player)) {
+                if (writer.isShutdown()) {
+                    inline = true;
+                } else {
+                    pendingDeletions.add(player);
+                }
+            }
         }
-        if (shuttingDown) {
+        if (inline) {
             removeFromDisk(player);
-        } else {
-            scheduleDeletion(player);
         }
     }
 
@@ -226,7 +254,9 @@ public class LimboPersistence implements SettingsDependent {
      * Flushes pending state and stops the write-behind executor. Safe to call more than once.
      */
     public void shutdown() {
-        shuttingDown = true;
+        synchronized (writeLock) {
+            shuttingDown = true;
+        }
         Thread hook = shutdownHook;
         shutdownHook = null;
         if (hook != null) {
@@ -313,24 +343,21 @@ public class LimboPersistence implements SettingsDependent {
         }
     }
 
-    private void scheduleWrite(Player player, long generation) {
+    private boolean submitWrite(Player player, long generation) {
         try {
             writer.execute(() -> writePending(player, generation));
+            return true;
         } catch (RejectedExecutionException e) {
-            // Queue saturated or shutting down: keep the snapshot in pendingWrites for flush()/shutdown().
-            synchronized (writeLock) {
-                if (generation == writeGeneration) {
-                    writeScheduled.remove(player);
-                }
-            }
+            return false;
         }
     }
 
-    private void scheduleDeletion(Player player) {
+    private boolean submitDeletion(Player player) {
         try {
             writer.execute(() -> removeFromDisk(player));
+            return true;
         } catch (RejectedExecutionException e) {
-            pendingDeletions.add(player);
+            return false;
         }
     }
 
@@ -352,7 +379,7 @@ public class LimboPersistence implements SettingsDependent {
         }
     }
 
-    private static ThreadPoolExecutor createWriter() {
+    private static ExecutorService createWriter() {
         ThreadFactory factory = runnable -> {
             Thread thread = new Thread(runnable, "AuthMe-limbo-write-behind");
             thread.setDaemon(true);
