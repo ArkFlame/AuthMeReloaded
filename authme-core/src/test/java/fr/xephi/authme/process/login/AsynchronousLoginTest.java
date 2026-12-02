@@ -256,13 +256,9 @@ class AsynchronousLoginTest {
         // Online at the start of the login, gone at the quit recheck after the auth was committed
         given(player.isOnline()).willReturn(true, false);
         given(playerCache.isAuthenticated(name)).willReturn(false);
-        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(true);
-        AtomicReference<PlayerAuth> cached = new AtomicReference<>();
-        doAnswer(invocation -> {
-            cached.set(invocation.getArgument(0));
-            return null;
-        }).when(playerCache).updatePlayer(any(PlayerAuth.class));
-        given(playerCache.getAuth(name)).willAnswer(invocation -> cached.get());
+        // Not read on the reverted path: the display setting is only consulted after the quit recheck
+        lenient().when(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).thenReturn(true);
+        givenCacheKeepsWrittenAuth();
 
         asynchronousLogin.performLogin(player, PlayerAuth.builder().name(name).build());
 
@@ -450,6 +446,7 @@ class AsynchronousLoginTest {
         // A reverted login stops before the success messages, so these settings are not read on this path.
         lenient().when(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).thenReturn(false);
         lenient().when(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).thenReturn(false);
+        givenCacheKeepsWrittenAuth();
 
         asynchronousLogin.performLogin(player, auth);
 
@@ -480,6 +477,7 @@ class AsynchronousLoginTest {
         // A reverted login stops before the success messages, so these settings are not read on this path.
         lenient().when(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).thenReturn(false);
         lenient().when(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).thenReturn(false);
+        givenCacheKeepsWrittenAuth();
         doAnswer(invocation -> {
             ProcessSharedActions.beginQuit("bobby");
             return null;
@@ -502,6 +500,8 @@ class AsynchronousLoginTest {
         givenExistingPlayerWithValidPassword(auth);
         given(dataSource.getAllAuthsByIp("203.0.113.5")).willReturn(List.of("bobby"));
         given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(false);
+        // Login commands consume the account list, so the list must still be read and passed on
+        given(commandManager.hasLoginOrFirstLoginCommands()).willReturn(true);
         given(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
 
         asynchronousLogin.login(player, "hunter2", true, false);
@@ -658,6 +658,16 @@ class AsynchronousLoginTest {
             verify(recipients.get(i)).sendMessage("header" + i);
             verify(recipients.get(i)).sendMessage(startsWith(ChatColor.GRAY.toString()));
         }
+    }
+
+    /** Makes the cache hand back the exact instance the login wrote, as the real PlayerCache does. */
+    private void givenCacheKeepsWrittenAuth() {
+        AtomicReference<PlayerAuth> cached = new AtomicReference<>();
+        doAnswer(invocation -> {
+            cached.set(invocation.getArgument(0));
+            return null;
+        }).when(playerCache).updatePlayer(any(PlayerAuth.class));
+        lenient().when(playerCache.getAuth(anyString())).thenAnswer(invocation -> cached.get());
     }
 
     private void givenExistingPlayerWithValidPassword(PlayerAuth auth) {
