@@ -69,3 +69,17 @@ the Maven test run could not be executed in this session (see "Test status").
 - Drafted red-green test for `003d73e53` in `TeleportationServiceTest` was reverted; nothing from it is committed.
 - Scoped Maven runs (`JAVA_HOME=/usr/lib/jvm/zulu25-ca-amd64 mvn -o -T1 test -pl authme-core -Dtest=...`) were blocked in this session by a Bash PreToolUse hook that requires build output to go through ctx_execute, which the operator rules forbid. No test was run, so no pass is claimed.
 - Next step: run the scoped test red on the drafted case, port the 8-line change, then run green.
+
+## Round 4: PR 3151, issues 3157, 3067, 3159, 3126, 3090, 3086
+
+Checked against upstream `AuthMe/AuthMeReloaded` (read-only) and this branch's sources.
+
+| Item | Decision | Evidence |
+| --- | --- | --- |
+| PR 3151 (postpone login/register prompt) | already covered | Registration reminder already delays via `RegistrationSettings.REGISTER_MESSAGE_DELAY`, checks `DataSource.isAuthAvailable` async and re-checks auth before sending (`LimboPlayerTaskManager.RegistrationMessageTaskHandle`), with the upstream delay/suppress tests in `LimboPlayerTaskManagerTest`. `PreJoinDialogService` already keys state by session (`openSession`/`consumeSession`). `OnJoinVerifier.checkSingleSession` already compares online names case-insensitively. Bungee `PreLoginEvent` and `PremiumVerificationManagers` (PacketEvents optional) are already present. Upstream's remaining hunks are the same refactor. |
+| #3157 (Paper Brigadier `/email add` completion) | rejected, not reproduced | `PaperBrigadierCommandRegistrar` already routes `email add` to a greedy fallback. `CommandMapper.getTabCompletions` returns nothing past two parts, which is the expected result after a trailing space. Static reading found no defect a unit test can pin. Needs a live Paper client check before any fix. |
+| #3067 (`/email add` with `@`) | already covered | `PaperBrigadierCommandRegistrarTest.shouldAcceptAtSignInEmailAddArguments` pins the greedy `email add` fallback that accepts `@`. |
+| #3159 (after auto login, no chat/commands) | already covered / not a Velocity defect | Reporter runs a standalone Paper server with no proxy, so the Velocity code path does not apply. Auto-login acknowledgement is covered by `VelocityIssue3159Test`. |
+| #3126 (pets and skin heads with keepOfflineUuidCompatibility on Velocity) | already covered | `Velocity3126Test` covers forwarding the offline UUID while keeping premium identity for verification. |
+| #3090 (premium verification fails with keepOfflineUuidCompatibility on Velocity) | already covered | `VelocityIssue3090Test` checks that `perform.login` carries the premium UUID to non-auth backends during configuration. |
+| #3086 (keepOfflineUuidCompatibility missing from generated Velocity config) | integrated (test added, UNVERIFIED) | Added `VelocityConfigManagerTest.shouldWriteKeepOfflineUuidCompatibilityKeyToGeneratedConfig` and `shouldAddKeepOfflineUuidCompatibilityKeyToExistingConfigWithoutIt`. The key is already a `VelocityConfigProperties` property, so the fix only applies if ConfigMe does not persist it. Orchestrator must run the test; if it fails red, the fix is an explicit save in `VelocityConfigManager`. |

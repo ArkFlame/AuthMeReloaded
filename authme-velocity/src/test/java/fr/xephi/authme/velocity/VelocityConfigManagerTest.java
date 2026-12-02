@@ -40,6 +40,25 @@ class VelocityConfigManagerTest {
     }
 
     @Test
+    void shouldWriteKeepOfflineUuidCompatibilityKeyToGeneratedConfig() throws IOException {
+        new VelocityConfigManager(tempDirectory);
+
+        String written = Files.readString(tempDirectory.resolve("config.yml"));
+        assertTrue(written.contains("keepOfflineUuidCompatibility: false"), written);
+    }
+
+    @Test
+    void shouldAddKeepOfflineUuidCompatibilityKeyToExistingConfigWithoutIt() throws IOException {
+        Files.writeString(tempDirectory.resolve("config.yml"), "proxySharedSecret: my-existing-secret\n");
+
+        VelocityConfigManager configManager = new VelocityConfigManager(tempDirectory);
+
+        String written = Files.readString(tempDirectory.resolve("config.yml"));
+        assertTrue(written.contains("keepOfflineUuidCompatibility: false"), written);
+        assertFalse(configManager.getConfiguration().keepOfflineUuidCompatibility());
+    }
+
+    @Test
     void shouldPreserveExistingSharedSecret() throws IOException {
         VelocityProxyConfiguration configuration = loadConfiguration("proxySharedSecret: my-existing-secret\n");
 
