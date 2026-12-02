@@ -24,7 +24,7 @@ class SpigotAdapterRegistrationTest {
             names.add(adapter.getPlatformName());
         }
 
-        assertThat(names, contains("folia-1.21", "paper-1.21", "spigot-1.21", "spigot-legacy"));
+        assertThat(names, contains("folia-1.21", "paper-1.21", "spigot-1.21", "spigot-legacy", "spigot-1.8"));
     }
 
     @Test

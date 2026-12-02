@@ -31,7 +31,6 @@ class PluginYmlConsistencyTest {
 
     /** plugin.yml locations relative to the repository root, independent of the working directory. */
     private static final List<String> PLUGIN_YML_PATHS = List.of(
-        "authme-spigot-1.8/src/main/resources/plugin.yml",
         "authme-spigot/src/main/resources/plugin.yml");
 
     /** Parsed once per JVM; the files never change while the tests run. */

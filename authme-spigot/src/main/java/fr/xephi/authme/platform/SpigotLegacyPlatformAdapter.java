@@ -14,6 +14,6 @@ public class SpigotLegacyPlatformAdapter extends AbstractSpigotPlatformAdapter {
     public String getCompatibilityError() {
         return getCompatibilityError(
             "This AuthMe Spigot Legacy build requires the Spigot 1.16+ API.",
-            "org.spigotmc.event.player.PlayerSpawnLocationEvent");
+            "org.bukkit.entity.Hoglin");
     }
 }
