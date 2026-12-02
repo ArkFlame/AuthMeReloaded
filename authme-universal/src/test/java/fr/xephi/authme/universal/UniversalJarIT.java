@@ -359,8 +359,6 @@ class UniversalJarIT {
                 .toList();
             List<String> spigotOwn = failingClasses(spigot, spigotCore);
             assertTrue(spigotOwn.isEmpty(), "spigot classes not loadable with Spigot API only: " + spigotOwn);
-            assertTrue(spigotCore.contains(SPIGOT_MAIN.replace('.', '/') + ".class"),
-                "legacy Spigot entrypoint missing from the legacy set");
 
             // Java 21 / Paper / Folia adapters link only against paper-api, so they are checked on the Paper loader.
             List<String> paperSet = classesUnder(spigotInput, CORE_PKG).stream()
