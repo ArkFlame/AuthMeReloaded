@@ -21,7 +21,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockMakers;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -274,6 +277,65 @@ class PluginHookServiceTest {
 
         // then
         assertThat(serviceHook(pluginHookService), equalTo(second));
+    }
+
+    /** An "Essentials" plugin without the expected classes (fork or unrelated jar) must not break startup. */
+    @Test
+    void shouldNotFailWhenHookClassesAreMissing() throws Exception {
+        // given
+        given(pluginManager.isPluginEnabled(anyString())).willReturn(true);
+        given(pluginManager.getPlugin(anyString())).willReturn(mock(Plugin.class));
+        String serviceName = PluginHookService.class.getName();
+        ClassLoader isolated = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.startsWith("com.earth2me.") || name.startsWith("com.onarandombox.")) {
+                    throw new ClassNotFoundException(name);
+                }
+                if (!name.equals(serviceName)) {
+                    return super.loadClass(name, resolve);
+                }
+                Class<?> loaded = findLoadedClass(name);
+                if (loaded != null) {
+                    return loaded;
+                }
+                try (InputStream in = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[4096];
+                    for (int read = in.read(buffer); read != -1; read = in.read(buffer)) {
+                        bytes.write(buffer, 0, read);
+                    }
+                    return defineClass(name, bytes.toByteArray(), 0, bytes.size());
+                } catch (IOException e) {
+                    throw new ClassNotFoundException(name, e);
+                }
+            }
+        };
+        Class<?> serviceClass = isolated.loadClass(serviceName);
+
+        // when
+        Object service = serviceClass.getConstructor(PluginManager.class).newInstance(pluginManager);
+
+        // then
+        assertThat(serviceClass.getMethod("isEssentialsAvailable").invoke(service), equalTo(false));
+        assertThat(serviceClass.getMethod("isMultiverseAvailable").invoke(service), equalTo(false));
+        assertThat(serviceClass.getMethod("isCmiAvailable").invoke(service), equalTo(true));
+    }
+
+    @Test
+    void shouldSwallowLinkageErrorsFromHookedPlugins() {
+        // given
+        Essentials ess = mock(Essentials.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(ess.getUser(any(Player.class))).willThrow(new NoSuchMethodError("getUser"));
+        setPluginAvailable(pluginManager, ESSENTIALS, ess);
+        MultiverseCore multiverse = mock(MultiverseCore.class, withSettings().mockMaker(MockMakers.INLINE));
+        given(multiverse.getMVWorldManager()).willThrow(new NoClassDefFoundError("MVWorldManager"));
+        setPluginAvailable(pluginManager, MULTIVERSE, multiverse);
+        PluginHookService pluginHookService = new PluginHookService(pluginManager);
+
+        // when / then
+        pluginHookService.setEssentialsSocialSpyStatus(mock(Player.class), true);
+        assertThat(pluginHookService.getMultiverseSpawn(mock(World.class)), nullValue());
     }
 
     private static Object serviceHook(PluginHookService pluginHookService) {

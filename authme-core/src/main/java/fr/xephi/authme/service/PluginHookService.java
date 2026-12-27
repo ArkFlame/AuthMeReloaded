@@ -16,6 +16,7 @@ import org.bukkit.plugin.PluginManager;
 
 import javax.inject.Inject;
 import java.io.File;
+import java.util.function.Supplier;
 
 /**
  * Hooks into third-party plugins and allows to perform actions on them.
@@ -25,9 +26,9 @@ public class PluginHookService {
 
     private final ConsoleLogger logger = ConsoleLoggerFactory.get(PluginHookService.class);
     private final PluginManager pluginManager;
-    private volatile Essentials essentials;
+    private volatile Plugin essentials;
     private volatile Plugin cmi;
-    private volatile MultiverseCore multiverse;
+    private volatile Plugin multiverse;
 
     /**
      * Constructor.
@@ -49,11 +50,15 @@ public class PluginHookService {
      * @param socialSpyStatus The social spy status (enabled/disabled) to set
      */
     public void setEssentialsSocialSpyStatus(Player player, boolean socialSpyStatus) {
-        Essentials hook = essentials;
+        Plugin hook = essentials;
         if (hook != null) {
-            User user = hook.getUser(player);
-            if (user != null) {
-                user.setSocialSpyEnabled(socialSpyStatus);
+            try {
+                User user = ((Essentials) hook).getUser(player);
+                if (user != null) {
+                    user.setSocialSpyEnabled(socialSpyStatus);
+                }
+            } catch (Exception | LinkageError e) {
+                logger.warning("Could not set the Essentials social spy status: " + e);
             }
         }
     }
@@ -62,7 +67,7 @@ public class PluginHookService {
      * @return The Essentials data folder, or null if unavailable
      */
     public File getEssentialsDataFolder() {
-        Essentials hook = essentials;
+        Plugin hook = essentials;
         return hook == null ? null : hook.getDataFolder();
     }
 
@@ -81,16 +86,21 @@ public class PluginHookService {
      * @return The spawn location from Multiverse, or null if unavailable
      */
     public Location getMultiverseSpawn(World world) {
-        MultiverseCore hook = multiverse;
-        if (hook == null) {
+        Plugin hook = multiverse;
+        if (hook == null || world == null) {
             return null;
         }
-        MVWorldManager manager = hook.getMVWorldManager();
-        if (world == null || manager == null || !manager.isMVWorld(world)) {
+        try {
+            MVWorldManager manager = ((MultiverseCore) hook).getMVWorldManager();
+            if (manager == null || !manager.isMVWorld(world)) {
+                return null;
+            }
+            MultiverseWorld mvWorld = manager.getMVWorld(world);
+            return mvWorld == null ? null : mvWorld.getSpawnLocation();
+        } catch (Exception | LinkageError e) {
+            logger.warning("Could not get the Multiverse spawn: " + e);
             return null;
         }
-        MultiverseWorld mvWorld = manager.getMVWorld(world);
-        return mvWorld == null ? null : mvWorld.getSpawnLocation();
     }
 
     public boolean isEssentialsAvailable() {
@@ -106,15 +116,15 @@ public class PluginHookService {
     }
 
     public synchronized void tryHookToEssentials() {
-        essentials = refreshHook(essentials, "Essentials", Essentials.class);
+        essentials = refreshHook(essentials, "Essentials", () -> Essentials.class);
     }
 
     public synchronized void tryHookToCmi() {
-        cmi = refreshHook(cmi, "CMI", Plugin.class);
+        cmi = refreshHook(cmi, "CMI", () -> Plugin.class);
     }
 
     public synchronized void tryHookToMultiverse() {
-        multiverse = refreshHook(multiverse, "Multiverse-Core", MultiverseCore.class);
+        multiverse = refreshHook(multiverse, "Multiverse-Core", () -> MultiverseCore.class);
     }
 
     public synchronized void unhookEssentials() {
@@ -135,11 +145,10 @@ public class PluginHookService {
      *
      * @param current the currently cached hook, or null
      * @param name the plugin name
-     * @param clazz the type the plugin must have
-     * @param <T> the hook type
+     * @param type resolves the class the plugin must have; evaluated here so a missing class is caught
      * @return the hook, or null if the plugin is unavailable
      */
-    private <T extends Plugin> T refreshHook(T current, String name, Class<T> clazz) {
+    private Plugin refreshHook(Plugin current, String name, Supplier<Class<? extends Plugin>> type) {
         try {
             if (!pluginManager.isPluginEnabled(name)) {
                 return null;
@@ -152,7 +161,7 @@ public class PluginHookService {
                 logger.warning("Plugin " + name + " is enabled but could not be retrieved");
                 return null;
             }
-            T hook = clazz.cast(plugin);
+            Plugin hook = type.get().cast(plugin);
             logger.info("Hooked successfully into " + name);
             return hook;
         } catch (Exception | LinkageError e) {

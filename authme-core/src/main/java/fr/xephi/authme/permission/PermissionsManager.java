@@ -58,7 +58,7 @@ public class PermissionsManager implements Reloadable {
                 if (hookInto(PermissionsSystemType.VAULT)) {
                     return;
                 }
-            } catch (PermissionHandlerException e) {
+            } catch (PermissionHandlerException | LinkageError e) {
                 logger.logException("Failed to create Vault hook (forced):", e);
             }
         } else {
@@ -67,7 +67,7 @@ public class PermissionsManager implements Reloadable {
                     if (hookInto(type)) {
                         return;
                     }
-                } catch (Exception ex) {
+                } catch (Exception | LinkageError ex) {
                     logger.logException("Error while hooking into " + type.getPluginName(), ex);
                 }
             }

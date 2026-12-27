@@ -84,7 +84,7 @@ public class FloodgateService implements SettingsDependent {
                 getInstanceMethod = getInstance;
             }
             return (boolean) isFloodgatePlayer.invoke(getInstance.invoke(null), playerId);
-        } catch (ReflectiveOperationException | RuntimeException e) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             logger.logException("Could not check Floodgate for player " + playerId + ":", e);
             return false;
         }

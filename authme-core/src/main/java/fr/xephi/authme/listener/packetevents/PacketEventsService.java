@@ -149,12 +149,16 @@ public class PacketEventsService implements SettingsDependent {
     }
 
     /** Claims the registration slot atomically so concurrent reload/setup calls cannot register twice. */
-    private static boolean registerOnce(AtomicBoolean registered, Runnable action) {
+    private boolean registerOnce(AtomicBoolean registered, Runnable action) {
         if (!registered.compareAndSet(false, true)) {
             return false;
         }
         try {
             action.run();
+        } catch (LinkageError e) {
+            registered.set(false);
+            logger.warning("Incompatible PacketEvents version, feature disabled: " + e);
+            return false;
         } catch (RuntimeException e) {
             registered.set(false);
             throw e;
